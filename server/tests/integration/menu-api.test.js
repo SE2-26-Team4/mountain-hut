@@ -45,6 +45,8 @@ let employeeAgent;
 let wardenAgent;
 
 const menuPath = (slotId) => `/api/capacity/meal-slots/${slotId}/menu`;
+const previousMenusPath = (slotId) =>
+  `/api/capacity/meal-slots/${slotId}/previous-menus`;
 
 /**
  * Inserts a slot directly, so tests can also create slots in the past.
@@ -117,6 +119,83 @@ afterAll(async () => {
   }
 
   await runAsync("DELETE FROM users WHERE email = ?", [wardenEmail]);
+});
+
+describe("menu read API: staff access", () => {
+  it("rejects unauthenticated and hiker requests", async () => {
+    const slotId = await insertSlot("2091-10-09", "Dinner", "19:00", "21:00");
+
+    const unauthenticatedMenu = await request(app).get(menuPath(slotId));
+    const unauthenticatedPrevious = await request(app).get(
+      previousMenusPath(slotId),
+    );
+    const hikerMenu = await hikerAgent.get(menuPath(slotId));
+    const hikerPrevious = await hikerAgent.get(previousMenusPath(slotId));
+
+    expect(unauthenticatedMenu.status).toBe(401);
+    expect(unauthenticatedMenu.body.error.code).toBe("UNAUTHENTICATED");
+    expect(unauthenticatedPrevious.status).toBe(401);
+    expect(unauthenticatedPrevious.body.error.code).toBe("UNAUTHENTICATED");
+    expect(hikerMenu.status).toBe(403);
+    expect(hikerMenu.body.error.code).toBe("FORBIDDEN");
+    expect(hikerPrevious.status).toBe(403);
+    expect(hikerPrevious.body.error.code).toBe("FORBIDDEN");
+  });
+
+  it("returns an empty menu distinctly from a missing slot", async () => {
+    const slotId = await insertSlot("2091-10-10", "Dinner", "19:00", "21:00");
+
+    const emptyMenu = await employeeAgent.get(menuPath(slotId));
+
+    const { missingId } = await getAsync(
+      "SELECT COALESCE(MAX(id), 0) + 1 AS missingId FROM meal_slots",
+    );
+    const missingMenu = await employeeAgent.get(menuPath(missingId));
+
+    expect(emptyMenu.status).toBe(200);
+    expect(emptyMenu.body).toEqual({ menu: null });
+    expect(missingMenu.status).toBe(404);
+    expect(missingMenu.body.error.code).toBe("MEAL_SLOT_NOT_FOUND");
+  });
+
+  it("returns previous menus for a slot", async () => {
+    const previousSlotId = await insertSlot(
+      "2091-10-11",
+      "Lunch",
+      "12:00",
+      "14:00",
+    );
+    const targetSlotId = await insertSlot(
+      "2091-10-12",
+      "Dinner",
+      "19:00",
+      "21:00",
+    );
+    const menu = await saveMealSlotMenu(previousSlotId, "Soup");
+
+    const response = await employeeAgent.get(
+      previousMenusPath(targetSlotId),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.menus).toContainEqual({
+      ...menu,
+      slotName: expect.stringContaining("Lunch"),
+      slotDate: "2091-10-11",
+      startTime: "12:00",
+      endTime: "14:00",
+    });
+
+    const { missingId } = await getAsync(
+      "SELECT COALESCE(MAX(id), 0) + 1 AS missingId FROM meal_slots",
+    );
+    const missingPrevious = await employeeAgent.get(
+      previousMenusPath(missingId),
+    );
+
+    expect(missingPrevious.status).toBe(404);
+    expect(missingPrevious.body.error.code).toBe("MEAL_SLOT_NOT_FOUND");
+  });
 });
 
 describe("menu write API: staff access", () => {

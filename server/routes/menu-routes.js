@@ -3,6 +3,8 @@ import express from "express";
 import { MealSlotNotFoundError } from "../dao/menu-dao.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
+  getMenuForSlot,
+  getPreviousMenusForSlot,
   MenuServiceError,
   saveMenuForSlot,
 } from "../services/menu-service.js";
@@ -48,6 +50,28 @@ function asyncRoute(handler) {
     Promise.resolve(handler(req, res, next)).catch(next);
   };
 }
+
+/* READ */
+
+router.get(
+  "/capacity/meal-slots/:slotId/menu",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const menu = await getMenuForSlot(toSlotId(req.params.slotId));
+
+    return res.json({ menu });
+  }),
+);
+
+router.get(
+  "/capacity/meal-slots/:slotId/previous-menus",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const menus = await getPreviousMenusForSlot(toSlotId(req.params.slotId));
+
+    return res.json({ menus });
+  }),
+);
 
 /* UPDATE */
 

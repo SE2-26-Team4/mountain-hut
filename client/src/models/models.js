@@ -105,6 +105,17 @@
  */
 
 /**
+ * Menu of an earlier slot that staff can copy into another slot.
+ *
+ * @typedef {MealSlotMenuDTO & {
+ *   slotName: string,
+ *   slotDate: string,
+ *   startTime: string,
+ *   endTime: string
+ * }} PreviousMealSlotMenuDTO
+ */
+
+/**
  * @typedef {DiningTableDTO & {
  *   reservedSeats: number,
  *   availableSeats: number
