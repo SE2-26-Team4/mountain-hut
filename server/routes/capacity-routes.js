@@ -7,6 +7,7 @@ import {
   DuplicateNameError,
   getDiningTables,
   getMealSlotCapacity,
+  getMealSlotOccupancyByDate,
   getMealSlots,
   setMealSlotTables,
   updateDiningTable,
@@ -22,7 +23,7 @@ import {
   copyScheduleSeries,
   MealSlotOverlapError,
 } from "../dao/capacity-dao.js";
-import { getMealSlotMenu } from "../dao/menu-dao.js";
+import { getMenusBySlotIds } from "../dao/menu-dao.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   validateDiningTable,
@@ -34,6 +35,7 @@ import {
   getBookingDeadline,
   getMealStartTimestamp,
 } from "../services/booking-time.js";
+import { isValidCalendarDate } from "../services/date-validation.js";
 
 /**
  * Data types used to validate capacity configuration requests.
@@ -163,23 +165,24 @@ router.get(
     const mealSlots = await getMealSlots({ requireCapacity: true });
     const activeMealSlots = mealSlots.filter((mealSlot) => mealSlot.isActive);
     const includeMenu = req.query.includeMenu === "true";
+    const menus = includeMenu
+      ? await getMenusBySlotIds(activeMealSlots.map((mealSlot) => mealSlot.id))
+      : [];
+    const contentBySlotId = new Map(
+      menus.map((menu) => [menu.slotId, menu.content]),
+    );
 
     // Exclude inactive slots and expose deadlines as ISO timestamps.
     return res.json({
-      mealSlots: await Promise.all(
-        activeMealSlots.map(async (mealSlot) => ({
-          ...mealSlot,
-          bookingClosesAt: new Date(
-            getBookingDeadline(mealSlot.slotDate, mealSlot.startTime),
-          ).toISOString(),
-          ...(includeMenu
-            ? {
-                menuContent:
-                  (await getMealSlotMenu(mealSlot.id))?.content ?? null,
-              }
-            : {}),
-        })),
-      ),
+      mealSlots: activeMealSlots.map((mealSlot) => ({
+        ...mealSlot,
+        bookingClosesAt: new Date(
+          getBookingDeadline(mealSlot.slotDate, mealSlot.startTime),
+        ).toISOString(),
+        ...(includeMenu
+          ? { menuContent: contentBySlotId.get(mealSlot.id) ?? null }
+          : {}),
+      })),
     });
   }),
 );
@@ -358,20 +361,34 @@ router.post(
 );
 
 // Return the full configuration to staff, including inactive records.
+// [REQUIREMENT] MH-12: An employee can see the booked and remaining capacity of every time slot.
+// With ?date=YYYY-MM-DD the response also carries per-slot occupancy for that day.
 router.get(
   "/capacity",
   requireStaff,
-  asyncRoute(async (_req, res) => {
-    // Request slots and reusable table definitions together.
-    const [mealSlots, diningTables] = await Promise.all([
+  asyncRoute(async (req, res) => {
+    const { date } = req.query;
+
+    // Callers that omit the date keep the original response.
+    if (date !== undefined && !isValidCalendarDate(date)) {
+      return sendValidationError(
+        res,
+        new Error("Choose a valid date in YYYY-MM-DD format."),
+      );
+    }
+
+    // Request slots, reusable table definitions and occupancy together.
+    const [mealSlots, diningTables, occupancy] = await Promise.all([
       getMealSlots(),
       getDiningTables(),
+      date === undefined ? undefined : getMealSlotOccupancyByDate(date),
     ]);
 
-    return res.json({
-      mealSlots,
-      diningTables,
-    });
+    if (occupancy === undefined) {
+      return res.json({ mealSlots, diningTables });
+    }
+
+    return res.json({ mealSlots, diningTables, occupancy });
   }),
 );
 
