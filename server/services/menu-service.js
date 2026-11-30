@@ -17,6 +17,34 @@ export class MenuServiceError extends Error {
 }
 
 /**
+ * Returns a slot's menu, or null when the slot has no menu.
+ *
+ * @param {unknown} slotId
+ * @returns {Promise<import('../models/models.js').MealSlotMenuDTO | null>}
+ * @throws {import('../dao/menu-dao.js').MealSlotNotFoundError}
+ * @throws {MenuServiceError}
+ */
+export async function getMenuForSlot(slotId) {
+  validateSlotId(slotId, "Target");
+
+  return getMealSlotMenu(slotId);
+}
+
+/**
+ * Returns menus from slots that start before the target slot.
+ *
+ * @param {unknown} slotId
+ * @returns {Promise<import('../models/models.js').PreviousMealSlotMenuDTO[]>}
+ * @throws {import('../dao/menu-dao.js').MealSlotNotFoundError}
+ * @throws {MenuServiceError}
+ */
+export async function getPreviousMenusForSlot(slotId) {
+  validateSlotId(slotId, "Target");
+
+  return getPreviousMealSlotMenus(slotId);
+}
+
+/**
  * @param {unknown} value
  * @param {string} label
  * @returns {asserts value is number}

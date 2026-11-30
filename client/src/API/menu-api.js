@@ -2,6 +2,7 @@ import { ApiError, createRequest } from "./api-request.js";
 
 /**
  * @typedef {import('../models/models.js').MealSlotMenuDTO} MealSlotMenuDTO
+ * @typedef {import('../models/models.js').PreviousMealSlotMenuDTO} PreviousMealSlotMenuDTO
  * @typedef {import('../models/models.js').SaveMealSlotMenuRequestDTO} SaveMealSlotMenuRequestDTO
  */
 
@@ -13,6 +14,34 @@ const request = createRequest(
   MenuApiError,
   "The menu request could not be completed.",
 );
+
+/**
+ * Loads a meal slot's menu. Staff only; null means the slot has no menu.
+ *
+ * @param {number} slotId
+ * @returns {Promise<MealSlotMenuDTO | null>}
+ */
+async function getMealSlotMenu(slotId) {
+  /** @type {{ menu: MealSlotMenuDTO | null }} */
+  const data = await request(`/capacity/meal-slots/${slotId}/menu`);
+
+  return data.menu;
+}
+
+/**
+ * Loads menus for earlier meal slots, most recent first. Staff only.
+ *
+ * @param {number} slotId
+ * @returns {Promise<PreviousMealSlotMenuDTO[]>}
+ */
+async function getPreviousMealSlotMenus(slotId) {
+  /** @type {{ menus: PreviousMealSlotMenuDTO[] }} */
+  const data = await request(
+    `/capacity/meal-slots/${slotId}/previous-menus`,
+  );
+
+  return data.menus;
+}
 
 /**
  * Creates or replaces the menu of a meal slot. Staff only.
@@ -38,6 +67,8 @@ async function saveMealSlotMenu(slotId, content) {
 }
 
 const MenuAPI = {
+  getMealSlotMenu,
+  getPreviousMealSlotMenus,
   saveMealSlotMenu,
 };
 
