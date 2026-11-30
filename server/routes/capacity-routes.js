@@ -23,6 +23,7 @@ import {
   copyScheduleSeries,
   MealSlotOverlapError,
 } from "../dao/capacity-dao.js";
+import { getMenusBySlotIds } from "../dao/menu-dao.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   validateDiningTable,
@@ -160,19 +161,28 @@ router.post(
 // Provide a public list of active meal slots and their booking deadlines.
 router.get(
   "/meal-slots",
-  asyncRoute(async (_req, res) => {
+  asyncRoute(async (req, res) => {
     const mealSlots = await getMealSlots({ requireCapacity: true });
+    const activeMealSlots = mealSlots.filter((mealSlot) => mealSlot.isActive);
+    const includeMenu = req.query.includeMenu === "true";
+    const menus = includeMenu
+      ? await getMenusBySlotIds(activeMealSlots.map((mealSlot) => mealSlot.id))
+      : [];
+    const contentBySlotId = new Map(
+      menus.map((menu) => [menu.slotId, menu.content]),
+    );
 
     // Exclude inactive slots and expose deadlines as ISO timestamps.
     return res.json({
-      mealSlots: mealSlots
-        .filter((mealSlot) => mealSlot.isActive)
-        .map((mealSlot) => ({
-          ...mealSlot,
-          bookingClosesAt: new Date(
-            getBookingDeadline(mealSlot.slotDate, mealSlot.startTime),
-          ).toISOString(),
-        })),
+      mealSlots: activeMealSlots.map((mealSlot) => ({
+        ...mealSlot,
+        bookingClosesAt: new Date(
+          getBookingDeadline(mealSlot.slotDate, mealSlot.startTime),
+        ).toISOString(),
+        ...(includeMenu
+          ? { menuContent: contentBySlotId.get(mealSlot.id) ?? null }
+          : {}),
+      })),
     });
   }),
 );

@@ -19,6 +19,7 @@ import {
   WeeklyScheduleConflictError,
   setMealSlotTables,
 } from "../../dao/capacity-dao.js";
+import { saveMealSlotMenu } from "../../dao/menu-dao.js";
 import { initializeDatabase, runAsync } from "../../db.js";
 import { initializeAccounts } from "../../init/init-accounts.js";
 import { hashPassword } from "../../services/password.js";
@@ -428,18 +429,43 @@ describe("meal-slot and capacity API", () => {
     });
   });
 
-  // Public users should see active slots but not inactive ones.
-  it("lists active meal slots publicly and excludes inactive slots", async () => {
+  // Public users can opt into menu content without changing booking responses.
+  it("publicly includes menu content only when requested and excludes inactive slots", async () => {
+    const menuContent = "Soup of the day\nFresh bread";
+
+    const withoutMenu = await request(app).get("/api/meal-slots?includeMenu=true");
+
+    expect(
+      withoutMenu.body.mealSlots.find((slot) => slot.id === activeSlotId),
+    ).toMatchObject({ menuContent: null });
+
+    await saveMealSlotMenu(activeSlotId, menuContent);
+
     const response = await request(app).get("/api/meal-slots");
 
     expect(response.status).toBe(200);
-
     expect(
       response.body.mealSlots.some((slot) => slot.id === activeSlotId),
     ).toBe(true);
-
     expect(
       response.body.mealSlots.some((slot) => slot.id === inactiveSlotId),
+    ).toBe(false);
+    expect(
+      response.body.mealSlots.find((slot) => slot.id === activeSlotId),
+    ).not.toHaveProperty("menuContent");
+
+    const detailsResponse = await request(app).get(
+      "/api/meal-slots?includeMenu=true",
+    );
+
+    expect(detailsResponse.status).toBe(200);
+    expect(
+      detailsResponse.body.mealSlots.find((slot) => slot.id === activeSlotId),
+    ).toMatchObject({ menuContent });
+    expect(
+      detailsResponse.body.mealSlots.some(
+        (slot) => slot.id === inactiveSlotId,
+      ),
     ).toBe(false);
   });
 
