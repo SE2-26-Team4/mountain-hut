@@ -1,4 +1,5 @@
 import { withTransaction } from "../db.js";
+import { getMealSlots } from "./capacity-dao.js";
 
 /**
  * API data types used to store the menu of each meal slot.
@@ -79,7 +80,52 @@ async function readMealSlotMenu(getAsync, slotId) {
   return menu ?? null;
 }
 
+/**
+ * Loads menu records for a set of meal-slot IDs in one query.
+ *
+ * @param {number[]} slotIds
+ * @returns {Promise<MealSlotMenuDTO[]>}
+ */
+export async function getMenusBySlotIds(slotIds) {
+  if (slotIds.length === 0) {
+    return [];
+  }
+
+  const placeholders = slotIds.map(() => "?").join(", ");
+
+  return withTransaction(async ({ allAsync }) =>
+    allAsync(
+      `SELECT
+         id,
+         slot_id AS slotId,
+         content,
+         updated_at AS updatedAt
+       FROM meal_slot_menus
+       WHERE slot_id IN (${placeholders})`,
+      slotIds,
+    ),
+  );
+}
+
 /* READ */
+
+/**
+ * Returns active meal slots with their menu, retaining slots without one.
+ *
+ * @returns {Promise<Array<import('../models/models.js').MealSlotDTO & {
+ *   menu: MealSlotMenuDTO | null
+ * }>>}
+ */
+export async function getActiveMealSlotsWithMenus() {
+  const activeSlots = (await getMealSlots()).filter((slot) => slot.isActive);
+  const menus = await getMenusBySlotIds(activeSlots.map((slot) => slot.id));
+  const menusBySlotId = new Map(menus.map((menu) => [menu.slotId, menu]));
+
+  return activeSlots.map((slot) => ({
+    ...slot,
+    menu: menusBySlotId.get(slot.id) ?? null,
+  }));
+}
 
 /**
  * Returns the menu saved for a meal slot, or null if the slot has no menu.

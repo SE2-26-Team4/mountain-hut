@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  getActiveMealSlotsWithMenus,
+  getMenusBySlotIds,
   getMealSlotMenu,
   getPreviousMealSlotMenus,
   MealSlotNotFoundError,
@@ -25,11 +27,11 @@ const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
  * Inserts a slot without the capacity DAO's overlap checks,
  * so tests can create slots that share a date and start time.
  */
-async function insertSlot(slotDate, name, startTime, endTime) {
+async function insertSlot(slotDate, name, startTime, endTime, isActive = true) {
   const result = await runAsync(
-    `INSERT INTO meal_slots (slot_date, name, start_time, end_time)
-     VALUES (?, ?, ?, ?)`,
-    [slotDate, `${name} ${uniqueSuffix}`, startTime, endTime],
+    `INSERT INTO meal_slots (slot_date, name, start_time, end_time, is_active)
+     VALUES (?, ?, ?, ?, ?)`,
+    [slotDate, `${name} ${uniqueSuffix}`, startTime, endTime, isActive ? 1 : 0],
   );
 
   createdSlotIds.push(result.lastID);
@@ -151,6 +153,58 @@ describe("meal-slot menu persistence", () => {
         [missingId],
       ),
     ).toEqual({ count: 0 });
+  });
+});
+
+describe("public meal details lookup", () => {
+  it("associates menus by slot ID and retains active slots without menus", async () => {
+    const withMenuId = await insertSlot(
+      "2091-02-01",
+      "Lunch",
+      "12:00",
+      "14:00",
+    );
+    const withoutMenuId = await insertSlot(
+      "2091-02-01",
+      "Dinner",
+      "19:00",
+      "21:00",
+    );
+    const inactiveId = await insertSlot(
+      "2091-02-01",
+      "Inactive",
+      "22:00",
+      "23:00",
+      false,
+    );
+    const savedMenu = await saveMealSlotMenu(withMenuId, "Lunch menu");
+    const inactiveMenu = await saveMealSlotMenu(inactiveId, "Inactive menu");
+
+    const meals = (await getActiveMealSlotsWithMenus()).filter((slot) =>
+      [withMenuId, withoutMenuId, inactiveId].includes(slot.id),
+    );
+
+    expect(meals).toHaveLength(2);
+    expect(meals).toEqual([
+      expect.objectContaining({
+        id: withMenuId,
+        isActive: true,
+        menu: savedMenu,
+      }),
+      expect.objectContaining({
+        id: withoutMenuId,
+        isActive: true,
+        menu: null,
+      }),
+    ]);
+
+    expect(await getMenusBySlotIds([withoutMenuId, inactiveId, withMenuId]))
+      .toEqual(expect.arrayContaining([savedMenu, inactiveMenu]));
+  });
+
+  it("returns an empty result when the batch has no matching menus", async () => {
+    expect(await getMenusBySlotIds([])).toEqual([]);
+    expect(await getMenusBySlotIds([Number.MAX_SAFE_INTEGER])).toEqual([]);
   });
 });
 
