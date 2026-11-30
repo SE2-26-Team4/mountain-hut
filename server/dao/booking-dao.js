@@ -884,6 +884,8 @@ export async function getStaffReservationById(id) {
     const allocations = await allAsync(
       `SELECT a.table_id AS tableId,
               t.name AS tableName,
+              t.seat_count AS seatCount,
+              t.is_active AS isActive,
               a.seats_reserved AS seatsReserved
        FROM booking_table_allocations AS a
        JOIN dining_tables AS t ON t.id = a.table_id
