@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Col, Form, Overlay, Row, Tooltip } from "react-bootstrap";
 
 import StatusBadge from "../common/StatusBadge.jsx";
+import { canEditMenu } from "../../utils/meal-slot-menu.js";
 
 /**
  * @typedef {import('../../models/models.js').DiningTableDTO} DiningTableDTO
@@ -231,20 +232,10 @@ export default function StaffTimeSlotsPanel({
                 <button
                   id={`edit-menu-${slot.id}`}
                   type="button"
-                  className={`cap-outline${hasMenu(slot) ? " opacity-50" : ""}`}
-                  aria-disabled={hasMenu(slot) || undefined}
-                  aria-describedby={
-                    editNoticeTarget?.id === `edit-menu-${slot.id}`
-                      ? "edit-time-slot-notice"
-                      : undefined
-                  }
-                  onClick={(event) => {
-                    if (hasMenu(slot)) {
-                      setEditNoticeTarget(event.currentTarget);
-                      return;
-                    }
-
-                    onOpenMenu(slot);
+                  className="cap-outline"
+                  disabled={!canEditMenu(slot)}
+                  onClick={() => {
+                    if (canEditMenu(slot)) onOpenMenu(slot);
                   }}
                 >
                   {hasMenu(slot) ? "Edit menu" : "Add menu"}
