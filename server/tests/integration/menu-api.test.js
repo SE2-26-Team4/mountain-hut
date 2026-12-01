@@ -384,3 +384,142 @@ describe("menu write API: slot state", () => {
     });
   });
 });
+
+describe("structured staff menus and demo images", () => {
+  const dish = {
+    id: "soup",
+    name: "Barley Soup",
+    ingredients: "Barley and celery",
+    imageId: "demo-barley-soup",
+    allergens: ["Cereals containing gluten", "Celery"],
+  };
+  const details = { type: "Set menu", notes: "**Today**", dishes: [dish] };
+
+  it("persists structured details and returns them for editing and reuse", async () => {
+    const sourceId = await insertSlot("2092-10-01", "Lunch", "12:00", "13:00");
+    const targetId = await insertSlot("2092-10-02", "Lunch", "12:00", "13:00");
+    const content = "**Today**\n- Barley Soup";
+
+    const saved = await employeeAgent
+      .put(menuPath(sourceId))
+      .send({ content, details });
+    expect(saved.status).toBe(200);
+    expect(saved.body.menu).toMatchObject({
+      slotId: sourceId,
+      content,
+      details,
+    });
+
+    const reopened = await employeeAgent.get(menuPath(sourceId));
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.menu).toEqual(saved.body.menu);
+
+    const previous = await employeeAgent.get(previousMenusPath(targetId));
+    expect(previous.status).toBe(200);
+    expect(previous.body.menus).toContainEqual(
+      expect.objectContaining({ slotId: sourceId, content, details }),
+    );
+
+    const copied = await employeeAgent.put(menuPath(targetId)).send({
+      content: "Edited copy",
+      details: { ...details, type: "À la carte", notes: "Edited copy" },
+    });
+    expect(copied.status).toBe(200);
+    expect(copied.body.menu.details.type).toBe("À la carte");
+    expect((await employeeAgent.get(menuPath(sourceId))).body.menu).toEqual(
+      saved.body.menu,
+    );
+
+    const textOnly = await employeeAgent
+      .put(menuPath(targetId))
+      .send({ content: "Plain text replacement" });
+    expect(textOnly.status).toBe(200);
+    expect(textOnly.body.menu).not.toHaveProperty("details");
+    expect(
+      (await employeeAgent.get(menuPath(targetId))).body.menu,
+    ).not.toHaveProperty("details");
+
+    expect((await employeeAgent.delete(menuPath(sourceId))).status).toBe(204);
+    expect(
+      await getAsync(
+        "SELECT slot_id FROM meal_slot_menu_details WHERE slot_id = ?",
+        [sourceId],
+      ),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ["null details", null],
+    ["text details", "menu"],
+    ["array details", []],
+    ["unknown menu type", { ...details, type: "Other" }],
+    ["non-text notes", { ...details, notes: 12 }],
+    ["non-array dishes", { ...details, dishes: {} }],
+    ["null dish", { ...details, dishes: [null] }],
+    ["text dish", { ...details, dishes: ["soup"] }],
+    ["array dish", { ...details, dishes: [[]] }],
+    ["non-text dish ID", { ...details, dishes: [{ ...dish, id: 1 }] }],
+    ["non-text dish name", { ...details, dishes: [{ ...dish, name: null }] }],
+    ["blank dish name", { ...details, dishes: [{ ...dish, name: " " }] }],
+    [
+      "non-text ingredients",
+      { ...details, dishes: [{ ...dish, ingredients: 1 }] },
+    ],
+    ["non-text image ID", { ...details, dishes: [{ ...dish, imageId: null }] }],
+    [
+      "non-array allergens",
+      { ...details, dishes: [{ ...dish, allergens: {} }] },
+    ],
+    [
+      "non-text allergen",
+      { ...details, dishes: [{ ...dish, allergens: [12] }] },
+    ],
+  ])("rejects %s without saving a menu", async (_label, invalidDetails) => {
+    const slotId = await insertSlot("2092-10-03", "Lunch", "12:00", "13:00");
+    const response = await employeeAgent
+      .put(menuPath(slotId))
+      .send({ content: "Soup", details: invalidDetails });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_MENU");
+    expect(await getMealSlotMenu(slotId)).toBeNull();
+  });
+
+  it.each(["false", "true"])(
+    "serves the demo catalog with seed data set to %s",
+    async (flag) => {
+      vi.stubEnv("SEED_DEMO_DATA", flag);
+      try {
+        const response = await request(app).get("/api/demo/menu-images");
+        expect(response.status).toBe(200);
+        if (flag === "false") {
+          expect(response.body.images).toEqual([]);
+        } else {
+          expect(response.body.images).toHaveLength(5);
+          expect(response.body.images).toContainEqual({
+            id: "demo-barley-soup",
+            name: "Barley and Vegetable Soup",
+            src: "/demo-menu-images/barley-vegetable-soup.jpg",
+          });
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+});
+
+it("reports menu presence per slot in the staff capacity response", async () => {
+  const withMenu = await insertSlot("2092-10-04", "Lunch", "12:00", "13:00");
+  const withoutMenu = await insertSlot("2092-10-05", "Lunch", "12:00", "13:00");
+  await saveMealSlotMenu(withMenu, "Soup");
+
+  const response = await employeeAgent.get("/api/capacity?includeMenu=true");
+  expect(response.status).toBe(200);
+  expect(response.body.mealSlots).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: withMenu, hasMenu: true }),
+      expect.objectContaining({ id: withoutMenu, hasMenu: false }),
+    ]),
+  );
+});
