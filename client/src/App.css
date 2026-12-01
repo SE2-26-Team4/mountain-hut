@@ -5082,6 +5082,14 @@ button.copy-calendar__day:focus-visible,
   z-index: var(--mh-staff-menu-library-layer);
 }
 
+.modal-backdrop.mh-staff-menu-photo-confirm-backdrop {
+  z-index: calc(var(--mh-staff-menu-library-layer) + 5);
+}
+
+.modal.mh-staff-menu-photo-confirm {
+  z-index: calc(var(--mh-staff-menu-library-layer) + 10);
+}
+
 .mh-staff-menu-library-dialog.modal-dialog-scrollable {
   height: calc(100dvh - 2 * var(--bs-modal-margin));
 }
