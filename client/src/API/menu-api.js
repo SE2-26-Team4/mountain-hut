@@ -1,4 +1,4 @@
-import { ApiError, createRequest } from "./api-request.js";
+import { API_URL, ApiError, createRequest } from "./api-request.js";
 
 /**
  * @typedef {import('../models/models.js').MealSlotDTO & {
@@ -88,12 +88,70 @@ async function deleteMealSlotMenu(slotId) {
   });
 }
 
+/** @typedef {{ id: string, name: string }} MenuImageRecord */
+
+/** @param {string} imageId */
+function getMenuImageUrl(imageId) {
+  return `${API_URL}/capacity/menu-images/${encodeURIComponent(imageId)}`;
+}
+
+/** @param {MenuImageRecord} image */
+function toLibraryImage(image) {
+  return { ...image, src: getMenuImageUrl(image.id) };
+}
+
+/** @param {AbortSignal} [signal] */
+async function getMenuImages(signal) {
+  /** @type {{ images: MenuImageRecord[] }} */
+  const { images } = await request("/capacity/menu-images", { signal });
+
+  return images.map(toLibraryImage);
+}
+
+/** @param {File} file */
+async function uploadMenuImage(file) {
+  /** @type {{ image: MenuImageRecord }} */
+  const { image } = await request("/capacity/menu-images", {
+    method: "POST",
+    headers: {
+      "Content-Type": file.type,
+      "X-Image-Name": encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+
+  return toLibraryImage(image);
+}
+
+/** @param {string} imageId */
+async function removeMenuImage(imageId) {
+  try {
+    await request(`/capacity/menu-images/${encodeURIComponent(imageId)}`, {
+      method: "DELETE",
+    });
+  } catch (error) {
+    if (
+      error instanceof MenuApiError &&
+      error.status === 404 &&
+      error.code === "IMAGE_NOT_FOUND"
+    ) {
+      return;
+    }
+
+    throw error;
+  }
+}
+
 const MenuAPI = {
   getMealSlotsWithMenus,
   getMealSlotMenu,
   getPreviousMealSlotMenus,
   saveMealSlotMenu,
   deleteMealSlotMenu,
+  getMenuImages,
+  getMenuImageUrl,
+  uploadMenuImage,
+  removeMenuImage,
 };
 
 export { MenuApiError };
