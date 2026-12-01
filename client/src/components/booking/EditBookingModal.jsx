@@ -36,11 +36,15 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [openedAt] = useState(() => Date.now());
 
-  const cannotSave =
-    saving ||
-    !slotId ||
-    bookingRequestsTooLong(requests) ||
-    dietaryRequirementsIncomplete(requests, Number(partySize));
+  const saveBlockedReason = !slotId
+    ? "Choose an available meal slot."
+    : bookingRequestsTooLong(requests)
+      ? "Shorten the dietary requirements or special requests."
+      : dietaryRequirementsIncomplete(requests, Number(partySize))
+        ? "Complete the dietary requirements before saving."
+        : "";
+
+  const cannotSave = saving || Boolean(saveBlockedReason);
 
   useEffect(() => {
     let active = true;
@@ -246,6 +250,17 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
         </Modal.Body>
 
         <Modal.Footer className="justify-content-end">
+          <div
+            id="edit-booking-save-help"
+            className={
+              saveBlockedReason
+                ? "w-100 small text-secondary"
+                : "visually-hidden m-0"
+            }
+            aria-live="polite"
+          >
+            {saveBlockedReason}
+          </div>
           <Button
             type="button"
             variant="outline-secondary"
@@ -254,7 +269,14 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
           >
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={cannotSave}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={cannotSave}
+            aria-describedby={
+              saveBlockedReason ? "edit-booking-save-help" : undefined
+            }
+          >
             {saving ? "Saving…" : "Save changes"}
           </Button>
         </Modal.Footer>
