@@ -9,6 +9,7 @@ import {
   toBookingRequestFields,
 } from "../../utils/booking-requirements.js";
 import Alert from "../common/AutoDismissAlert.jsx";
+import ModalActionError from "../common/ModalActionError.jsx";
 import BookingRequestFields from "./BookingRequestFields.jsx";
 
 // [REQUIREMENT] MH-06: A hiker can change the date, meal slot, party size or requirements of a booking.
@@ -158,20 +159,15 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
         onSubmit={handleSubmit}
         className="d-flex flex-column overflow-hidden"
       >
-        <Modal.Header closeButton={!saving}>
+        <Modal.Header closeButton={!saving} className="position-relative z-3">
           <Modal.Title id="edit-booking-title">
             Edit booking #{booking.id}
           </Modal.Title>
+          <ModalActionError message={saveError} />
         </Modal.Header>
 
         <Modal.Body>
           {slotError && <Alert variant="warning">{slotError}</Alert>}
-
-          {saveError && (
-            <Alert variant="danger" timeout={5000}>
-              {saveError}
-            </Alert>
-          )}
 
           <fieldset disabled={saving}>
             <Form.Group controlId="edit-booking-date" className="mb-3">
