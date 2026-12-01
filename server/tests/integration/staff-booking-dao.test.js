@@ -20,6 +20,7 @@ import {
   getStaffReservationById,
   listStaffReservations,
   registerHiker,
+  updateStaffBookingDetails,
 } from '../../dao/booking-dao.js';
 import {
   allAsync,
@@ -616,6 +617,192 @@ describe('staff reservation detail updates', () => {
         partySize: 2,
         dietaryRequirements: '',
       })).rejects.toMatchObject({ code: 'BOOKING_NOT_FOUND' });
+    }
+  });
+});
+
+describe('atomic staff table reassignment', () => {
+  async function assignSecondTable() {
+    await runAsync(
+      'INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)',
+      [slotId, sixSeatTableId]
+    );
+  }
+
+  async function createReservation(overrides = {}) {
+    return (await createStaffBooking(staffBooking(
+      { existingHikerId },
+      { partySize: 3, dietaryRequirements: 'Original', ...overrides }
+    ))).booking;
+  }
+
+  it('moves a party across multiple tables and saves details together', async () => {
+    await assignSecondTable();
+    const booking = await createReservation();
+    const allocations = [
+      { tableId: fourSeatTableId, seatsReserved: 2 },
+      { tableId: sixSeatTableId, seatsReserved: 3 },
+    ];
+
+    const updated = await updateStaffBookingDetails(booking.id, {
+      partySize: 5,
+      dietaryRequirements: 'Allergy',
+      allocations,
+    });
+
+    expect(updated).toMatchObject({
+      partySize: 5,
+      dietaryRequirements: 'Allergy',
+      allocations,
+    });
+    expect(await getStaffReservationById(booking.id)).toMatchObject({
+      partySize: 5,
+      dietaryRequirements: 'Allergy',
+      allocations,
+    });
+  });
+
+  it('moves a party without changing its size and excludes its own occupied seats', async () => {
+    await assignSecondTable();
+    const booking = await createReservation({ partySize: 4 });
+    const allocations = [
+      { tableId: fourSeatTableId, seatsReserved: 3 },
+      { tableId: sixSeatTableId, seatsReserved: 1 },
+    ];
+
+    const updated = await updateStaffBookingDetails(booking.id, {
+      partySize: 4,
+      dietaryRequirements: 'Changed',
+      allocations,
+    });
+
+    expect(updated.allocations).toEqual(allocations);
+    expect(await getStaffReservationById(booking.id)).toMatchObject({ allocations });
+  });
+
+  it.each([
+    ['empty', () => []],
+    ['duplicate', () => [
+      { tableId: fourSeatTableId, seatsReserved: 1 },
+      { tableId: fourSeatTableId, seatsReserved: 2 },
+    ]],
+    ['non-positive table ID', () => [{ tableId: 0, seatsReserved: 3 }]],
+    ['fractional seats', () => [{ tableId: fourSeatTableId, seatsReserved: 1.5 }]],
+    ['zero seats', () => [{ tableId: fourSeatTableId, seatsReserved: 0 }]],
+    ['too few seats', () => [{ tableId: fourSeatTableId, seatsReserved: 2 }]],
+    ['too many seats', () => [{ tableId: fourSeatTableId, seatsReserved: 4 }]],
+    ['missing table', () => [{ tableId: Number.MAX_SAFE_INTEGER, seatsReserved: 3 }]],
+    ['unassigned table', () => [{ tableId: sixSeatTableId, seatsReserved: 3 }]],
+  ])('rejects %s assignments without changing the reservation', async (_label, proposal) => {
+    const booking = await createReservation();
+
+    await expect(updateStaffBookingDetails(booking.id, {
+      partySize: 3,
+      dietaryRequirements: 'Changed',
+      allocations: proposal(),
+    })).rejects.toMatchObject({ code: 'INVALID_TABLE_ASSIGNMENT' });
+    expect(await getStaffReservationById(booking.id)).toMatchObject({
+      partySize: 3,
+      dietaryRequirements: 'Original',
+      allocations: booking.allocations,
+    });
+  });
+
+  it('rejects inactive tables at save time', async () => {
+    await assignSecondTable();
+    const booking = await createReservation();
+    await runAsync('UPDATE dining_tables SET is_active = 0 WHERE id = ?', [sixSeatTableId]);
+    try {
+      await expect(updateStaffBookingDetails(booking.id, {
+        partySize: 3,
+        dietaryRequirements: 'Changed',
+        allocations: [{ tableId: sixSeatTableId, seatsReserved: 3 }],
+      })).rejects.toMatchObject({ code: 'INVALID_TABLE_ASSIGNMENT' });
+      expect(await getStaffReservationById(booking.id)).toMatchObject({
+        dietaryRequirements: 'Original',
+        allocations: booking.allocations,
+      });
+    } finally {
+      await runAsync('UPDATE dining_tables SET is_active = 1 WHERE id = ?', [sixSeatTableId]);
+    }
+  });
+
+  it('rejects manual reassignment when the meal has started', async () => {
+    setNow('2030-03-07T10:00:00.000Z');
+    const booking = await createReservation({
+      bookingDate: timedDate,
+      slotId: timedSlotId,
+    });
+    setNow(timedSlotStart);
+
+    await expect(updateStaffBookingDetails(booking.id, {
+      partySize: 3,
+      dietaryRequirements: 'Changed',
+      allocations: [{ tableId: fourSeatTableId, seatsReserved: 3 }],
+    })).rejects.toMatchObject({ code: 'BOOKING_EDIT_TOO_LATE' });
+    expect(await getStaffReservationById(booking.id)).toMatchObject({
+      dietaryRequirements: 'Original',
+      allocations: booking.allocations,
+    });
+  });
+
+  it('serializes competing updates and rejects the one exceeding table capacity', async () => {
+    await assignSecondTable();
+    const first = await createReservation({ partySize: 2 });
+    const { booking: second } = await createStaffBooking(
+      staffBooking(
+        { newHiker: temporaryHikerRecord() },
+        { partySize: 2, dietaryRequirements: 'Original' }
+      )
+    );
+    const update = (id) => updateStaffBookingDetails(id, {
+      partySize: 4,
+      dietaryRequirements: 'Changed',
+      allocations: [{ tableId: sixSeatTableId, seatsReserved: 4 }],
+    });
+
+    const results = await Promise.allSettled([update(first.id), update(second.id)]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toEqual([
+      expect.objectContaining({ reason: expect.objectContaining({ code: 'NO_AVAILABILITY' }) }),
+    ]);
+
+    const reservations = await Promise.all([
+      getStaffReservationById(first.id),
+      getStaffReservationById(second.id),
+    ]);
+    expect(reservations.filter((reservation) => reservation.partySize === 4)).toHaveLength(1);
+    expect(reservations.filter((reservation) =>
+      reservation.partySize === 2 &&
+      reservation.dietaryRequirements === 'Original' &&
+      reservation.allocations[0].tableId === fourSeatTableId
+    )).toHaveLength(1);
+  });
+
+  it('rolls back details and allocations if an insert fails after changes begin', async () => {
+    await assignSecondTable();
+    const booking = await createReservation();
+    await runAsync(
+      `CREATE TRIGGER fail_staff_assignment BEFORE INSERT ON booking_table_allocations
+       WHEN NEW.table_id = ${sixSeatTableId}
+       BEGIN SELECT RAISE(ABORT, 'test allocation failure'); END`
+    );
+    try {
+      await expect(updateStaffBookingDetails(booking.id, {
+        partySize: 5,
+        dietaryRequirements: 'Changed',
+        allocations: [
+          { tableId: fourSeatTableId, seatsReserved: 2 },
+          { tableId: sixSeatTableId, seatsReserved: 3 },
+        ],
+      })).rejects.toThrow('test allocation failure');
+      expect(await getStaffReservationById(booking.id)).toMatchObject({
+        partySize: 3,
+        dietaryRequirements: 'Original',
+        allocations: booking.allocations,
+      });
+    } finally {
+      await runAsync('DROP TRIGGER fail_staff_assignment');
     }
   });
 });
