@@ -130,11 +130,7 @@ export default function BookingRequestFields({
                       rows={2}
                       maxLength={MAX_SPECIAL_REQUEST_LENGTH}
                       value={requirement.description}
-                      placeholder={
-                        partySize === 1
-                          ? "E.g. Vegetarian meal"
-                          : "E.g. 2 guests need vegetarian meals"
-                      }
+                      placeholder="E.g. Vegetarian meal"
                       isInvalid={missingDescription}
                       onBlur={() =>
                         setVisitedDescriptions((visited) =>
