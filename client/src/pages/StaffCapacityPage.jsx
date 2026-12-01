@@ -131,7 +131,6 @@ function StaffCapacityContent({ user, onLogout }) {
                 <StaffTablesPanel
                   tables={staff.diningTables}
                   onAdd={staff.openNewTableForm}
-                  onEdit={staff.startEditingTable}
                 />
               </Col>
 

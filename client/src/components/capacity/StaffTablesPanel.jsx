@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Overlay, Tooltip } from "react-bootstrap";
 
 /**
  * @typedef {import('../../models/models.js').DiningTableDTO} DiningTableDTO
@@ -8,10 +9,12 @@ import { useMemo, useState } from "react";
  * @param {Object} props
  * @param {DiningTableDTO[]} props.tables
  * @param {() => void} props.onAdd
- * @param {(table: DiningTableDTO) => void} props.onEdit
  */
-export default function StaffTablesPanel({ tables, onAdd, onEdit }) {
+export default function StaffTablesPanel({ tables, onAdd }) {
   const [query, setQuery] = useState("");
+  const [editNoticeTarget, setEditNoticeTarget] = useState(
+    /** @type {HTMLButtonElement | null} */ (null),
+  );
 
   const filtered = useMemo(
     () =>
@@ -69,10 +72,17 @@ export default function StaffTablesPanel({ tables, onAdd, onEdit }) {
             </span>
 
             <button
+              id={`edit-dining-table-${table.id}`}
               type="button"
-              className="cap-icon-button"
-              onClick={() => onEdit(table)}
+              className="cap-icon-button opacity-50"
               aria-label={`Edit ${table.name}`}
+              aria-disabled="true"
+              aria-describedby={
+                editNoticeTarget?.id === `edit-dining-table-${table.id}`
+                  ? "edit-dining-table-notice"
+                  : undefined
+              }
+              onClick={(event) => setEditNoticeTarget(event.currentTarget)}
             >
               <i className="bi bi-pencil" aria-hidden="true" />
             </button>
@@ -85,6 +95,17 @@ export default function StaffTablesPanel({ tables, onAdd, onEdit }) {
       <div className="cap-panel-footer cap-tables-footer">
         <span>{filtered.length} tables</span>
       </div>
+      <Overlay
+        target={editNoticeTarget}
+        show={editNoticeTarget !== null && editNoticeTarget.isConnected}
+        placement="top"
+        rootClose
+        onHide={() => setEditNoticeTarget(null)}
+      >
+        <Tooltip id="edit-dining-table-notice">
+          Editing tables will be available soon.
+        </Tooltip>
+      </Overlay>
     </section>
   );
 }
