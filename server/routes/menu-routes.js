@@ -1,12 +1,17 @@
 import express from "express";
 
-import { MealSlotNotFoundError } from "../dao/menu-dao.js";
+import {
+  MealSlotNotFoundError,
+  MealSlotStartedError,
+  MenuImageUnavailableError,
+} from "../dao/menu-dao.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   getMenuForSlot,
   getPreviousMenusForSlot,
   MenuServiceError,
   saveMenuForSlot,
+  deleteMenuForSlot,
 } from "../services/menu-service.js";
 
 /**
@@ -51,6 +56,18 @@ function asyncRoute(handler) {
   };
 }
 
+/**
+ * @template {{ detailsJson?: string }} T
+ * @param {T} storedMenu
+ */
+function toStaffMenu(storedMenu) {
+  const { detailsJson, ...menu } = storedMenu;
+
+  return detailsJson === undefined
+    ? menu
+    : { ...menu, details: JSON.parse(detailsJson) };
+}
+
 /* READ */
 
 router.get(
@@ -59,7 +76,7 @@ router.get(
   asyncRoute(async (req, res) => {
     const menu = await getMenuForSlot(toSlotId(req.params.slotId));
 
-    return res.json({ menu });
+    return res.json({ menu: menu === null ? null : toStaffMenu(menu) });
   }),
 );
 
@@ -69,7 +86,7 @@ router.get(
   asyncRoute(async (req, res) => {
     const menus = await getPreviousMenusForSlot(toSlotId(req.params.slotId));
 
-    return res.json({ menus });
+    return res.json({ menus: menus.map(toStaffMenu) });
   }),
 );
 
@@ -81,18 +98,28 @@ router.put(
   "/capacity/meal-slots/:slotId/menu",
   requireStaff,
   asyncRoute(async (req, res) => {
-    /** @type {Partial<SaveMealSlotMenuRequestDTO> | undefined} */
+    /** @type {(Partial<SaveMealSlotMenuRequestDTO> & { details?: unknown }) | undefined} */
     const body = req.body;
 
-    // The service validates the slot ID and menu text before saving.
-    // TODO(MH-10): no task enforces that a menu changes only before its slot;
-    // neither this route nor the menu service checks the slot's start time.
     const menu = await saveMenuForSlot(
       toSlotId(req.params.slotId),
       body?.content,
+      body?.details,
     );
 
-    return res.json({ menu });
+    return res.json({ menu: toStaffMenu(menu) });
+  }),
+);
+
+/* DELETE */
+
+router.delete(
+  "/capacity/meal-slots/:slotId/menu",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    await deleteMenuForSlot(toSlotId(req.params.slotId));
+
+    return res.status(204).end();
   }),
 );
 
@@ -103,6 +130,18 @@ const handleMenuError = (error, _req, res, _next) => {
   // Report invalid slot IDs and menu text with the service's code.
   if (error instanceof MenuServiceError) {
     return res.status(400).json({
+      error: {
+        code: error.code,
+        message: error.message,
+      },
+    });
+  }
+
+  if (
+    error instanceof MealSlotStartedError ||
+    error instanceof MenuImageUnavailableError
+  ) {
+    return res.status(409).json({
       error: {
         code: error.code,
         message: error.message,
