@@ -60,33 +60,25 @@ export default function BookingRequestFields({
    */
   function renderDietaryAnswer(answer, label) {
     return (
-      <>
-        <input
-          className="btn-check"
-          type="radio"
-          id={`${id}-dietary-${answer}`}
-          name={`${id}-dietary-answer`}
-          value={answer}
-          checked={requests.dietaryAnswer === answer}
-          required
-          onChange={() => selectDietaryAnswer(answer)}
-        />
-        <label
-          className="mh-dietary-answer-option"
-          htmlFor={`${id}-dietary-${answer}`}
-        >
-          {label}
-        </label>
-      </>
+      <Form.Check
+        type="radio"
+        id={`${id}-dietary-${answer}`}
+        name={`${id}-dietary-answer`}
+        value={answer}
+        label={label}
+        checked={requests.dietaryAnswer === answer}
+        required
+        onChange={() => selectDietaryAnswer(answer)}
+      />
     );
   }
 
   return (
     <div className="d-grid gap-3">
       <fieldset className="d-grid gap-3" disabled={disabled}>
-        <legend className="h6 mb-0">Any dietary requirements?</legend>
+        <legend className="h6 fw-normal mb-0">Any dietary requirements?</legend>
 
-        <div className="mh-dietary-answer">
+        <div className="d-flex flex-wrap gap-3">
           {renderDietaryAnswer("yes", "Yes")}
           {renderDietaryAnswer("no", "No")}
         </div>
