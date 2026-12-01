@@ -146,7 +146,9 @@ function StaffCapacityContent({ user, onLogout }) {
                     setMenuFeedback("");
                     setMenuSlot(slot);
                   }}
-                  hasMenu={(slot) => Boolean(mockMenus[String(slot.id)])}
+                  hasMenu={(slot) =>
+                    Boolean(slot.hasMenu || mockMenus[String(slot.id)])
+                  }
                 />
               </Col>
             </Row>
