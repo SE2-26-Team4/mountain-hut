@@ -183,14 +183,25 @@ export default function CopyWeekModal({
       },
     );
 
-  const canSave =
-    validSource &&
-    !sourceWeekIsEmpty &&
-    Boolean(preview.data) &&
-    selectedCount > 0 &&
-    !overlapsSource &&
-    !saving &&
-    (!repeat || Boolean(onCopyWeeks));
+  let copyBlockedReason = "";
+
+  if (!validSource) {
+    copyBlockedReason = "Choose a source week.";
+  } else if (sourceWeekIsEmpty) {
+    copyBlockedReason = "Choose a source week with meal slots.";
+  } else if (!preview.data) {
+    copyBlockedReason = preview.error
+      ? "Reload the schedule preview before copying."
+      : "Choose the destination dates and wait for the preview.";
+  } else if (overlapsSource) {
+    copyBlockedReason = "Choose destination weeks outside the source week.";
+  } else if (selectedCount === 0) {
+    copyBlockedReason = "Select at least one destination week.";
+  } else if (repeat && !onCopyWeeks) {
+    copyBlockedReason = "Turn off repeat to copy a single week.";
+  }
+
+  const canSave = !saving && !copyBlockedReason;
 
   /** @param {string} value */
   function changeDestination(value) {
@@ -712,6 +723,17 @@ export default function CopyWeekModal({
         </Modal.Body>
 
         <Modal.Footer>
+          <div
+            id="copy-week-save-help"
+            className={
+              copyBlockedReason
+                ? "w-100 small text-secondary"
+                : "visually-hidden m-0"
+            }
+            aria-live="polite"
+          >
+            {copyBlockedReason}
+          </div>
           <button
             type="button"
             className="cap-outline"
@@ -721,7 +743,14 @@ export default function CopyWeekModal({
             Cancel
           </button>
 
-          <button type="submit" className="cap-primary" disabled={!canSave}>
+          <button
+            type="submit"
+            className="cap-primary"
+            disabled={!canSave}
+            aria-describedby={
+              copyBlockedReason ? "copy-week-save-help" : undefined
+            }
+          >
             {saving
               ? "Copying…"
               : repeat
