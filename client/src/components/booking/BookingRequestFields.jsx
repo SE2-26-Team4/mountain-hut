@@ -186,7 +186,7 @@ export default function BookingRequestFields({
                   <div>
                     <Button
                       type="button"
-                      variant="outline-secondary"
+                      variant="outline-danger"
                       size="sm"
                       aria-label={`Remove dietary requirement ${index + 1}`}
                       onClick={() => {
