@@ -228,6 +228,7 @@ export default function BookingRequestFields({
                   })
                 }
               >
+                <i className="bi bi-plus-lg me-2" aria-hidden="true" />
                 Add dietary requirement
               </Button>
             </div>
