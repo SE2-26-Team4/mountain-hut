@@ -1,6 +1,6 @@
-import { Col, Form, Modal, Row, Spinner } from 'react-bootstrap';
+import { Col, Form, Modal, Row, Spinner } from "react-bootstrap";
 
-import Alert from '../common/AutoDismissAlert.jsx';
+import ModalActionError from "../common/ModalActionError.jsx";
 
 /**
  * @typedef {Object} TableForm
@@ -40,26 +40,14 @@ import Alert from '../common/AutoDismissAlert.jsx';
  * @param {CapacityFormModalProps} props
  */
 export default function CapacityFormModal(props) {
-  const {
-    show,
-    onHide,
-    onChange,
-    onSubmit,
-    editing,
-    saving,
-    error,
-  } = props;
+  const { show, onHide, onChange, onSubmit, editing, saving, error } = props;
 
-  const label = props.kind === 'table' ? 'table' : 'time slot';
+  const label = props.kind === "table" ? "table" : "time slot";
 
-  const isSlotPreview = props.kind === 'slot' && editing;
+  const isSlotPreview = props.kind === "slot" && editing;
 
   return (
-    <Modal
-      show={show}
-      onHide={onHide}
-      centered
-    >
+    <Modal show={show} onHide={onHide} centered>
       <Form
         onSubmit={(event) => {
           if (isSlotPreview) {
@@ -70,14 +58,15 @@ export default function CapacityFormModal(props) {
           onSubmit(event);
         }}
       >
-        <Modal.Header closeButton>
+        <Modal.Header closeButton className="position-relative z-3">
           <Modal.Title>
-            {isSlotPreview ? 'View' : editing ? 'Edit' : 'Add'} {label}
+            {isSlotPreview ? "View" : editing ? "Edit" : "Add"} {label}
           </Modal.Title>
+          <ModalActionError message={error} />
         </Modal.Header>
 
         <Modal.Body>
-          {props.kind === 'slot' && (
+          {props.kind === "slot" && (
             <div className="bg-light rounded-3 px-3 py-3 mb-4">
               <span className="d-block small text-secondary mb-1">
                 Selected date
@@ -85,26 +74,20 @@ export default function CapacityFormModal(props) {
 
               <span className="fw-semibold">
                 {new Date(`${props.form.slotDate}T12:00:00`).toLocaleDateString(
-                  'en-GB',
+                  "en-GB",
                   {
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric',
-                  }
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  },
                 )}
               </span>
             </div>
           )}
 
-          {error && (
-            <Alert variant="danger">
-              {error}
-            </Alert>
-          )}
-
           <Form.Group className="mb-3">
             <Form.Label>
-              {props.kind === 'table' ? 'Table name' : 'Service name'}
+              {props.kind === "table" ? "Table name" : "Service name"}
             </Form.Label>
 
             <Form.Control
@@ -112,12 +95,12 @@ export default function CapacityFormModal(props) {
               value={props.form.name}
               onChange={onChange}
               required
-              placeholder={props.kind === 'table' ? 'Table 1' : 'Lunch'}
+              placeholder={props.kind === "table" ? "Table 1" : "Lunch"}
               disabled={isSlotPreview}
             />
           </Form.Group>
 
-          {props.kind === 'table' ? (
+          {props.kind === "table" ? (
             <Form.Group>
               <Form.Label>Number of seats</Form.Label>
 
@@ -187,16 +170,9 @@ export default function CapacityFormModal(props) {
               Cancel
             </button>
 
-            <button
-              type="submit"
-              className="cap-primary"
-              disabled={saving}
-            >
+            <button type="submit" className="cap-primary" disabled={saving}>
               {saving ? (
-                <Spinner
-                  size="sm"
-                  animation="border"
-                />
+                <Spinner size="sm" animation="border" />
               ) : (
                 `Save ${label}`
               )}
