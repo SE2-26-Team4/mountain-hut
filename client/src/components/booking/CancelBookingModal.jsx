@@ -3,8 +3,8 @@ import { Button, Modal, Spinner } from "react-bootstrap";
 import { formatCount } from "../../utils/format-count.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealSlot } from "../../utils/format-meal-slot.js";
-import Alert from "../common/AutoDismissAlert.jsx";
 import CancellationMark from "../common/CancellationMark.jsx";
+import ModalActionError from "../common/ModalActionError.jsx";
 
 /**
  * @typedef {import('../../models/models.js').BookingDTO} BookingDTO
@@ -48,7 +48,7 @@ export default function CancelBookingModal({
     >
       <Modal.Header
         closeButton={!isCancelling}
-        className="mh-reservation-header mh-reservation-header-centered"
+        className="mh-reservation-header mh-reservation-header-centered position-relative z-3"
       >
         <div className="flex-grow-1 text-center">
           <CancellationMark />
@@ -60,15 +60,10 @@ export default function CancelBookingModal({
             {booking ? `Cancel booking #${booking.id}?` : "Cancel booking?"}
           </Modal.Title>
         </div>
+        <ModalActionError message={errorMessage} />
       </Modal.Header>
 
       <Modal.Body>
-        {errorMessage && (
-          <Alert variant="danger" timeout={5000}>
-            {errorMessage}
-          </Alert>
-        )}
-
         {booking && (
           <>
             <dl className="mb-3">
