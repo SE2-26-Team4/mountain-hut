@@ -10,6 +10,7 @@ import {
   weekBandEdges,
 } from "../../utils/weekly-schedule.js";
 import useScheduleCopyPreview from "../../hooks/useScheduleCopyPreview.js";
+import ModalActionError from "../common/ModalActionError.jsx";
 
 const DAY_MS = 86_400_000;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -356,8 +357,9 @@ export default function CopyWeekModal({
         onSubmit={submit}
         onChange={onClearError}
       >
-        <Modal.Header closeButton={!saving}>
+        <Modal.Header closeButton={!saving} className="position-relative z-3">
           <Modal.Title id="copy-week-title">Copy weekly schedule</Modal.Title>
+          <ModalActionError message={error} />
         </Modal.Header>
 
         <Modal.Body>
@@ -703,12 +705,6 @@ export default function CopyWeekModal({
                     Weekly selection preview. Saving multiple weeks is not
                     connected yet.
                   </p>
-                )}
-
-                {error && (
-                  <Alert variant="danger" className="copy-calendar__notice">
-                    {error}
-                  </Alert>
                 )}
               </section>
             </div>
