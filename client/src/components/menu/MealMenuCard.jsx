@@ -1,0 +1,45 @@
+import { Link } from "react-router-dom";
+
+import { formatBookingDate } from "../../utils/formatBookingDate.js";
+import { formatMealTimeRange } from "../../utils/formatMealSlot.js";
+
+/**
+ * @param {{
+ *   slot: import("../../API/menu-api.js").PublicMealSlotWithMenuDTO,
+ *   canBook: boolean,
+ * }} props
+ */
+export default function MealMenuCard({ slot, canBook }) {
+  const titleId = `meal-menu-${slot.id}`;
+
+  return (
+    <article className="mh-meal-menu-card" aria-labelledby={titleId}>
+      <header className="mh-meal-menu-card-header">
+        <h3 id={titleId} className="h5 mb-0">
+          {slot.name}
+        </h3>
+        <p className="small mb-0">
+          <time dateTime={slot.slotDate}>
+            {formatBookingDate(slot.slotDate)}
+          </time>
+          {" · "}
+          {formatMealTimeRange(slot.startTime, slot.endTime)}
+        </p>
+      </header>
+
+      <div className="mh-meal-menu-card-body">
+        {slot.menuContent && (
+          <p className="mh-meal-menu-content mb-0">{slot.menuContent}</p>
+        )}
+
+        {canBook && (
+          <div className="mt-4 text-end">
+            <Link className="mh-meal-menu-action" to="/#reserve">
+              Go to booking <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
