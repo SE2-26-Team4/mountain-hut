@@ -173,9 +173,7 @@ describe("menu read API: staff access", () => {
     );
     const menu = await saveMealSlotMenu(previousSlotId, "Soup");
 
-    const response = await employeeAgent.get(
-      previousMenusPath(targetSlotId),
-    );
+    const response = await employeeAgent.get(previousMenusPath(targetSlotId));
 
     expect(response.status).toBe(200);
     expect(response.body.menus).toContainEqual({
@@ -323,9 +321,49 @@ describe("menu write API: slot state", () => {
     ).toEqual({ count: 0 });
   });
 
-  // TODO(MH-10): no task enforces that a menu changes only before its slot.
-  // Enable once a layer rejects it, expecting the menu to stay unchanged.
-  it.todo("refuses to change the menu of a slot that has started");
+  it("refuses to change the menu of a slot that has started", async () => {
+    const slotId = await insertSlot("2020-10-07", "Dinner", "19:00", "21:00");
+    await runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slotId, "Original menu"],
+    );
+
+    const response = await employeeAgent
+      .put(menuPath(slotId))
+      .send({ content: "Changed menu" });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("MEAL_SLOT_STARTED");
+    expect(await getMealSlotMenu(slotId)).toMatchObject({
+      content: "Original menu",
+    });
+  });
+
+  it("lets an employee delete the menu of a future slot", async () => {
+    const slotId = await insertSlot("2091-10-13", "Dinner", "19:00", "21:00");
+    await employeeAgent.put(menuPath(slotId)).send({ content: "Soup" });
+
+    const response = await employeeAgent.delete(menuPath(slotId));
+
+    expect(response.status).toBe(204);
+    expect(await getMealSlotMenu(slotId)).toBeNull();
+  });
+
+  it("refuses to delete the menu of a slot that has started", async () => {
+    const slotId = await insertSlot("2020-10-13", "Dinner", "19:00", "21:00");
+    await runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slotId, "Original menu"],
+    );
+
+    const response = await employeeAgent.delete(menuPath(slotId));
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("MEAL_SLOT_STARTED");
+    expect(await getMealSlotMenu(slotId)).toMatchObject({
+      content: "Original menu",
+    });
+  });
 
   it("returns a generic 500 error for unexpected failures", async () => {
     const slotId = await insertSlot("2091-10-08", "Dinner", "19:00", "21:00");
