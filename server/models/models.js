@@ -71,6 +71,11 @@
  */
 
 /**
+ * @typedef {Object} SaveMealSlotMenuRequestDTO
+ * @property {string} content - Free text with basic formatting; replaces the slot's menu.
+ */
+
+/**
  * @typedef {Object} WeeklyScheduleCopyRequestDTO
  * @property {string} sourceWeekStart - First date included in the source week.
  * @property {string} destinationWeekStart - First date included in the destination week.
@@ -105,6 +110,48 @@
  * @property {string} endTime - Time in HH:mm format.
  * @property {DiningTableAvailabilityDTO[]} tables
  * @property {number} totalAvailableSeats
+ */
+
+/**
+ * Table occupancy details for a specific slot.
+ *
+ * @typedef {DiningTableDTO & {
+ *   configuredSeats: number,
+ *   bookedSeats: number,
+ *   remainingSeats: number
+ * }} TableOccupancyDTO
+ */
+
+/**
+ * @typedef {Object} MealSlotOccupancyDTO
+ * @property {string} bookingDate - Booking date in YYYY-MM-DD format.
+ * @property {number} slotId
+ * @property {string} slotName
+ * @property {TableOccupancyDTO[]} tables
+ * @property {number} totalConfiguredSeats - Total seats across assigned active tables.
+ * @property {number} totalBookedSeats - Total seats reserved in confirmed bookings.
+ * @property {number} totalRemainingSeats - totalConfiguredSeats - totalBookedSeats.
+ */
+
+/**
+ * Menu saved for one meal slot. The content is free text with basic formatting.
+ *
+ * @typedef {Object} MealSlotMenuDTO
+ * @property {number} id
+ * @property {number} slotId
+ * @property {string} content
+ * @property {string} updatedAt - Last save as an ISO timestamp.
+ */
+
+/**
+ * Menu of an earlier slot that staff can copy into another slot.
+ *
+ * @typedef {MealSlotMenuDTO & {
+ *   slotName: string,
+ *   slotDate: string,
+ *   startTime: string,
+ *   endTime: string
+ * }} PreviousMealSlotMenuDTO
  */
 
 /**
