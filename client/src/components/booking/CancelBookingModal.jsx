@@ -1,8 +1,8 @@
 import { Button, Modal, Spinner } from "react-bootstrap";
 
-import { formatCount } from "../../utils/formatCount.js";
-import { formatBookingDate } from "../../utils/formatBookingDate.js";
-import { formatMealSlot } from "../../utils/formatMealSlot.js";
+import { formatCount } from "../../utils/format-count.js";
+import { formatBookingDate } from "../../utils/format-booking-date.js";
+import { formatMealSlot } from "../../utils/format-meal-slot.js";
 import Alert from "../common/AutoDismissAlert.jsx";
 import CancellationMark from "../common/CancellationMark.jsx";
 

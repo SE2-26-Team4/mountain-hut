@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
 import { Alert, Button, Col, Form, Modal, Row } from "react-bootstrap";
 
-import { formatBookingDate } from "../../utils/formatBookingDate.js";
-import { formatMealTimeRange } from "../../utils/formatMealSlot.js";
+import { formatBookingDate } from "../../utils/format-booking-date.js";
+import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 import MenuEditor from "./MenuEditor.jsx";
 import MenuMarkdown from "./MenuMarkdown.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
