@@ -656,4 +656,34 @@ describe("staff menu image library", () => {
     expect(response.status).toBe(413);
     expect(response.body.error.code).toBe("IMAGE_TOO_LARGE");
   });
+
+  it("keeps a removed photo readable for its saved menu and rejects new assignments", async () => {
+    const sourceId = await insertSlot("2092-11-01", "Lunch", "12:00", "13:00");
+    const targetId = await insertSlot("2092-11-02", "Lunch", "12:00", "13:00");
+    const uploaded = await uploadImage(jpeg, "image/jpeg");
+    expect(uploaded.status).toBe(201);
+
+    const { id } = uploaded.body.image;
+    createdImageIds.push(id);
+    const payload = { content: "Barley Soup", details: menuDetails(id) };
+
+    expect(
+      (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+    ).toBe(200);
+    expect((await employeeAgent.delete(`${libraryPath}/${id}`)).status).toBe(
+      204,
+    );
+
+    const listed = await employeeAgent.get(libraryPath);
+    expect(listed.body.images.map((image) => image.id)).not.toContain(id);
+    expect((await employeeAgent.get(`${libraryPath}/${id}`)).status).toBe(200);
+
+    expect(
+      (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+    ).toBe(200);
+
+    const rejected = await employeeAgent.put(menuPath(targetId)).send(payload);
+    expect(rejected.status).toBe(409);
+    expect(rejected.body.error.code).toBe("MENU_IMAGE_UNAVAILABLE");
+  });
 });
