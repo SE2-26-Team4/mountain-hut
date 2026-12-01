@@ -180,6 +180,7 @@ export async function initializeDatabase() {
     "users",
     "meal_slots",
     "meal_slot_menus",
+    "meal_slot_menu_details",
     "dining_tables",
     "slot_tables",
     "bookings",

@@ -57,6 +57,12 @@ CREATE TABLE meal_slot_menus (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE TABLE meal_slot_menu_details (
+  slot_id INTEGER PRIMARY KEY
+    REFERENCES meal_slot_menus(slot_id) ON DELETE CASCADE,
+  details_json TEXT NOT NULL
+);
+
 CREATE TABLE dining_tables (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
