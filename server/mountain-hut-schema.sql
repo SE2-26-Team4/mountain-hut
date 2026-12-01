@@ -63,6 +63,21 @@ CREATE TABLE meal_slot_menu_details (
   details_json TEXT NOT NULL
 );
 
+CREATE TABLE menu_images (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  mime_type TEXT NOT NULL
+    CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  image_data BLOB NOT NULL
+    CHECK (length(image_data) BETWEEN 1 AND 512000),
+  in_library INTEGER NOT NULL DEFAULT 1
+    CHECK (in_library IN (0, 1))
+);
+
+CREATE TABLE removed_demo_menu_images (
+  image_id TEXT PRIMARY KEY NOT NULL
+);
+
 CREATE TABLE dining_tables (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
