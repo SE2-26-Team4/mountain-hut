@@ -523,3 +523,137 @@ it("reports menu presence per slot in the staff capacity response", async () => 
     ]),
   );
 });
+
+describe("staff menu image library", () => {
+  const libraryPath = "/api/capacity/menu-images";
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const webp = Buffer.from("RIFF\x04\x00\x00\x00WEBP", "ascii");
+  const createdImageIds = [];
+
+  function uploadImage(data, mimeType, name = "dish.jpg") {
+    return employeeAgent
+      .post(libraryPath)
+      .set("Content-Type", mimeType)
+      .set("X-Image-Name", name)
+      .send(data);
+  }
+
+  function menuDetails(imageId) {
+    return {
+      type: "Set menu",
+      notes: "",
+      dishes: [
+        {
+          id: "soup",
+          name: "Barley Soup",
+          ingredients: "barley and celery",
+          allergens: ["Celery"],
+          imageId,
+        },
+      ],
+    };
+  }
+
+  afterEach(async () => {
+    for (const id of createdImageIds.splice(0)) {
+      await runAsync("DELETE FROM menu_images WHERE id = ?", [id]);
+    }
+  });
+
+  it("requires a staff session to list images", async () => {
+    expect((await request(app).get(libraryPath)).status).toBe(401);
+    expect((await hikerAgent.get(libraryPath)).status).toBe(403);
+  });
+
+  it.each([
+    ["image/jpeg", jpeg],
+    ["image/png", png],
+    ["image/webp", webp],
+  ])(
+    "accepts the file signature for %s and removes unused images",
+    async (mimeType, data) => {
+      const uploaded = await uploadImage(data, mimeType, "Barley%20Soup");
+      expect(uploaded.status).toBe(201);
+
+      const image = uploaded.body.image;
+      createdImageIds.push(image.id);
+      expect(image.name).toBe("Barley Soup");
+
+      const listed = await employeeAgent.get(libraryPath);
+      expect(listed.status).toBe(200);
+      expect(listed.body.images).toContainEqual(image);
+
+      const read = await employeeAgent.get(`${libraryPath}/${image.id}`);
+      expect(read.status).toBe(200);
+      expect(read.headers["content-type"]).toBe(mimeType);
+
+      expect(
+        (await employeeAgent.delete(`${libraryPath}/${image.id}`)).status,
+      ).toBe(204);
+      expect(
+        (await employeeAgent.get(`${libraryPath}/${image.id}`)).status,
+      ).toBe(404);
+      expect(
+        (await employeeAgent.delete(`${libraryPath}/${image.id}`)).status,
+      ).toBe(404);
+    },
+  );
+
+  it.each([
+    ["an empty name", jpeg, "image/jpeg", ""],
+    ["a malformed name", jpeg, "image/jpeg", "%ZZ"],
+    ["a name longer than 255 characters", jpeg, "image/jpeg", "a".repeat(256)],
+    ["an unsupported format", Buffer.from("photo"), "text/plain", "dish.txt"],
+    [
+      "an invalid JPEG signature",
+      Buffer.from("photo"),
+      "image/jpeg",
+      "dish.jpg",
+    ],
+    [
+      "an invalid WebP container",
+      Buffer.from("NOPE1234WEBP"),
+      "image/webp",
+      "dish.webp",
+    ],
+    [
+      "an invalid WebP signature",
+      Buffer.from("RIFF1234NOPE"),
+      "image/webp",
+      "dish.webp",
+    ],
+  ])("rejects %s", async (_label, data, mimeType, name) => {
+    const response = await uploadImage(data, mimeType, name);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_IMAGE");
+  });
+
+  it("rejects an upload without an image name header", async () => {
+    const response = await employeeAgent
+      .post(libraryPath)
+      .set("Content-Type", "image/jpeg")
+      .send(jpeg);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_IMAGE");
+  });
+
+  it("rejects an upload without a content type header", async () => {
+    const response = await employeeAgent
+      .post(libraryPath)
+      .set("X-Image-Name", "dish.jpg");
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_IMAGE");
+  });
+
+  it("rejects images larger than 500 KB", async () => {
+    const response = await uploadImage(
+      Buffer.alloc(500 * 1024 + 1),
+      "image/png",
+    );
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe("IMAGE_TOO_LARGE");
+  });
+});
