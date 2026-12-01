@@ -10,6 +10,7 @@ import { ApiError, createRequest } from "./api-request.js";
  * @typedef {import('../models/models.js').CreateStaffBookingRequestDTO} CreateStaffBookingRequestDTO
  * @typedef {import('../models/models.js').StaffHikerRegistrationDTO} StaffHikerRegistrationDTO
  * @typedef {import('../models/models.js').StaffBookingResultDTO} StaffBookingResultDTO
+ * @typedef {import('../models/models.js').UpdateStaffBookingDetailsDTO} UpdateStaffBookingDetailsDTO
  */
 
 class BookingApiError extends ApiError {
@@ -125,6 +126,18 @@ async function createStaffBooking(booking) {
 
 /**
  * @param {number} bookingId
+ * @param {UpdateStaffBookingDetailsDTO} details
+ * @returns {Promise<{ booking: BookingDTO }>}
+ */
+function updateStaffBooking(bookingId, details) {
+  return request(`/staff/bookings/${bookingId}`, {
+    method: "PUT",
+    body: JSON.stringify(details),
+  });
+}
+
+/**
+ * @param {number} bookingId
  * @param {CreateBookingRequestDTO} booking
  * @returns {Promise<{ booking: BookingDTO, emailSent: boolean }>}
  */
@@ -144,6 +157,7 @@ const BookingAPI = {
   createHiker,
   resendInitialPasswordEmail,
   createStaffBooking,
+  updateStaffBooking,
 };
 
 export { BookingApiError };
