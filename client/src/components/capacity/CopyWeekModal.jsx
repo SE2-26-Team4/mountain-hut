@@ -10,6 +10,7 @@ import {
   weekBandEdges,
 } from "../../utils/weekly-schedule.js";
 import useScheduleCopyPreview from "../../hooks/useScheduleCopyPreview.js";
+import ModalActionError from "../common/ModalActionError.jsx";
 
 const DAY_MS = 86_400_000;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -182,14 +183,25 @@ export default function CopyWeekModal({
       },
     );
 
-  const canSave =
-    validSource &&
-    !sourceWeekIsEmpty &&
-    Boolean(preview.data) &&
-    selectedCount > 0 &&
-    !overlapsSource &&
-    !saving &&
-    (!repeat || Boolean(onCopyWeeks));
+  let copyBlockedReason = "";
+
+  if (!validSource) {
+    copyBlockedReason = "Choose a source week.";
+  } else if (sourceWeekIsEmpty) {
+    copyBlockedReason = "Choose a source week with meal slots.";
+  } else if (!preview.data) {
+    copyBlockedReason = preview.error
+      ? "Reload the schedule preview before copying."
+      : "Choose the destination dates and wait for the preview.";
+  } else if (overlapsSource) {
+    copyBlockedReason = "Choose destination weeks outside the source week.";
+  } else if (selectedCount === 0) {
+    copyBlockedReason = "Select at least one destination week.";
+  } else if (repeat && !onCopyWeeks) {
+    copyBlockedReason = "Turn off repeat to copy a single week.";
+  }
+
+  const canSave = !saving && !copyBlockedReason;
 
   /** @param {string} value */
   function changeDestination(value) {
@@ -356,8 +368,9 @@ export default function CopyWeekModal({
         onSubmit={submit}
         onChange={onClearError}
       >
-        <Modal.Header closeButton={!saving}>
+        <Modal.Header closeButton={!saving} className="position-relative z-3">
           <Modal.Title id="copy-week-title">Copy weekly schedule</Modal.Title>
+          <ModalActionError message={error} />
         </Modal.Header>
 
         <Modal.Body>
@@ -704,18 +717,23 @@ export default function CopyWeekModal({
                     connected yet.
                   </p>
                 )}
-
-                {error && (
-                  <Alert variant="danger" className="copy-calendar__notice">
-                    {error}
-                  </Alert>
-                )}
               </section>
             </div>
           </fieldset>
         </Modal.Body>
 
         <Modal.Footer>
+          <div
+            id="copy-week-save-help"
+            className={
+              copyBlockedReason
+                ? "w-100 small text-secondary"
+                : "visually-hidden m-0"
+            }
+            aria-live="polite"
+          >
+            {copyBlockedReason}
+          </div>
           <button
             type="button"
             className="cap-outline"
@@ -725,7 +743,14 @@ export default function CopyWeekModal({
             Cancel
           </button>
 
-          <button type="submit" className="cap-primary" disabled={!canSave}>
+          <button
+            type="submit"
+            className="cap-primary"
+            disabled={!canSave}
+            aria-describedby={
+              copyBlockedReason ? "copy-week-save-help" : undefined
+            }
+          >
             {saving
               ? "Copying…"
               : repeat

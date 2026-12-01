@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 
-import { formatBookingDate } from "../../utils/formatBookingDate.js";
-import { formatMealTimeRange } from "../../utils/formatMealSlot.js";
+import { formatBookingDate } from "../../utils/format-booking-date.js";
+import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 
 /**
  * @param {{

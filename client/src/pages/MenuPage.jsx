@@ -7,7 +7,7 @@ import SiteHeader from "../components/layout/SiteHeader.jsx";
 import MealMenuCard from "../components/menu/MealMenuCard.jsx";
 import MenuSearchForm from "../components/menu/MenuSearchForm.jsx";
 import { useAuth } from "../contexts/auth-context.js";
-import { formatBookingDate } from "../utils/formatBookingDate.js";
+import { formatBookingDate } from "../utils/format-booking-date.js";
 
 /** @typedef {import("../API/menu-api.js").PublicMealSlotWithMenuDTO} MealSlot */
 /** @typedef {import("../components/menu/MenuSearchForm.jsx").MenuSearchFilters} MenuSearchFilters */

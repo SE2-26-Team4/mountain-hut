@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Col, Form, Modal, Row, Spinner } from "react-bootstrap";
 
-import Alert from "../common/AutoDismissAlert.jsx";
 import ScheduleInfo from "./ScheduleInfo.jsx";
+import ModalActionError from "../common/ModalActionError.jsx";
 
 /**
  * @typedef {import('../../models/models.js').MealSlotDTO} MealSlotDTO
@@ -119,7 +119,10 @@ export default function AssignTablesModal({
       size="lg"
       dialogClassName="cap-assign-dialog"
     >
-      <Modal.Header closeButton className="border-bottom-0">
+      <Modal.Header
+        closeButton
+        className="border-bottom-0 position-relative z-3"
+      >
         <div>
           <Modal.Title>Assign tables</Modal.Title>
 
@@ -127,11 +130,10 @@ export default function AssignTablesModal({
             {slot?.name} · {slot?.startTime} – {slot?.endTime}
           </p>
         </div>
+        <ModalActionError message={error} />
       </Modal.Header>
 
       <Modal.Body>
-        {error && <Alert variant="danger">{error}</Alert>}
-
         {canOfferReuse && (
           <div className="cap-previous-configuration bg-light">
             <span className="cap-table-symbol" aria-hidden="true">

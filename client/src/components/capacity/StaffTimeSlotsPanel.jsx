@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Col, Form, Overlay, Row, Tooltip } from "react-bootstrap";
 
 import StatusBadge from "../common/StatusBadge.jsx";
+import { canEditMenu } from "../../utils/meal-slot-menu.js";
 
 /**
  * @typedef {import('../../models/models.js').DiningTableDTO} DiningTableDTO
@@ -15,6 +16,8 @@ import StatusBadge from "../common/StatusBadge.jsx";
  * @param {() => void} props.onAdd
  * @param {() => void} props.onCopyWeek
  * @param {(slot: ConfiguredMealSlot) => void} props.onAssign
+ * @param {(slot: ConfiguredMealSlot) => void} props.onOpenMenu
+ * @param {(slot: ConfiguredMealSlot) => boolean} props.hasMenu
  */
 export default function StaffTimeSlotsPanel({
   slots,
@@ -22,6 +25,8 @@ export default function StaffTimeSlotsPanel({
   onAdd,
   onCopyWeek,
   onAssign,
+  onOpenMenu,
+  hasMenu,
 }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [mealFilter, setMealFilter] = useState("");
@@ -207,7 +212,7 @@ export default function StaffTimeSlotsPanel({
                     onAssign(slot);
                   }}
                 >
-                  {hasTables ? "Manage tables" : "Assign tables"}
+                  {hasTables ? "Edit tables" : "Assign tables"}
                 </button>
 
                 <button
@@ -222,7 +227,18 @@ export default function StaffTimeSlotsPanel({
                   }
                   onClick={(event) => setEditNoticeTarget(event.currentTarget)}
                 >
-                  Modify slot
+                  Edit slot
+                </button>
+                <button
+                  id={`edit-menu-${slot.id}`}
+                  type="button"
+                  className="cap-outline"
+                  disabled={!canEditMenu(slot)}
+                  onClick={() => {
+                    if (canEditMenu(slot)) onOpenMenu(slot);
+                  }}
+                >
+                  {hasMenu(slot) ? "Edit menu" : "Add menu"}
                 </button>
               </Col>
             </Row>
@@ -253,9 +269,11 @@ export default function StaffTimeSlotsPanel({
         onHide={() => setEditNoticeTarget(null)}
       >
         <Tooltip id="edit-time-slot-notice">
-          {editNoticeTarget?.id.startsWith("modify-time-slot-tables-")
-            ? "Modifying assigned tables will be available soon (MH-19)."
-            : "Editing time slots will be available soon (MH-19)."}
+          {editNoticeTarget?.id.startsWith("edit-menu-")
+            ? "Editing a saved menu is not available yet."
+            : editNoticeTarget?.id.startsWith("modify-time-slot-tables-")
+              ? "Modifying assigned tables will be available soon (MH-19)."
+              : "Editing time slots will be available soon (MH-19)."}
         </Tooltip>
       </Overlay>
     </section>

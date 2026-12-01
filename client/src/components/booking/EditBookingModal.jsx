@@ -9,6 +9,7 @@ import {
   toBookingRequestFields,
 } from "../../utils/booking-requirements.js";
 import Alert from "../common/AutoDismissAlert.jsx";
+import ModalActionError from "../common/ModalActionError.jsx";
 import BookingRequestFields from "./BookingRequestFields.jsx";
 
 // [REQUIREMENT] MH-06: A hiker can change the date, meal slot, party size or requirements of a booking.
@@ -35,11 +36,15 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [openedAt] = useState(() => Date.now());
 
-  const cannotSave =
-    saving ||
-    !slotId ||
-    bookingRequestsTooLong(requests) ||
-    dietaryRequirementsIncomplete(requests, Number(partySize));
+  const saveBlockedReason = !slotId
+    ? "Choose an available meal slot."
+    : bookingRequestsTooLong(requests)
+      ? "Shorten the dietary requirements or special requests."
+      : dietaryRequirementsIncomplete(requests, Number(partySize))
+        ? "Complete the dietary requirements before saving."
+        : "";
+
+  const cannotSave = saving || Boolean(saveBlockedReason);
 
   useEffect(() => {
     let active = true;
@@ -158,20 +163,15 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
         onSubmit={handleSubmit}
         className="d-flex flex-column overflow-hidden"
       >
-        <Modal.Header closeButton={!saving}>
+        <Modal.Header closeButton={!saving} className="position-relative z-3">
           <Modal.Title id="edit-booking-title">
             Edit booking #{booking.id}
           </Modal.Title>
+          <ModalActionError message={saveError} />
         </Modal.Header>
 
         <Modal.Body>
           {slotError && <Alert variant="warning">{slotError}</Alert>}
-
-          {saveError && (
-            <Alert variant="danger" timeout={5000}>
-              {saveError}
-            </Alert>
-          )}
 
           <fieldset disabled={saving}>
             <Form.Group controlId="edit-booking-date" className="mb-3">
@@ -250,6 +250,17 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
         </Modal.Body>
 
         <Modal.Footer className="justify-content-end">
+          <div
+            id="edit-booking-save-help"
+            className={
+              saveBlockedReason
+                ? "w-100 small text-secondary"
+                : "visually-hidden m-0"
+            }
+            aria-live="polite"
+          >
+            {saveBlockedReason}
+          </div>
           <Button
             type="button"
             variant="outline-secondary"
@@ -258,7 +269,14 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
           >
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={cannotSave}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={cannotSave}
+            aria-describedby={
+              saveBlockedReason ? "edit-booking-save-help" : undefined
+            }
+          >
             {saving ? "Saving…" : "Save changes"}
           </Button>
         </Modal.Footer>
