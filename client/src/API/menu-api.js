@@ -52,9 +52,7 @@ async function getMealSlotMenu(slotId) {
  */
 async function getPreviousMealSlotMenus(slotId) {
   /** @type {{ menus: PreviousMealSlotMenuDTO[] }} */
-  const data = await request(
-    `/capacity/meal-slots/${slotId}/previous-menus`,
-  );
+  const data = await request(`/capacity/meal-slots/${slotId}/previous-menus`);
 
   return data.menus;
 }
@@ -67,11 +65,12 @@ async function getPreviousMealSlotMenus(slotId) {
  *
  * @param {number} slotId
  * @param {string} content
+ * @param {import("../models/models.js").MenuEditorDetailsDTO} [details]
  * @returns {Promise<MealSlotMenuDTO>}
  */
-async function saveMealSlotMenu(slotId, content) {
-  /** @type {SaveMealSlotMenuRequestDTO} */
-  const payload = { content };
+async function saveMealSlotMenu(slotId, content, details) {
+  /** @type {SaveMealSlotMenuRequestDTO & { details?: import("../models/models.js").MenuEditorDetailsDTO }} */
+  const payload = details === undefined ? { content } : { content, details };
 
   /** @type {{ menu: MealSlotMenuDTO }} */
   const data = await request(`/capacity/meal-slots/${slotId}/menu`, {
@@ -82,11 +81,19 @@ async function saveMealSlotMenu(slotId, content) {
   return data.menu;
 }
 
+/** @param {number} slotId */
+async function deleteMealSlotMenu(slotId) {
+  await request(`/capacity/meal-slots/${slotId}/menu`, {
+    method: "DELETE",
+  });
+}
+
 const MenuAPI = {
   getMealSlotsWithMenus,
   getMealSlotMenu,
   getPreviousMealSlotMenus,
   saveMealSlotMenu,
+  deleteMealSlotMenu,
 };
 
 export { MenuApiError };

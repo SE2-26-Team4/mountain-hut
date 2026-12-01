@@ -58,19 +58,41 @@ export default function useStaffMenus(slotId) {
     };
   }, [slotId]);
 
-  /** @param {string} content */
-  async function saveMenu(content) {
+  /**
+   * @param {string} content
+   * @param {import("../models/models.js").MenuEditorDetailsDTO} [details]
+   */
+  async function saveMenu(content, details) {
     setSaveError("");
     setIsSaving(true);
 
     try {
       // [REQUIREMENT] MH-10: Staff can save a menu for a specific meal slot.
-      return await MenuAPI.saveMealSlotMenu(slotId, content);
+      return await MenuAPI.saveMealSlotMenu(slotId, content, details);
     } catch (error) {
       setSaveError(
         error instanceof Error ? error.message : "The menu could not be saved.",
       );
       return null;
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function deleteMenu() {
+    setSaveError("");
+    setIsSaving(true);
+
+    try {
+      await MenuAPI.deleteMealSlotMenu(slotId);
+      return true;
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : "The menu could not be deleted.",
+      );
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -86,5 +108,6 @@ export default function useStaffMenus(slotId) {
     previousMenusError,
     saveError,
     saveMenu,
+    deleteMenu,
   };
 }
