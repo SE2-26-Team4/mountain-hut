@@ -384,11 +384,23 @@ router.get(
       date === undefined ? undefined : getMealSlotOccupancyByDate(date),
     ]);
 
-    if (occupancy === undefined) {
-      return res.json({ mealSlots, diningTables });
+    let slots = mealSlots;
+
+    if (req.query.includeMenu === "true") {
+      const menus = await getMenusBySlotIds(mealSlots.map((slot) => slot.id));
+      const slotIdsWithMenu = new Set(menus.map((menu) => menu.slotId));
+
+      slots = mealSlots.map((slot) => ({
+        ...slot,
+        hasMenu: slotIdsWithMenu.has(slot.id),
+      }));
     }
 
-    return res.json({ mealSlots, diningTables, occupancy });
+    if (occupancy === undefined) {
+      return res.json({ mealSlots: slots, diningTables });
+    }
+
+    return res.json({ mealSlots: slots, diningTables, occupancy });
   }),
 );
 
