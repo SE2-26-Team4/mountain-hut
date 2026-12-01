@@ -179,6 +179,7 @@ export async function initializeDatabase() {
   const expectedTables = [
     "users",
     "meal_slots",
+    "meal_slot_menus",
     "dining_tables",
     "slot_tables",
     "bookings",

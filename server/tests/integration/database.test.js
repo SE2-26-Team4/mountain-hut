@@ -96,6 +96,51 @@ describe("database initialization", () => {
     });
   });
 
+  it("creates one editable menu per meal slot with a real foreign key", async () => {
+    await loadDatabase();
+    await db.initializeDatabase();
+
+    const slot = await db.runAsync(
+      `INSERT INTO meal_slots (slot_date, name, start_time, end_time)
+       VALUES ('2099-01-01', 'Lunch', '12:00', '13:00')`,
+    );
+    await db.runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slot.lastID, "Soup"],
+    );
+    await db.runAsync(
+      "UPDATE meal_slot_menus SET content = ? WHERE slot_id = ?",
+      ["Soup and salad", slot.lastID],
+    );
+    expect(await db.getAsync(
+      "SELECT content FROM meal_slot_menus WHERE slot_id = ?",
+      [slot.lastID],
+    )).toEqual({ content: "Soup and salad" });
+
+    await expect(db.runAsync(
+      "INSERT INTO meal_slot_menus (slot_id) VALUES (?)", [slot.lastID],
+    )).rejects.toMatchObject({ code: "SQLITE_CONSTRAINT" });
+    await expect(db.runAsync(
+      "INSERT INTO meal_slot_menus (slot_id) VALUES (999999)",
+    )).rejects.toMatchObject({ code: "SQLITE_CONSTRAINT" });
+
+    await db.runAsync("DELETE FROM meal_slots WHERE id = ?", [slot.lastID]);
+    expect(await db.getAsync(
+      "SELECT COUNT(*) AS count FROM meal_slot_menus",
+    )).toEqual({ count: 0 });
+  });
+
+  // No migrations: a database created before the menu table must be recreated.
+  it("rejects a database created without the menu table", async () => {
+    await loadDatabase();
+    await db.initializeDatabase();
+    await db.runAsync("DROP TABLE meal_slot_menus");
+
+    await expect(db.initializeDatabase()).rejects.toThrow(
+      "Database schema is incomplete.",
+    );
+  });
+
   // Reset links are removed together with their account.
   it("deletes the reset links of a deleted account", async () => {
     await loadDatabase();
