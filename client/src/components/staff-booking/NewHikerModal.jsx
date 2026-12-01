@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { Alert, Form, Modal, Spinner } from "react-bootstrap";
+import { Form, Modal, Spinner } from "react-bootstrap";
 
 import SuccessCheck from "../common/SuccessCheck.jsx";
 import BookingAPI, { BookingApiError } from "../../API/booking-api.js";
 import { readEmergencyContact } from "../../utils/emergency-contact.js";
 import EmergencyContactFields from "../common/EmergencyContactFields.jsx";
+import ModalActionError from "../common/ModalActionError.jsx";
 
 // Limits enforced by the staff hiker API.
 const MAX_TEXT_LENGTH = 500;
@@ -316,18 +317,14 @@ export default function NewHikerModal({
         </>
       ) : (
         <>
-          <Modal.Header closeButton>
+          <Modal.Header closeButton className="position-relative z-3">
             <Modal.Title id="register-hiker-title">
               Register a new hiker
             </Modal.Title>
+            <ModalActionError message={errorMessage} />
           </Modal.Header>
 
           <Modal.Body>
-            {errorMessage && (
-              <Alert variant="danger" role="alert">
-                {errorMessage}
-              </Alert>
-            )}
             <Form.Group className="mb-3" controlId="staff-new-hiker-first-name">
               <Form.Label>First name</Form.Label>
               <Form.Control
