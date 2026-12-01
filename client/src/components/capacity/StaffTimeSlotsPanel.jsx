@@ -212,7 +212,7 @@ export default function StaffTimeSlotsPanel({
                     onAssign(slot);
                   }}
                 >
-                  {hasTables ? "Manage tables" : "Assign tables"}
+                  {hasTables ? "Edit tables" : "Assign tables"}
                 </button>
 
                 <button
@@ -227,7 +227,7 @@ export default function StaffTimeSlotsPanel({
                   }
                   onClick={(event) => setEditNoticeTarget(event.currentTarget)}
                 >
-                  Modify slot
+                  Edit slot
                 </button>
                 <button
                   id={`edit-menu-${slot.id}`}
