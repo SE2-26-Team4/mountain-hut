@@ -686,4 +686,44 @@ describe("staff menu image library", () => {
     expect(rejected.status).toBe(409);
     expect(rejected.body.error.code).toBe("MENU_IMAGE_UNAVAILABLE");
   });
+
+  it("removes a demo photo from the library while retaining its saved assignment", async () => {
+    const imageId = "demo-barley-soup";
+    const sourceId = await insertSlot("2092-11-03", "Lunch", "12:00", "13:00");
+    const targetId = await insertSlot("2092-11-04", "Lunch", "12:00", "13:00");
+    const payload = {
+      content: "Barley Soup",
+      details: menuDetails(imageId),
+    };
+
+    vi.stubEnv("SEED_DEMO_DATA", "true");
+    try {
+      expect(
+        (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+      ).toBe(200);
+      expect(
+        (await employeeAgent.delete(`${libraryPath}/${imageId}`)).status,
+      ).toBe(204);
+
+      const catalog = await request(app).get("/api/demo/menu-images");
+      expect(catalog.body.images).toContainEqual(
+        expect.objectContaining({ id: imageId, inLibrary: false }),
+      );
+
+      expect(
+        (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+      ).toBe(200);
+      const rejected = await employeeAgent
+        .put(menuPath(targetId))
+        .send(payload);
+      expect(rejected.status).toBe(409);
+      expect(rejected.body.error.code).toBe("MENU_IMAGE_UNAVAILABLE");
+    } finally {
+      vi.unstubAllEnvs();
+      await runAsync(
+        "DELETE FROM removed_demo_menu_images WHERE image_id = ?",
+        [imageId],
+      );
+    }
+  });
 });
