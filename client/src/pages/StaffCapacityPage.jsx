@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Col, Row, Spinner } from "react-bootstrap";
+import { Col, Modal, Row, Spinner } from "react-bootstrap";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../contexts/auth-context.js";
 import useStaffCapacity from "../hooks/useStaffCapacity.js";
+import useStaffMenus from "../hooks/useStaffMenus.js";
 import AssignTablesModal from "../components/capacity/AssignTablesModal.jsx";
 import CapacityFormModal from "../components/capacity/CapacityFormModal.jsx";
 import StaffDateSelector from "../components/capacity/StaffDateSelector.jsx";
@@ -14,7 +15,7 @@ import Alert from "../components/common/AutoDismissAlert.jsx";
 import CopyWeekModal from "../components/capacity/CopyWeekModal.jsx";
 import ScheduleCopyActions from "../components/capacity/ScheduleCopyActions.jsx";
 import MenuEditorModal from "../components/menu/MenuEditorModal.jsx";
-import { readMockMenus, saveMockMenus } from "../components/menu/menu-mock.js";
+import { formatPublicMenu } from "../utils/menu-draft.js";
 
 /**
  * @typedef {import('../API/session-api.js').SessionUser} SessionUser
@@ -58,7 +59,9 @@ function StaffCapacityContent({ user, onLogout }) {
       null
     ),
   );
-  const [mockMenus, setMockMenus] = useState(readMockMenus);
+  const [menuStatusBySlot, setMenuStatusBySlot] = useState(
+    () => new Map(/** @type {[number, boolean][]} */ ([])),
+  );
   const [menuFeedback, setMenuFeedback] = useState("");
 
   return (
@@ -146,7 +149,7 @@ function StaffCapacityContent({ user, onLogout }) {
                     setMenuSlot(slot);
                   }}
                   hasMenu={(slot) =>
-                    Boolean(slot.hasMenu || mockMenus[String(slot.id)])
+                    menuStatusBySlot.get(slot.id) ?? Boolean(slot.hasMenu)
                   }
                 />
               </Col>
@@ -154,16 +157,19 @@ function StaffCapacityContent({ user, onLogout }) {
           )}
 
           {menuSlot && (
-            <MenuEditorModal
+            <LoadedMenuEditor
+              key={menuSlot.id}
               slot={menuSlot}
-              date={staff.selectedDate}
-              initialMenu={mockMenus[String(menuSlot.id)]}
               onHide={() => setMenuSlot(null)}
-              onSave={(menu) => {
-                const nextMenus = { ...mockMenus, [String(menuSlot.id)]: menu };
-                saveMockMenus(nextMenus);
-                setMockMenus(nextMenus);
-                setMenuFeedback("Menu saved successfully.");
+              onMenuChange={(hasMenu) => {
+                setMenuStatusBySlot((current) =>
+                  new Map(current).set(menuSlot.id, hasMenu),
+                );
+                setMenuFeedback(
+                  hasMenu
+                    ? "Menu saved successfully."
+                    : "Menu deleted successfully.",
+                );
                 setMenuSlot(null);
               }}
             />
@@ -245,6 +251,77 @@ function StaffCapacityContent({ user, onLogout }) {
         </div>
       </Col>
     </Row>
+  );
+}
+
+/**
+ * @param {{
+ *   slot: import("../API/capacity-api.js").ConfiguredMealSlot,
+ *   onHide: () => void,
+ *   onMenuChange: (hasMenu: boolean) => void,
+ * }} props
+ */
+function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
+  const {
+    menu,
+    previousMenus,
+    previousMenusError,
+    isLoadingMenu,
+    isLoadingPreviousMenus,
+    loadError,
+    saveMenu,
+    deleteMenu,
+    isSaving,
+    saveError,
+  } = useStaffMenus(slot.id);
+
+  if (isLoadingMenu || isLoadingPreviousMenus || loadError) {
+    return (
+      <Modal show onHide={onHide}>
+        <Modal.Header closeButton>
+          <Modal.Title>Menu for {slot.name}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {loadError ? (
+            <Alert variant="danger">{loadError}</Alert>
+          ) : (
+            <p role="status">Loading menu…</p>
+          )}
+        </Modal.Body>
+      </Modal>
+    );
+  }
+
+  return (
+    <MenuEditorModal
+      slot={slot}
+      date={slot.slotDate}
+      initialMenu={
+        menu?.details ??
+        (menu
+          ? { type: "Set menu", notes: menu.content, dishes: [] }
+          : undefined)
+      }
+      previousMenus={previousMenus}
+      previousMenusError={previousMenusError}
+      onHide={onHide}
+      isSubmitting={isSaving}
+      requestError={saveError}
+      onSave={async (details) => {
+        const saved = await saveMenu(formatPublicMenu(details), details);
+        if (!saved) return false;
+
+        onMenuChange(true);
+        return true;
+      }}
+      onDelete={
+        menu
+          ? async () => {
+              if (await deleteMenu()) onMenuChange(false);
+            }
+          : undefined
+      }
+    />
   );
 }
 

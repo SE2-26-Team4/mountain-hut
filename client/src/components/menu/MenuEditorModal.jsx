@@ -1,6 +1,7 @@
-import { useId, useState } from "react";
-import { Alert, Button, Col, Form, Modal, Row } from "react-bootstrap";
+import { useEffect, useId, useState } from "react";
+import { Button, Col, Form, Modal, Row } from "react-bootstrap";
 
+import MenuAPI from "../../API/menu-api.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 import MenuEditor from "./MenuEditor.jsx";
@@ -10,31 +11,39 @@ import {
   allergenOptions,
   createDish,
   createMenu,
-  previousMenus,
-  readMockImages,
-  readMockMenus,
-  saveMockImages,
-} from "./menu-mock.js";
+} from "../../utils/menu-draft.js";
+import ModalActionError from "../common/ModalActionError.jsx";
+import CancellationMark from "../common/CancellationMark.jsx";
 
-/** @typedef {import("./menu-mock.js").StaffMenu} StaffMenu */
-/** @typedef {import("./menu-mock.js").MenuDish} MenuDish */
-/** @typedef {import("./menu-mock.js").MenuImage} MenuImage */
+/** @typedef {import("../../models/models.js").MenuEditorDetailsDTO} StaffMenu */
+/** @typedef {StaffMenu["dishes"][number]} MenuDish */
+/** @typedef {import("../../utils/menu-draft.js").MenuImage} MenuImage */
 
 /**
  * @param {{
  *   slot: import("../../API/capacity-api.js").ConfiguredMealSlot,
  *   date: string,
  *   initialMenu?: StaffMenu,
+ *   previousMenus: import("../../models/models.js").PreviousMealSlotMenuDTO[],
+ *   previousMenusError: string,
  *   onHide: () => void,
- *   onSave: (menu: StaffMenu) => void,
+ *   onSave: (menu: StaffMenu) => Promise<boolean>,
+ *   isSubmitting: boolean,
+ *   requestError: string,
+ *   onDelete?: () => Promise<void>,
  * }} props
  */
 export default function MenuEditorModal({
   slot,
   date,
   initialMenu,
+  previousMenus,
+  previousMenusError,
   onHide,
   onSave,
+  isSubmitting,
+  requestError,
+  onDelete,
 }) {
   const titleId = useId();
   const [draft, setDraft] = useState(() => initialMenu ?? createMenu());
@@ -44,12 +53,49 @@ export default function MenuEditorModal({
   const [beforeReuse, setBeforeReuse] = useState(
     /** @type {StaffMenu | null} */ (null),
   );
-  const [images, setImages] = useState(readMockImages);
+  const [images, setImages] = useState(/** @type {MenuImage[]} */ ([]));
+  const [libraryLoadError, setLibraryLoadError] = useState("");
+  const [demoImages, setDemoImages] = useState(/** @type {MenuImage[]} */ ([]));
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDemoImages() {
+      try {
+        const response = await fetch("/api/demo/menu-images", {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+
+        const { images } = await response.json();
+        if (!controller.signal.aborted) setDemoImages(images);
+      } catch {
+        // The local image library is still available.
+      }
+    }
+
+    void loadDemoImages();
+    void MenuAPI.getMenuImages(controller.signal).then(
+      (storedImages) => {
+        if (!controller.signal.aborted) setImages(storedImages);
+      },
+      (error) => {
+        if (!controller.signal.aborted) {
+          setLibraryLoadError(
+            error instanceof Error
+              ? error.message
+              : "Could not load the image library.",
+          );
+        }
+      },
+    );
+    return () => controller.abort();
+  }, []);
   const [photoDishId, setPhotoDishId] = useState("");
   const [selectedImageId, setSelectedImageId] = useState("");
   const [imageToDelete, setImageToDelete] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [imageError, setImageError] = useState("");
 
   const timeRange = formatMealTimeRange(slot.startTime, slot.endTime);
@@ -57,6 +103,9 @@ export default function MenuEditorModal({
   const slotName = slot.name.trim().toLowerCase();
   const [customAllergens, setCustomAllergens] = useState(
     /** @type {string[]} */ ([]),
+  );
+  const [removedAllergensByDish, setRemovedAllergensByDish] = useState(
+    /** @type {Record<string, string[]>} */ ({}),
   );
 
   const availableAllergens = [
@@ -69,26 +118,61 @@ export default function MenuEditorModal({
 
   const source = previousMenus
     .filter((item) => {
-      if (item.date >= date) return false;
       if (match === "any") return true;
-      if (item.name.toLowerCase() !== slotName) return false;
+      if (item.slotName.trim().toLowerCase() !== slotName) return false;
 
       return (
         match !== "exact" ||
         (item.startTime === slot.startTime && item.endTime === slot.endTime)
       );
     })
-    .sort((a, b) =>
-      order === "recent"
-        ? b.date.localeCompare(a.date)
-        : a.date.localeCompare(b.date),
-    )[0];
+    .at(order === "recent" ? 0 : -1);
 
   const namedDishes = draft.dishes.filter((dish) => dish.name.trim());
-  const photosById = new Map(images.map((image) => [image.id, image]));
+  const unnamedDishIndex = draft.dishes.findIndex(
+    (dish) =>
+      !dish.name.trim() &&
+      (dish.ingredients.trim() || dish.allergens.length > 0 || dish.imageId),
+  );
+
+  const saveBlockedReason =
+    unnamedDishIndex !== -1
+      ? `Enter a name for dish ${unnamedDishIndex + 1} or remove it before saving.`
+      : !namedDishes.length && !draft.notes.trim()
+        ? "Add at least one dish or write a menu note."
+        : "";
+  const libraryImages = [
+    ...demoImages.filter((image) => image.inLibrary !== false),
+    ...images,
+  ];
+  const photosById = new Map(
+    [...demoImages, ...images].map((image) => [image.id, image]),
+  );
+
+  /** @param {string} imageId */
+  function getDishPhoto(imageId) {
+    if (!imageId) return undefined;
+
+    const libraryPhoto = photosById.get(imageId);
+    if (libraryPhoto || imageId.startsWith("demo-")) return libraryPhoto;
+
+    return {
+      id: imageId,
+      name: "Dish photo",
+      src: MenuAPI.getMenuImageUrl(imageId),
+    };
+  }
+
+  const editingPhotoDish = draft.dishes.find((dish) => dish.id === photoDishId);
+  const currentDishPhoto = getDishPhoto(editingPhotoDish?.imageId ?? "");
+  const imageIdsUsedByThisMenu = new Set([
+    ...draft.dishes.map((dish) => dish.imageId),
+    ...(initialMenu?.dishes.map((dish) => dish.imageId) ?? []),
+  ]);
+
   const showPhotos =
     namedDishes.length > 0 &&
-    namedDishes.every((dish) => photosById.has(dish.imageId));
+    namedDishes.every((dish) => Boolean(getDishPhoto(dish.imageId)));
 
   /**
    * @param {string} id
@@ -107,16 +191,18 @@ export default function MenuEditorModal({
   function replaceDraft(menu) {
     setDraft(menu);
     setNotesRevision((revision) => revision + 1);
-    setError("");
   }
 
   function reuseMenu() {
     if (!source) return;
 
+    // [REQUIREMENT] MH-10: Staff can reuse a previous menu as an editable draft.
+    const menu = source.details ?? { ...createMenu(), notes: source.content };
+
     setBeforeReuse(draft);
     replaceDraft({
-      ...source.menu,
-      dishes: source.menu.dishes.map((dish) => ({
+      ...menu,
+      dishes: menu.dishes.map((dish) => ({
         ...dish,
         id: crypto.randomUUID(),
         allergens: [...dish.allergens],
@@ -130,35 +216,6 @@ export default function MenuEditorModal({
     setSelectedImageId(dish.imageId);
     setImageToDelete("");
     setImageError("");
-  }
-
-  /** @param {MenuImage[]} nextImages */
-  function storeImages(nextImages) {
-    try {
-      saveMockImages(nextImages);
-      setImages(nextImages);
-      setImageError("");
-      return true;
-    } catch {
-      setImageError("The browser could not save the image library.");
-      return false;
-    }
-  }
-
-  /** @param {File} file */
-  function readImage(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          resolve(reader.result);
-        } else {
-          reject(new Error("The file could not be read."));
-        }
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
   }
 
   /** @param {import("react").ChangeEvent<HTMLInputElement>} event */
@@ -175,65 +232,61 @@ export default function MenuEditorModal({
       return;
     }
 
+    setImageError("");
     setUploading(true);
     try {
-      const src = await readImage(file);
-      const image = { id: crypto.randomUUID(), name: file.name, src };
-      if (storeImages([...images, image])) setSelectedImageId(image.id);
-    } catch {
-      setImageError("The image could not be read.");
+      const image = await MenuAPI.uploadMenuImage(file);
+      setImages((current) => [...current, image]);
+      setSelectedImageId(image.id);
+    } catch (error) {
+      setImageError(
+        error instanceof Error ? error.message : "Could not upload the image.",
+      );
     } finally {
       setUploading(false);
     }
   }
 
-  function deleteImage() {
-    const usedBySavedMenu = Object.values(readMockMenus()).some((menu) =>
-      menu.dishes.some((dish) => dish.imageId === imageToDelete),
-    );
-    const usedByDraft = draft.dishes.some(
-      (dish) => dish.imageId === imageToDelete,
-    );
+  async function deleteImage() {
+    if (!imageToDelete || uploading) return;
 
-    if (usedBySavedMenu || usedByDraft) {
+    if (imageIdsUsedByThisMenu.has(imageToDelete)) {
       setImageError(
-        "Remove this photo from the menus that use it before deleting it.",
+        "Remove the photo from this menu and save before removing it from the library.",
       );
       setImageToDelete("");
       return;
     }
 
-    if (storeImages(images.filter((image) => image.id !== imageToDelete))) {
-      if (selectedImageId === imageToDelete) setSelectedImageId("");
+    setImageError("");
+    setUploading(true);
+    try {
+      await MenuAPI.removeMenuImage(imageToDelete);
+      setDemoImages((current) =>
+        current.map((image) =>
+          image.id === imageToDelete ? { ...image, inLibrary: false } : image,
+        ),
+      );
+      setImages((current) =>
+        current.filter((image) => image.id !== imageToDelete),
+      );
+      setSelectedImageId((current) =>
+        current === imageToDelete ? "" : current,
+      );
       setImageToDelete("");
+    } catch (error) {
+      setImageError(
+        error instanceof Error ? error.message : "Could not remove the image.",
+      );
+    } finally {
+      setUploading(false);
     }
   }
 
-  function saveMenu() {
-    const unnamedDishIndex = draft.dishes.findIndex(
-      (dish) =>
-        !dish.name.trim() &&
-        (dish.ingredients.trim() || dish.allergens.length > 0 || dish.imageId),
-    );
+  async function saveMenu() {
+    if (isSubmitting || confirmDelete || saveBlockedReason) return;
 
-    if (unnamedDishIndex !== -1) {
-      setError(
-        `Enter a name for dish ${unnamedDishIndex + 1} or remove it before saving.`,
-      );
-      return;
-    }
-    if (!namedDishes.length && !draft.notes.trim()) {
-      setError("Add at least one dish or write a menu note.");
-      return;
-    }
-
-    try {
-      onSave({ ...draft, dishes: namedDishes });
-    } catch {
-      setError(
-        "The browser could not save this menu. Your draft is still open.",
-      );
-    }
+    await onSave({ ...draft, dishes: namedDishes });
   }
 
   return (
@@ -243,14 +296,20 @@ export default function MenuEditorModal({
         size="xl"
         centered
         scrollable
-        onHide={onHide}
+        onHide={isSubmitting ? undefined : onHide}
+        backdrop={isSubmitting ? "static" : true}
+        keyboard={!isSubmitting}
         aria-labelledby={titleId}
         dialogClassName="mh-staff-menu-dialog"
       >
-        <Modal.Header closeButton>
+        <Modal.Header
+          closeButton={!isSubmitting}
+          className="position-relative z-3"
+        >
           <Modal.Title id={titleId}>
             {initialMenu ? "Edit menu" : "Add menu"}
           </Modal.Title>
+          <ModalActionError message={confirmDelete ? "" : requestError} />
         </Modal.Header>
 
         <Modal.Body>
@@ -279,6 +338,7 @@ export default function MenuEditorModal({
                   </Form.Label>
                   <Form.Select
                     value={match}
+                    disabled={isSubmitting || Boolean(beforeReuse)}
                     onChange={(event) => setMatch(event.target.value)}
                   >
                     <option value="name">Same name, any time</option>
@@ -291,6 +351,7 @@ export default function MenuEditorModal({
                   <Form.Label className="small mb-1">Menu order</Form.Label>
                   <Form.Select
                     value={order}
+                    disabled={isSubmitting || Boolean(beforeReuse)}
                     onChange={(event) => setOrder(event.target.value)}
                   >
                     <option value="recent">Most recent</option>
@@ -301,37 +362,34 @@ export default function MenuEditorModal({
                 <button
                   type="button"
                   className="cap-primary"
-                  disabled={!source}
-                  onClick={reuseMenu}
+                  disabled={isSubmitting || (!beforeReuse && !source)}
+                  onClick={() => {
+                    if (beforeReuse) {
+                      replaceDraft(beforeReuse);
+                      setBeforeReuse(null);
+                    } else {
+                      reuseMenu();
+                    }
+                  }}
                 >
-                  <i className="bi bi-arrow-repeat" aria-hidden="true" />
-                  Reuse menu
+                  <i
+                    className={
+                      beforeReuse
+                        ? "bi bi-arrow-counterclockwise"
+                        : "bi bi-arrow-repeat"
+                    }
+                    aria-hidden="true"
+                  />
+                  {beforeReuse ? "Undo reuse" : "Reuse menu"}
                 </button>
               </div>
 
               <p className="small text-secondary mt-2 mb-0" role="status">
                 {source
-                  ? `From ${source.name} · ${formatBookingDate(source.date)} · ${formatMealTimeRange(source.startTime, source.endTime)} · ${source.menu.type}`
-                  : "No previous menus match these criteria."}
+                  ? `From ${source.slotName} · ${formatBookingDate(source.slotDate)} · ${formatMealTimeRange(source.startTime, source.endTime)}`
+                  : previousMenusError ||
+                    "No previous menus match these criteria."}
               </p>
-
-              {beforeReuse && (
-                <div className="d-flex align-items-center gap-2 mt-2">
-                  <span className="small text-success" role="status">
-                    Menu copied into this draft.
-                  </span>
-                  <Button
-                    variant="outline-secondary"
-                    size="sm"
-                    onClick={() => {
-                      replaceDraft(beforeReuse);
-                      setBeforeReuse(null);
-                    }}
-                  >
-                    Undo
-                  </Button>
-                </div>
-              )}
             </div>
           </section>
 
@@ -359,22 +417,7 @@ export default function MenuEditorModal({
 
           <Row className="g-3">
             <Col md={7}>
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <h3 className="h6 mb-0">Dishes</h3>
-                <Button
-                  variant="outline-secondary"
-                  size="sm"
-                  onClick={() => {
-                    const dish = createDish();
-                    setDraft((current) => ({
-                      ...current,
-                      dishes: [...current.dishes, dish],
-                    }));
-                  }}
-                >
-                  + Add dish
-                </Button>
-              </div>
+              <h3 className="h6 mb-2">Dishes</h3>
 
               {draft.dishes.map((dish, index) => (
                 <fieldset key={dish.id} className="mh-staff-menu-dish mb-2">
@@ -386,10 +429,24 @@ export default function MenuEditorModal({
                     <Form.Label className="small mb-1">Dish name</Form.Label>
                     <Form.Control
                       value={dish.name}
+                      isInvalid={index === unnamedDishIndex}
+                      aria-describedby={
+                        index === unnamedDishIndex
+                          ? `dish-name-error-${dish.id}`
+                          : undefined
+                      }
                       onChange={(event) =>
                         updateDish(dish.id, { name: event.target.value })
                       }
                     />
+                    {index === unnamedDishIndex && (
+                      <Form.Control.Feedback
+                        type="invalid"
+                        id={`dish-name-error-${dish.id}`}
+                      >
+                        Enter a name for this dish.
+                      </Form.Control.Feedback>
+                    )}
                   </Form.Group>
 
                   <Form.Group
@@ -398,7 +455,7 @@ export default function MenuEditorModal({
                   >
                     <Form.Label className="small mb-1">Ingredients</Form.Label>
                     <Form.Control
-                      value={dish.ingredients}
+                      value={dish.ingredients.toLowerCase()}
                       onChange={(event) =>
                         updateDish(dish.id, { ingredients: event.target.value })
                       }
@@ -408,33 +465,64 @@ export default function MenuEditorModal({
                   <details className="mb-2">
                     <summary>
                       {dish.allergens.length
-                        ? `Allergens · ${dish.allergens.join(", ")}`
+                        ? `Allergens · ${dish.allergens.join(", ").toLowerCase()}`
                         : "Select allergens"}
                     </summary>
 
-                    {dish.allergens.length > 0 && (
-                      <p className="small text-secondary mt-2 mb-0">
-                        {dish.allergens.join(", ")}
-                      </p>
-                    )}
                     <div className="mh-staff-menu-allergens pt-2">
-                      {availableAllergens.map((allergen, allergenIndex) => (
-                        <Form.Check
-                          key={allergen}
-                          id={`allergen-${dish.id}-${allergenIndex}`}
-                          label={allergen}
-                          checked={dish.allergens.includes(allergen)}
-                          onChange={(event) =>
-                            updateDish(dish.id, {
-                              allergens: event.currentTarget.checked
-                                ? [...dish.allergens, allergen]
-                                : dish.allergens.filter(
-                                    (value) => value !== allergen,
-                                  ),
-                            })
-                          }
-                        />
-                      ))}
+                      {availableAllergens
+                        .filter(
+                          (allergen) =>
+                            dish.allergens.includes(allergen) ||
+                            !removedAllergensByDish[dish.id]?.includes(
+                              allergen,
+                            ),
+                        )
+                        .map((allergen, allergenIndex) => (
+                          <div
+                            key={allergen}
+                            className="d-flex align-items-center justify-content-between gap-2"
+                          >
+                            <Form.Check
+                              id={`allergen-${dish.id}-${allergenIndex}`}
+                              label={allergen}
+                              checked={dish.allergens.includes(allergen)}
+                              onChange={(event) =>
+                                updateDish(dish.id, {
+                                  allergens: event.currentTarget.checked
+                                    ? [...dish.allergens, allergen]
+                                    : dish.allergens.filter(
+                                        (value) => value !== allergen,
+                                      ),
+                                })
+                              }
+                            />
+                            {!allergenOptions.includes(allergen) && (
+                              <Button
+                                type="button"
+                                variant="outline-danger"
+                                size="sm"
+                                aria-label={`Remove ${allergen} from dish ${index + 1}`}
+                                onClick={() => {
+                                  updateDish(dish.id, {
+                                    allergens: dish.allergens.filter(
+                                      (value) => value !== allergen,
+                                    ),
+                                  });
+                                  setRemovedAllergensByDish((current) => ({
+                                    ...current,
+                                    [dish.id]: [
+                                      ...(current[dish.id] ?? []),
+                                      allergen,
+                                    ],
+                                  }));
+                                }}
+                              >
+                                <i className="bi bi-trash" aria-hidden="true" />
+                              </Button>
+                            )}
+                          </div>
+                        ))}
                     </div>
                     <Form
                       className="d-flex flex-wrap align-items-end gap-2 mt-3"
@@ -455,6 +543,12 @@ export default function MenuEditorModal({
                             option.toLowerCase() === name.toLowerCase(),
                         );
                         const allergen = existing ?? name;
+                        setRemovedAllergensByDish((current) => ({
+                          ...current,
+                          [dish.id]: (current[dish.id] ?? []).filter(
+                            (value) => value !== allergen,
+                          ),
+                        }));
 
                         if (!existing) {
                           setCustomAllergens((current) => [
@@ -493,28 +587,46 @@ export default function MenuEditorModal({
                         variant="outline-secondary"
                         size="sm"
                       >
-                        + Add allergen
+                        <i className="bi bi-plus-lg me-2" aria-hidden="true" />
+                        Add allergen
                       </Button>
                     </Form>
                   </details>
 
-                  <div className="d-flex align-items-center gap-2 flex-wrap mt-3">
+                  <div className="mt-3">
+                    <div className="form-label small mb-1">Dish photo</div>
+
                     <Button
+                      type="button"
                       variant="outline-secondary"
-                      size="sm"
+                      className="d-inline-flex flex-column align-items-center gap-2 p-2"
+                      style={{ width: "10rem", maxWidth: "100%" }}
+                      disabled={isSubmitting}
                       onClick={() => openLibrary(dish)}
                     >
-                      {dish.imageId ? "Change photo" : "Choose photo"}
+                      {dish.imageId ? (
+                        <>
+                          <img
+                            src={getDishPhoto(dish.imageId)?.src}
+                            alt=""
+                            className="w-100 rounded object-fit-cover"
+                            style={{ aspectRatio: "10 / 7" }}
+                          />
+                          <span className="small">Edit photo</span>
+                        </>
+                      ) : (
+                        <span
+                          className="d-flex w-100 flex-column align-items-center justify-content-center gap-2"
+                          style={{ aspectRatio: "10 / 7" }}
+                        >
+                          <i
+                            className="bi bi-plus-lg fs-4"
+                            aria-hidden="true"
+                          />
+                          <span className="small">Add photo</span>
+                        </span>
+                      )}
                     </Button>
-                    {dish.imageId && (
-                      <Button
-                        variant="outline-secondary"
-                        size="sm"
-                        onClick={() => updateDish(dish.id, { imageId: "" })}
-                      >
-                        Remove photo
-                      </Button>
-                    )}
                   </div>
                   <div className="d-flex justify-content-end mt-2">
                     <Button
@@ -535,6 +647,24 @@ export default function MenuEditorModal({
                   </div>
                 </fieldset>
               ))}
+              <div className="py-2 mb-2">
+                <Button
+                  type="button"
+                  variant="outline-secondary"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    const dish = createDish();
+                    setDraft((current) => ({
+                      ...current,
+                      dishes: [...current.dishes, dish],
+                    }));
+                  }}
+                >
+                  <i className="bi bi-plus-lg me-2" aria-hidden="true" />
+                  Add dish
+                </Button>
+              </div>
 
               <details className="mt-3">
                 <summary className="fw-semibold mb-2">
@@ -549,6 +679,21 @@ export default function MenuEditorModal({
                   showPreview={false}
                 />
               </details>
+
+              {/* [REQUIREMENT] MH-10: Staff can delete a menu for a future meal slot. */}
+              {onDelete && (
+                <div className="mt-3 pt-3 border-top">
+                  <Button
+                    type="button"
+                    variant="outline-danger"
+                    disabled={isSubmitting}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <i className="bi bi-trash me-2" aria-hidden="true" />
+                    Delete menu
+                  </Button>
+                </div>
+              )}
             </Col>
 
             <Col md={5}>
@@ -581,7 +726,7 @@ export default function MenuEditorModal({
                     <ul className="list-unstyled mb-0 mt-2">
                       {namedDishes.map((dish) => {
                         const photo = showPhotos
-                          ? photosById.get(dish.imageId)
+                          ? getDishPhoto(dish.imageId)
                           : undefined;
                         return (
                           <li
@@ -594,13 +739,15 @@ export default function MenuEditorModal({
 
                                 {dish.ingredients && (
                                   <div className="small text-secondary">
-                                    Ingredients: {dish.ingredients}
+                                    Ingredients:{" "}
+                                    {dish.ingredients.toLowerCase()}
                                   </div>
                                 )}
 
                                 {dish.allergens.length > 0 && (
                                   <div className="mh-staff-menu-allergen small">
-                                    Allergens: {dish.allergens.join(", ")}
+                                    Allergens:{" "}
+                                    {dish.allergens.join(", ").toLowerCase()}
                                   </div>
                                 )}
                               </div>
@@ -632,27 +779,107 @@ export default function MenuEditorModal({
               )}
             </Col>
           </Row>
-
-          {error && (
-            <Alert variant="danger" className="mt-3 mb-0">
-              {error}
-            </Alert>
-          )}
         </Modal.Body>
 
         <Modal.Footer>
-          <Button variant="outline-secondary" onClick={onHide}>
-            Cancel
+          <div
+            id={`${titleId}-save-help`}
+            className={
+              saveBlockedReason
+                ? "w-100 small text-secondary"
+                : "visually-hidden m-0"
+            }
+            aria-live="polite"
+          >
+            {saveBlockedReason}
+          </div>
+
+          <Button
+            type="button"
+            variant="outline-secondary"
+            disabled={isSubmitting}
+            onClick={onHide}
+          >
+            Close
           </Button>
+
           <Button
             type="button"
             className="mh-staff-menu-footer-primary"
+            disabled={
+              isSubmitting || confirmDelete || Boolean(saveBlockedReason)
+            }
+            aria-describedby={
+              saveBlockedReason ? `${titleId}-save-help` : undefined
+            }
             onClick={saveMenu}
           >
-            Save menu
+            {isSubmitting && !confirmDelete ? "Saving…" : "Save menu"}
           </Button>
         </Modal.Footer>
       </Modal>
+
+      {confirmDelete && onDelete && (
+        <Modal
+          show
+          centered
+          className="mh-staff-menu-library"
+          backdropClassName="mh-staff-menu-library-backdrop"
+          contentClassName="mh-reservation-modal"
+          backdrop={isSubmitting ? "static" : true}
+          keyboard={!isSubmitting}
+          onHide={isSubmitting ? undefined : () => setConfirmDelete(false)}
+          aria-labelledby={`${titleId}-delete-menu`}
+        >
+          <Modal.Header
+            closeButton={!isSubmitting}
+            className="mh-reservation-header mh-reservation-header-centered position-relative z-3"
+          >
+            <div className="flex-grow-1 text-center">
+              <CancellationMark />
+
+              <Modal.Title
+                id={`${titleId}-delete-menu`}
+                className="mh-reservation-title mt-3"
+              >
+                Delete menu?
+              </Modal.Title>
+            </div>
+
+            <ModalActionError message={requestError} />
+          </Modal.Header>
+
+          <Modal.Body>
+            <p className="fw-semibold">
+              {slot.name} · {selectedDate} · {timeRange}
+            </p>
+            <p className="text-secondary mb-0">
+              The saved menu will be removed from this time slot. This action
+              cannot be undone.
+            </p>
+          </Modal.Body>
+
+          <Modal.Footer className="justify-content-end">
+            <Button
+              type="button"
+              variant="outline-secondary"
+              disabled={isSubmitting}
+              onClick={() => setConfirmDelete(false)}
+            >
+              Keep menu
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={isSubmitting}
+              onClick={() => void onDelete()}
+            >
+              <i className="bi bi-trash me-2" aria-hidden="true" />
+              {isSubmitting ? "Deleting…" : "Delete menu"}
+            </Button>
+          </Modal.Footer>
+        </Modal>
+      )}
 
       {photoDishId && (
         <Modal
@@ -662,14 +889,46 @@ export default function MenuEditorModal({
           className="mh-staff-menu-library"
           dialogClassName="mh-staff-menu-library-dialog"
           backdropClassName="mh-staff-menu-library-backdrop"
-          onHide={() => setPhotoDishId("")}
+          onHide={imageToDelete ? undefined : () => setPhotoDishId("")}
+          enforceFocus={!imageToDelete}
+          keyboard={!imageToDelete}
           aria-labelledby={`${titleId}-library`}
         >
-          <Modal.Header closeButton>
+          <Modal.Header closeButton className="position-relative z-3">
             <Modal.Title id={`${titleId}-library`}>Image library</Modal.Title>
+            <ModalActionError message={imageError || libraryLoadError} />
           </Modal.Header>
 
           <Modal.Body>
+            {currentDishPhoto && (
+              <section className="border-bottom pb-3 mb-3">
+                <h3 className="h6 mb-2">Current photo</h3>
+
+                <div className="d-flex flex-wrap align-items-end gap-3">
+                  <img
+                    src={currentDishPhoto.src}
+                    alt=""
+                    className="mh-staff-menu-thumbnail"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline-danger"
+                    size="sm"
+                    disabled={uploading}
+                    onClick={() => {
+                      updateDish(photoDishId, { imageId: "" });
+                      setSelectedImageId("");
+                      setPhotoDishId("");
+                    }}
+                  >
+                    Remove photo from dish
+                  </Button>
+                </div>
+              </section>
+            )}
+
+            <h3 className="h6 mb-2">Library</h3>
+
             <Form.Group controlId={`${titleId}-upload`} className="mb-3">
               <Form.Label>Upload image</Form.Label>
               <Form.Control
@@ -679,17 +938,23 @@ export default function MenuEditorModal({
                 disabled={uploading}
                 onChange={uploadImage}
               />
-              <Form.Text id={`${titleId}-upload-help`}>
-                JPG, PNG or WebP · Max. 500 KB per image. Recommended: 800 × 560
-                px, landscape.
+              <Form.Text id={`${titleId}-upload-help`} className="d-block">
+                <span className="d-block">
+                  Accepted formats: JPG, PNG or WebP
+                </span>
+                <span className="d-block">Maximum file size: 500 KB</span>
+                <span className="d-block">
+                  Recommended dimensions:{" "}
+                  <span className="text-nowrap">800 × 560 px</span>
+                </span>
               </Form.Text>
             </Form.Group>
 
-            {images.length === 0 && (
+            {libraryImages.length === 0 && (
               <p className="text-secondary">No images in the library yet.</p>
             )}
 
-            {images.map((image) => (
+            {libraryImages.map((image) => (
               <div
                 key={image.id}
                 className="d-flex align-items-center gap-2 border-bottom py-2"
@@ -708,49 +973,24 @@ export default function MenuEditorModal({
                   onChange={() => setSelectedImageId(image.id)}
                   className="flex-grow-1 text-break"
                 />
-                <Button
-                  variant="outline-danger"
-                  size="sm"
-                  disabled={uploading}
-                  onClick={() => {
-                    setImageError("");
-                    setImageToDelete(image.id);
-                  }}
-                >
-                  Delete
-                </Button>
+                {!imageIdsUsedByThisMenu.has(image.id) && (
+                  <Button
+                    type="button"
+                    variant="outline-danger"
+                    size="sm"
+                    disabled={uploading}
+                    aria-label={`Remove ${image.name} from the library`}
+                    title="Remove from library"
+                    onClick={() => {
+                      setImageError("");
+                      setImageToDelete(image.id);
+                    }}
+                  >
+                    <i className="bi bi-trash" aria-hidden="true" />
+                  </Button>
+                )}
               </div>
             ))}
-
-            {imageToDelete && (
-              <Alert variant="warning" className="mt-3 mb-0">
-                <p>
-                  Delete {photosById.get(imageToDelete)?.name} from the library?
-                </p>
-                <Button
-                  variant="outline-secondary"
-                  size="sm"
-                  className="me-2"
-                  onClick={() => setImageToDelete("")}
-                >
-                  Keep image
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  disabled={uploading}
-                  onClick={deleteImage}
-                >
-                  Delete image
-                </Button>
-              </Alert>
-            )}
-
-            {imageError && (
-              <Alert variant="danger" className="mt-3 mb-0">
-                {imageError}
-              </Alert>
-            )}
           </Modal.Body>
 
           <Modal.Footer>
@@ -763,13 +1003,72 @@ export default function MenuEditorModal({
             <Button
               type="button"
               className="mh-staff-menu-footer-primary"
-              disabled={uploading || !photosById.has(selectedImageId)}
+              disabled={
+                uploading ||
+                !libraryImages.some((image) => image.id === selectedImageId)
+              }
               onClick={() => {
                 updateDish(photoDishId, { imageId: selectedImageId });
                 setPhotoDishId("");
               }}
             >
               Use selected image
+            </Button>
+          </Modal.Footer>
+        </Modal>
+      )}
+      {photoDishId && imageToDelete && (
+        <Modal
+          show
+          centered
+          className="mh-staff-menu-photo-confirm"
+          backdropClassName="mh-staff-menu-photo-confirm-backdrop"
+          backdrop={uploading ? "static" : true}
+          keyboard={!uploading}
+          onHide={
+            uploading
+              ? undefined
+              : () => {
+                  setImageToDelete("");
+                  setImageError("");
+                }
+          }
+          aria-labelledby={`${titleId}-remove-library-photo`}
+        >
+          <Modal.Header
+            closeButton={!uploading}
+            className="position-relative z-3"
+          >
+            <Modal.Title id={`${titleId}-remove-library-photo`}>
+              Remove photo from library?
+            </Modal.Title>
+            <ModalActionError message={imageError} />
+          </Modal.Header>
+
+          <Modal.Body>
+            <p className="fw-semibold">{photosById.get(imageToDelete)?.name}</p>
+            <p className="mb-0">Saved menus using this photo will keep it.</p>
+          </Modal.Body>
+
+          <Modal.Footer>
+            <Button
+              type="button"
+              variant="outline-secondary"
+              disabled={uploading}
+              onClick={() => {
+                setImageToDelete("");
+                setImageError("");
+              }}
+            >
+              Keep photo
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={uploading}
+              onClick={() => void deleteImage()}
+            >
+              {uploading ? "Removing…" : "Remove from library"}
             </Button>
           </Modal.Footer>
         </Modal>
