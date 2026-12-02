@@ -8,6 +8,7 @@ import MealMenuCard from "../components/menu/MealMenuCard.jsx";
 import MenuSearchForm from "../components/menu/MenuSearchForm.jsx";
 import { useAuth } from "../contexts/auth-context.js";
 import { formatBookingDate } from "../utils/format-booking-date.js";
+import { filterPublicMenus } from "../utils/filter-public-menus.js";
 
 /** @typedef {import("../API/menu-api.js").PublicMealSlotWithMenuDTO} MealSlot */
 /** @typedef {import("../components/menu/MenuSearchForm.jsx").MenuSearchFilters} MenuSearchFilters */
@@ -18,11 +19,6 @@ const hutDateFormatter = new Intl.DateTimeFormat("sv-SE", {
   month: "2-digit",
   day: "2-digit",
 });
-
-/** @param {string} value */
-function normalizeSearchText(value) {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-}
 
 export default function MenuPage() {
   const { user, isLoading: isSessionLoading, handleLogout } = useAuth();
@@ -42,6 +38,8 @@ export default function MenuPage() {
       date: hutDateFormatter.format(new Date()),
       meal: "",
       query: "",
+      excludedAllergens: [],
+      excludedIngredients: "",
     }),
   );
   const [submittedFilters, setSubmittedFilters] = useState(
@@ -90,26 +88,7 @@ export default function MenuPage() {
   ].sort((first, second) => first.localeCompare(second));
 
   const results = submittedFilters
-    ? slots
-        .filter((slot) => {
-          if (submittedFilters.mode === "date") {
-            return (
-              slot.slotDate === submittedFilters.date &&
-              (!submittedFilters.meal || slot.name === submittedFilters.meal)
-            );
-          }
-
-          const query = normalizeSearchText(submittedFilters.query);
-          return (
-            normalizeSearchText(slot.name).includes(query) ||
-            normalizeSearchText(slot.menuContent ?? "").includes(query)
-          );
-        })
-        .sort(
-          (first, second) =>
-            first.slotDate.localeCompare(second.slotDate) ||
-            first.startTime.localeCompare(second.startTime),
-        )
+    ? filterPublicMenus(slots, submittedFilters)
     : [];
 
   /** @param {MenuSearchFilters} nextFilters */
