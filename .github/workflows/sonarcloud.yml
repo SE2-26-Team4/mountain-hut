@@ -33,7 +33,7 @@ jobs:
           npm --prefix server rebuild sqlite3
 
       - name: Install client dependencies
-        run: npm --prefix client ci
+        run: npm --prefix client ci --ignore-scripts
 
       - name: Run client tests with coverage
         run: npm --prefix client run test:coverage
