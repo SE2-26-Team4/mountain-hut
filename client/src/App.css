@@ -5240,3 +5240,38 @@ button.copy-calendar__day:focus-visible,
   --bs-btn-disabled-bg: var(--mh-copper);
   --bs-btn-disabled-border-color: var(--mh-copper);
 }
+
+/* ==========================================================================
+   MenuDetails — components/menu/MenuDetails.jsx
+   ========================================================================== */
+
+.mh-menu-type-badge {
+  display: inline-flex;
+  padding: var(--mh-space-1) var(--mh-space-3);
+  border-radius: var(--mh-radius-pill);
+  background: var(--mh-menu-accent-bg);
+  color: var(--mh-copper-hover);
+  font-size: var(--mh-text-sm);
+  font-weight: var(--mh-weight-semibold);
+}
+
+.mh-menu-dish {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--mh-space-3);
+  padding-block: var(--mh-space-3);
+  overflow-wrap: anywhere;
+}
+
+.mh-menu-dish + .mh-menu-dish {
+  border-top: var(--mh-border-width) solid var(--mh-border-light);
+}
+
+.mh-menu-dish-photo {
+  flex: none;
+  width: var(--mh-menu-dish-photo-width);
+  aspect-ratio: var(--mh-menu-dish-photo-ratio);
+  border-radius: var(--mh-radius-md);
+  object-fit: cover;
+}
