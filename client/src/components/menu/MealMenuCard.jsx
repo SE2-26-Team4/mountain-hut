@@ -43,9 +43,13 @@ export default function MealMenuCard({ slot, canBook }) {
       <div className="mh-meal-menu-card-body">
         {menu ? (
           <MenuDetails menu={menu} />
-        ) : slot.menuContent ? (
+        ) : slot.menuContent?.trim() ? (
           <MenuMarkdown content={slot.menuContent} />
-        ) : null}
+        ) : (
+          <p className="text-secondary mb-0">
+            A menu has not been published for this meal service yet.
+          </p>
+        )}
         {canBook && (
           <div className="mt-4 text-end">
             <Link className="mh-meal-menu-action" to="/#reserve">
