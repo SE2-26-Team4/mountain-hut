@@ -375,6 +375,13 @@ export default function useBookingLogic({
       return;
     }
 
+    if (!selectedMealSlot) {
+      setErrorMessage(
+        "This meal service is no longer available. Choose another service.",
+      );
+      return;
+    }
+
     // Recheck the deadline using the current time before calling the API.
     const searchDeadline = Date.parse(selectedMealSlot?.bookingClosesAt ?? "");
 
