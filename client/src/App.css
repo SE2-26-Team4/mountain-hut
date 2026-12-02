@@ -4955,6 +4955,7 @@ button.copy-calendar__day:focus-visible,
   color: var(--mh-glass-text);
   pointer-events: none;
 }
+
 /* ==========================================================================
    MenuPage — pages/MenuPage.jsx
    ========================================================================== */
@@ -4988,6 +4989,11 @@ button.copy-calendar__day:focus-visible,
   margin-bottom: var(--mh-menu-label-spacing);
   font-size: var(--mh-menu-control-text-size);
   font-weight: var(--mh-weight-semibold);
+}
+
+.mh-menu-exclusion-summary {
+  font-size: var(--mh-menu-control-text-size);
+  font-weight: var(--mh-weight-normal);
 }
 
 .mh-menu-search-modes {
