@@ -5056,23 +5056,26 @@ button.copy-calendar__day:focus-visible,
   padding: var(--mh-space-5);
 }
 
-.mh-meal-menu-content {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .mh-meal-menu-action {
   display: inline-flex;
+  align-items: center;
   gap: var(--mh-space-2);
-  padding: var(--mh-space-2) var(--mh-menu-action-padding);
-  border: var(--mh-border-width) solid var(--bs-border-color);
+  padding: var(--mh-space-2) var(--mh-space-4);
+  border: var(--mh-border-width) solid var(--mh-copper);
   border-radius: var(--bs-border-radius-pill);
-  color: var(--mh-navy);
-  font-weight: var(--mh-weight-semibold);
+  background: var(--mh-white);
+  color: var(--mh-copper-hover);
+  font-weight: var(--mh-weight-normal);
   text-decoration: none;
 }
 
 .mh-meal-menu-action:hover,
+.mh-meal-menu-action:focus-visible {
+  border-color: var(--mh-copper-hover);
+  color: var(--mh-copper-hover);
+  background: var(--mh-menu-accent-bg);
+}
+
 .mh-menu-edit-search:hover {
   background: var(--bs-tertiary-bg);
 }
