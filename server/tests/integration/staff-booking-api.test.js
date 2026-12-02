@@ -1077,6 +1077,7 @@ describe("GET /api/staff/bookings and /api/staff/bookings/:id", () => {
         status: "confirmed",
         hikerId: existingHikerId,
         hikerName: existingHiker.fullName,
+        isTemporaryHiker: false,
       }),
     );
 
@@ -1107,13 +1108,13 @@ describe("GET /api/staff/bookings and /api/staff/bookings/:id", () => {
       slotId,
       partySize: 3,
       status: "confirmed",
-      isTemporaryHiker: 1,
+      isTemporaryHiker: true,
       allocations: [
         {
           tableId,
           tableName: `Staff API table ${uniqueSuffix}`,
           seatCount: 4,
-          isActive: 1,
+          isActive: true,
           seatsReserved: 3,
         },
       ],

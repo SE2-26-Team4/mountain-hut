@@ -843,7 +843,11 @@ export async function listStaffReservations({ bookingDate, slotId } = {}) {
       parameters,
     );
 
-    return reservations;
+    // SQLite stores flags as 0/1; expose booleans like the other DTOs.
+    return reservations.map((reservation) => ({
+      ...reservation,
+      isTemporaryHiker: Boolean(reservation.isTemporaryHiker),
+    }));
   });
 }
 
@@ -894,7 +898,15 @@ export async function getStaffReservationById(id) {
       [id],
     );
 
-    return { ...reservation, allocations };
+    // SQLite stores flags as 0/1; expose booleans like the other DTOs.
+    return {
+      ...reservation,
+      isTemporaryHiker: Boolean(reservation.isTemporaryHiker),
+      allocations: allocations.map((allocation) => ({
+        ...allocation,
+        isActive: Boolean(allocation.isActive),
+      })),
+    };
   });
 }
 

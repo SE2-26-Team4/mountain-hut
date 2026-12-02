@@ -16,6 +16,7 @@ import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
 import { buildBookingConfirmationEmail } from "../services/booking-confirmation-content.js";
 import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
+import { isValidCalendarDate } from "../services/date-validation.js";
 import {
   createBookingByStaff,
   createBookingForHiker,
@@ -412,12 +413,7 @@ router.get(
   asyncRoute(async (req, res) => {
     const { bookingDate, slotId: rawSlotId } = req.query;
 
-    if (bookingDate !== undefined && (
-      typeof bookingDate !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) ||
-      Number.isNaN(Date.parse(`${bookingDate}T00:00:00Z`)) ||
-      new Date(`${bookingDate}T00:00:00Z`).toISOString().slice(0, 10) !== bookingDate
-    )) {
+    if (bookingDate !== undefined && !isValidCalendarDate(bookingDate)) {
       return res.status(400).json({
         error: {
           code: "INVALID_BOOKING_DATE",
@@ -451,10 +447,11 @@ router.get(
   asyncRoute(async (req, res) => {
     const rawId = req.params.id;
     const bookingId = Number(rawId);
-    if (typeof rawId !== "string") {
-      return res.status(400).json({ error: "Invalid booking ID" });
-    }
-    if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(bookingId)) {
+    if (
+      typeof rawId !== "string" ||
+      !/^[1-9]\d*$/.test(rawId) ||
+      !Number.isSafeInteger(bookingId)
+    ) {
       return res.status(400).json({
         error: {
           code: "INVALID_BOOKING_ID",
