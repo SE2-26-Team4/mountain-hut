@@ -1,4 +1,7 @@
 import { Link } from "react-router-dom";
+import { API_URL } from "../../API/api-request.js";
+import MenuDetails from "./MenuDetails.jsx";
+import MenuMarkdown from "./MenuMarkdown.jsx";
 
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
@@ -11,6 +14,16 @@ import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
  */
 export default function MealMenuCard({ slot, canBook }) {
   const titleId = `meal-menu-${slot.id}`;
+
+  const menu = slot.menuDetails && {
+    ...slot.menuDetails,
+    dishes: slot.menuDetails.dishes.map((dish) => ({
+      ...dish,
+      photoUrl: dish.photoUrl?.startsWith("/meal-slots/")
+        ? `${API_URL}${dish.photoUrl}`
+        : dish.photoUrl,
+    })),
+  };
 
   return (
     <article className="mh-meal-menu-card" aria-labelledby={titleId}>
@@ -28,10 +41,11 @@ export default function MealMenuCard({ slot, canBook }) {
       </header>
 
       <div className="mh-meal-menu-card-body">
-        {slot.menuContent && (
-          <p className="mh-meal-menu-content mb-0">{slot.menuContent}</p>
-        )}
-
+        {menu ? (
+          <MenuDetails menu={menu} />
+        ) : slot.menuContent ? (
+          <MenuMarkdown content={slot.menuContent} />
+        ) : null}
         {canBook && (
           <div className="mt-4 text-end">
             <Link className="mh-meal-menu-action" to="/#reserve">
