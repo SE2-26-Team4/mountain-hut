@@ -24,6 +24,7 @@ import {
   MealSlotOverlapError,
 } from "../dao/capacity-dao.js";
 import { getMenusBySlotIds } from "../dao/menu-dao.js";
+import { getMenuImage } from "../dao/menu-image-dao.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   validateDiningTable,
@@ -158,6 +159,27 @@ router.post(
 
 /* READ */
 
+/**
+ * @typedef {{
+ *   type: "Set menu" | "À la carte",
+ *   notes: string,
+ *   dishes: Array<{
+ *     id: string,
+ *     name: string,
+ *     ingredients: string,
+ *     allergens: string[],
+ *     imageId: string,
+ *   }>,
+ * }} StoredMenuDetails
+ */
+
+/** @param {string | undefined} detailsJson */
+function readPublicMenuDetails(detailsJson) {
+  return detailsJson === undefined
+    ? null
+    : /** @type {StoredMenuDetails} */ (JSON.parse(detailsJson));
+}
+
 // Provide a public list of active meal slots and their booking deadlines.
 router.get(
   "/meal-slots",
@@ -183,6 +205,37 @@ router.get(
           ? { menuContent: contentBySlotId.get(mealSlot.id) ?? null }
           : {}),
       })),
+    });
+  }),
+);
+
+router.get(
+  "/meal-slots/:slotId/menu-images/:imageId",
+  asyncRoute(async (req, res) => {
+    const slotId = Number(req.params.slotId);
+    const imageId = String(req.params.imageId);
+    const slots = await getMealSlots({ requireCapacity: true });
+    const isPublicSlot = slots.some(
+      (slot) => slot.id === slotId && slot.isActive,
+    );
+
+    if (isPublicSlot) {
+      const [menu] = await getMenusBySlotIds([slotId], {
+        includeDetails: true,
+      });
+      const details = readPublicMenuDetails(menu?.detailsJson);
+
+      if (details?.dishes.some((dish) => dish.imageId === imageId)) {
+        const image = await getMenuImage(imageId);
+
+        if (image) {
+          return res.type(image.mimeType).send(image.data);
+        }
+      }
+    }
+
+    return res.status(404).json({
+      error: { code: "IMAGE_NOT_FOUND", message: "Menu photo not found." },
     });
   }),
 );
