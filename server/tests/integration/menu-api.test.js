@@ -657,6 +657,91 @@ describe("staff menu image library", () => {
     expect(response.body.error.code).toBe("IMAGE_TOO_LARGE");
   });
 
+  it("exposes structured menus and linked photos to signed-out visitors", async () => {
+    const slotId = await insertSlot("2092-11-05", "Lunch", "12:00", "13:00");
+    const otherSlotId = await insertSlot(
+      "2092-11-06",
+      "Lunch",
+      "12:00",
+      "13:00",
+    );
+    const table = await runAsync(
+      "INSERT INTO dining_tables (name, seat_count) VALUES (?, ?)",
+      [`Public menu ${uniqueSuffix}`, 4],
+    );
+
+    try {
+      await runAsync(
+        "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?), (?, ?)",
+        [slotId, table.lastID, otherSlotId, table.lastID],
+      );
+
+      const uploaded = await uploadImage(jpeg, "image/jpeg");
+      expect(uploaded.status).toBe(201);
+      const { id } = uploaded.body.image;
+      createdImageIds.push(id);
+
+      const saved = await employeeAgent.put(menuPath(slotId)).send({
+        content: "Barley Soup",
+        details: menuDetails(id),
+      });
+      expect(saved.status).toBe(200);
+
+      const plain = await request(app).get("/api/meal-slots");
+      expect(plain.status).toBe(200);
+      const plainSlot = plain.body.mealSlots.find(({ id }) => id === slotId);
+      expect(plainSlot).toBeDefined();
+      expect(plainSlot).not.toHaveProperty("menuContent");
+      expect(plainSlot).not.toHaveProperty("menuDetails");
+
+      const response = await request(app).get(
+        "/api/meal-slots?includeMenu=true",
+      );
+      expect(response.status).toBe(200);
+      const publicSlot = response.body.mealSlots.find(
+        ({ id }) => id === slotId,
+      );
+      const otherSlot = response.body.mealSlots.find(
+        ({ id }) => id === otherSlotId,
+      );
+      const photoUrl = `/meal-slots/${slotId}/menu-images/${id}`;
+
+      expect(publicSlot).toMatchObject({
+        menuContent: "Barley Soup",
+        menuDetails: {
+          type: "Set menu",
+          dishes: [
+            {
+              name: "Barley Soup",
+              ingredients: "barley and celery",
+              allergens: ["Celery"],
+              photoUrl,
+            },
+          ],
+        },
+      });
+      expect(otherSlot).toMatchObject({ menuContent: null, menuDetails: null });
+
+      const photo = await request(app).get(`/api${photoUrl}`);
+      expect(photo.status).toBe(200);
+      expect(photo.headers["content-type"]).toMatch(/^image\/jpeg/);
+      expect(photo.body).toEqual(jpeg);
+
+      const unrelatedPhoto = await request(app).get(
+        `/api/meal-slots/${otherSlotId}/menu-images/${id}`,
+      );
+      expect(unrelatedPhoto.status).toBe(404);
+
+      const staffPhoto = await request(app).get(`${libraryPath}/${id}`);
+      expect(staffPhoto.status).toBe(401);
+    } finally {
+      await runAsync("DELETE FROM slot_tables WHERE table_id = ?", [
+        table.lastID,
+      ]);
+      await runAsync("DELETE FROM dining_tables WHERE id = ?", [table.lastID]);
+    }
+  });
+
   it("keeps a removed photo readable for its saved menu and rejects new assignments", async () => {
     const sourceId = await insertSlot("2092-11-01", "Lunch", "12:00", "13:00");
     const targetId = await insertSlot("2092-11-02", "Lunch", "12:00", "13:00");
