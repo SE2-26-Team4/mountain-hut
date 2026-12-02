@@ -27,7 +27,7 @@ function StaffCapacityPage() {
 
   const handleSignOut = async () => {
     await handleLogout();
-    navigate("/", { replace: true });
+    await navigate("/", { replace: true });
   };
 
   if (isLoading) {
