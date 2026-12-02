@@ -52,7 +52,13 @@ export default function MealMenuCard({ slot, canBook }) {
         )}
         {canBook && (
           <div className="mt-4 text-end">
-            <Link className="mh-meal-menu-action" to="/#reserve">
+            <Link
+              className="mh-meal-menu-action"
+              to={`/?${new URLSearchParams({
+                bookingDate: slot.slotDate,
+                bookingSlot: String(slot.id),
+              })}#reserve`}
+            >
               Go to booking <span aria-hidden="true">→</span>
             </Link>
           </div>
