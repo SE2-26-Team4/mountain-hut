@@ -206,6 +206,7 @@
  * @typedef {Object} UpdateStaffBookingDetailsDTO
  * @property {number} partySize - Positive integer.
  * @property {string} dietaryRequirements - Empty string clears the requirements.
+ * @property {BookingTableAllocationDTO[]} [allocations] - Proposed table assignments.
  */
 
 /**
