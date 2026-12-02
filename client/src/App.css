@@ -4982,6 +4982,10 @@ details > summary {
   scroll-margin-top: var(--mh-menu-scroll-offset);
 }
 
+#menu-results-title:focus {
+  outline: none;
+}
+
 /* ==========================================================================
    MenuSearchForm — components/menu/MenuSearchForm.jsx
    ========================================================================== */
