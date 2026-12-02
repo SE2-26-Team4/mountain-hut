@@ -742,6 +742,76 @@ describe("staff menu image library", () => {
     }
   });
 
+  it("returns dishes without photos and limits access to public slot images", async () => {
+    const slotId = await insertSlot("2092-11-07", "Lunch", "12:00", "13:00");
+    const table = await runAsync(
+      "INSERT INTO dining_tables (name, seat_count) VALUES (?, ?)",
+      [`Public demo menu ${uniqueSuffix}`, 4],
+    );
+
+    try {
+      await runAsync(
+        "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)",
+        [slotId, table.lastID],
+      );
+
+      const demoImageId = "demo-barley-soup";
+      const details = menuDetails(demoImageId);
+      details.dishes.push({
+        id: "bread",
+        name: "Bread",
+        ingredients: "flour and water",
+        allergens: ["Cereals containing gluten"],
+        imageId: "",
+      });
+
+      const saved = await employeeAgent.put(menuPath(slotId)).send({
+        content: "Barley Soup and Bread",
+        details,
+      });
+      expect(saved.status).toBe(200);
+
+      const response = await request(app).get(
+        "/api/meal-slots?includeMenu=true",
+      );
+      expect(response.status).toBe(200);
+      const slot = response.body.mealSlots.find(({ id }) => id === slotId);
+      expect(slot.menuDetails.dishes).toMatchObject([
+        {
+          name: "Barley Soup",
+          photoUrl: "/demo-menu-images/barley-vegetable-soup.jpg",
+        },
+        { name: "Bread", photoUrl: null },
+      ]);
+
+      // Demo photos are static assets and have no uploaded image record.
+      const photoPath = `/api/meal-slots/${slotId}/menu-images/${demoImageId}`;
+      const missingUpload = await request(app).get(photoPath);
+      expect(missingUpload.status).toBe(404);
+      expect(missingUpload.body.error.code).toBe("IMAGE_NOT_FOUND");
+
+      await runAsync("UPDATE meal_slots SET is_active = 0 WHERE id = ?", [
+        slotId,
+      ]);
+
+      const inactivePhoto = await request(app).get(photoPath);
+      expect(inactivePhoto.status).toBe(404);
+
+      const updatedList = await request(app).get(
+        "/api/meal-slots?includeMenu=true",
+      );
+      expect(updatedList.status).toBe(200);
+      expect(updatedList.body.mealSlots.some(({ id }) => id === slotId)).toBe(
+        false,
+      );
+    } finally {
+      await runAsync("DELETE FROM slot_tables WHERE table_id = ?", [
+        table.lastID,
+      ]);
+      await runAsync("DELETE FROM dining_tables WHERE id = ?", [table.lastID]);
+    }
+  });
+
   it("keeps a removed photo readable for its saved menu and rejects new assignments", async () => {
     const sourceId = await insertSlot("2092-11-01", "Lunch", "12:00", "13:00");
     const targetId = await insertSlot("2092-11-02", "Lunch", "12:00", "13:00");
