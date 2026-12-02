@@ -8,6 +8,7 @@ import MealMenuCard from "../components/menu/MealMenuCard.jsx";
 import MenuSearchForm from "../components/menu/MenuSearchForm.jsx";
 import { useAuth } from "../contexts/auth-context.js";
 import { formatBookingDate } from "../utils/format-booking-date.js";
+import WarningMark from "../components/common/WarningMark.jsx";
 import { filterPublicMenus } from "../utils/filter-public-menus.js";
 
 /** @typedef {import("../API/menu-api.js").PublicMealSlotWithMenuDTO} MealSlot */
@@ -157,7 +158,7 @@ export default function MenuPage() {
                     tabIndex={-1}
                     className="mh-menu-scroll-target h3 mb-1"
                   >
-                    {isLoading || hasError
+                    {isLoading || hasError || results.length === 0
                       ? "Search results"
                       : `${results.length} ${results.length === 1 ? "meal service" : "meal services"}`}
                   </h2>
@@ -179,6 +180,21 @@ export default function MenuPage() {
 
               {isLoading && <p role="status">Loading meal services…</p>}
               {hasError && <p role="alert">Could not load meal services.</p>}
+
+              {!isLoading && !hasError && results.length === 0 && (
+                <div
+                  className="mh-availability-status mh-availability-status-unavailable d-flex align-items-center"
+                  role="status"
+                >
+                  <WarningMark />
+                  <div className="mh-availability-status-content">
+                    <h3 className="h5 mb-1">No meal services found</h3>
+                    <p className="mb-0">
+                      Try changing your search or exclusions.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="d-grid gap-3">
                 {results.map((slot) => (
