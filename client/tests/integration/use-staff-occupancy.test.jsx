@@ -23,12 +23,16 @@ function occupancy(date, booked, total = 6) {
     totalConfiguredSeats: total,
     totalBookedSeats: booked,
     totalRemainingSeats: total - booked,
-    tables: total ? [{
-      ...table,
-      configuredSeats: total,
-      bookedSeats: booked,
-      remainingSeats: total - booked,
-    }] : [],
+    tables: total
+      ? [
+          {
+            ...table,
+            configuredSeats: total,
+            bookedSeats: booked,
+            remainingSeats: total - booked,
+          },
+        ]
+      : [],
   };
 }
 
@@ -44,50 +48,61 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("keeps the newest date when an older occupancy request resolves later", async () => {
-  mockConfiguration();
-  const requests = new Map();
+it.each(["resolves", "rejects"])(
+  "keeps the newest date when an older occupancy request %s later",
+  async (outcome) => {
+    mockConfiguration();
+    const requests = new Map();
 
-  vi.spyOn(CapacityAPI, "getOccupancy").mockImplementation(
-    (date, signal) => new Promise((resolve) => {
-      requests.set(date, { signal, resolve });
-    }),
-  );
+    vi.spyOn(CapacityAPI, "getOccupancy").mockImplementation(
+      (date, signal) =>
+        new Promise((resolve, reject) => {
+          requests.set(date, { signal, resolve, reject });
+        }),
+    );
 
-  const { result } = renderHook(() => useStaffCapacity());
-  const firstDate = lunch.slotDate;
-  const secondDate = "2092-12-03";
+    const { result } = renderHook(() => useStaffCapacity());
+    const firstDate = lunch.slotDate;
+    const secondDate = "2092-12-03";
 
-  act(() => result.current.changeSelectedDate(firstDate));
-  await waitFor(() => expect(requests.has(firstDate)).toBe(true));
+    act(() => result.current.changeSelectedDate(firstDate));
+    await waitFor(() => expect(requests.has(firstDate)).toBe(true));
 
-  act(() => result.current.changeSelectedDate(secondDate));
-  await waitFor(() => expect(requests.has(secondDate)).toBe(true));
-  expect(requests.get(firstDate).signal.aborted).toBe(true);
-  expect(result.current.isLoadingOccupancy).toBe(true);
+    act(() => result.current.changeSelectedDate(secondDate));
+    await waitFor(() => expect(requests.has(secondDate)).toBe(true));
+    expect(requests.get(firstDate).signal.aborted).toBe(true);
+    expect(result.current.isLoadingOccupancy).toBe(true);
 
-  await act(async () => requests.get(secondDate).resolve([
-    occupancy(secondDate, 4),
-  ]));
-  await act(async () => requests.get(firstDate).resolve([
-    occupancy(firstDate, 1),
-  ]));
+    await act(async () =>
+      requests.get(secondDate).resolve([occupancy(secondDate, 4)]),
+    );
+    await act(async () => {
+      if (outcome === "rejects") {
+        requests.get(firstDate).reject(new Error("Old request failed."));
+      } else {
+        requests.get(firstDate).resolve([occupancy(firstDate, 1)]);
+      }
+    });
 
-  expect(result.current.occupancyBySlotId.get(lunch.id))
-    .toEqual(occupancy(secondDate, 4));
-  expect(result.current.isLoadingOccupancy).toBe(false);
-});
+    expect(result.current.occupancyError).toBe("");
+
+    expect(result.current.occupancyBySlotId.get(lunch.id)).toEqual(
+      occupancy(secondDate, 4),
+    );
+    expect(result.current.isLoadingOccupancy).toBe(false);
+  },
+);
 
 it("refreshes the per-slot totals and table detail after saving assignments", async () => {
   mockConfiguration();
   let assigned = false;
 
-  const getOccupancy = vi.spyOn(CapacityAPI, "getOccupancy")
-    .mockImplementation(async (date) => [
-      occupancy(date, 0, assigned ? 6 : 0),
-    ]);
+  const getOccupancy = vi
+    .spyOn(CapacityAPI, "getOccupancy")
+    .mockImplementation(async (date) => [occupancy(date, 0, assigned ? 6 : 0)]);
 
-  const save = vi.spyOn(CapacityAPI, "saveMealSlotTables")
+  const save = vi
+    .spyOn(CapacityAPI, "saveMealSlotTables")
     .mockImplementation(async () => {
       assigned = true;
       return { tables: [table] };
@@ -97,8 +112,9 @@ it("refreshes the per-slot totals and table detail after saving assignments", as
 
   act(() => result.current.changeSelectedDate(lunch.slotDate));
   await waitFor(() => {
-    expect(result.current.occupancyBySlotId?.get(lunch.id)?.totalConfiguredSeats)
-      .toBe(0);
+    expect(
+      result.current.occupancyBySlotId?.get(lunch.id)?.totalConfiguredSeats,
+    ).toBe(0);
   });
 
   const callsBeforeSave = getOccupancy.mock.calls.length;
@@ -108,8 +124,9 @@ it("refreshes the per-slot totals and table detail after saving assignments", as
 
   expect(save).toHaveBeenCalledWith(lunch.id, [table.id]);
   expect(getOccupancy).toHaveBeenCalledTimes(callsBeforeSave + 1);
-  expect(result.current.occupancyBySlotId.get(lunch.id))
-    .toEqual(occupancy(lunch.slotDate, 0));
+  expect(result.current.occupancyBySlotId.get(lunch.id)).toEqual(
+    occupancy(lunch.slotDate, 0),
+  );
 });
 
 it("reports an occupancy request failure without showing the previous date's totals", async () => {
@@ -123,8 +140,9 @@ it("reports an occupancy request failure without showing the previous date's tot
 
   act(() => result.current.changeSelectedDate(lunch.slotDate));
   await waitFor(() => {
-    expect(result.current.occupancyBySlotId?.get(lunch.id)?.totalBookedSeats)
-      .toBe(2);
+    expect(
+      result.current.occupancyBySlotId?.get(lunch.id)?.totalBookedSeats,
+    ).toBe(2);
   });
 
   act(() => result.current.changeSelectedDate("2092-12-03"));
