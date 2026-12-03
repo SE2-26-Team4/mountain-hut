@@ -1,12 +1,26 @@
+import { randomUUID } from "node:crypto";
 import express from "express";
 
-import { MealSlotNotFoundError } from "../dao/menu-dao.js";
+import {
+  MealSlotNotFoundError,
+  MealSlotStartedError,
+  MenuImageUnavailableError,
+} from "../dao/menu-dao.js";
+import {
+  getMenuImage,
+  insertMenuImage,
+  listMenuImages,
+  removeMenuImageFromLibrary,
+  removeDemoMenuImageFromLibrary,
+} from "../dao/menu-image-dao.js";
+import { demoMenuImages } from "../init/demo-menus.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   getMenuForSlot,
   getPreviousMenusForSlot,
   MenuServiceError,
   saveMenuForSlot,
+  deleteMenuForSlot,
 } from "../services/menu-service.js";
 
 /**
@@ -51,6 +65,18 @@ function asyncRoute(handler) {
   };
 }
 
+/**
+ * @template {{ detailsJson?: string }} T
+ * @param {T} storedMenu
+ */
+function toStaffMenu(storedMenu) {
+  const { detailsJson, ...menu } = storedMenu;
+
+  return detailsJson === undefined
+    ? menu
+    : { ...menu, details: JSON.parse(detailsJson) };
+}
+
 /* READ */
 
 router.get(
@@ -59,7 +85,7 @@ router.get(
   asyncRoute(async (req, res) => {
     const menu = await getMenuForSlot(toSlotId(req.params.slotId));
 
-    return res.json({ menu });
+    return res.json({ menu: menu === null ? null : toStaffMenu(menu) });
   }),
 );
 
@@ -69,7 +95,7 @@ router.get(
   asyncRoute(async (req, res) => {
     const menus = await getPreviousMenusForSlot(toSlotId(req.params.slotId));
 
-    return res.json({ menus });
+    return res.json({ menus: menus.map(toStaffMenu) });
   }),
 );
 
@@ -81,18 +107,151 @@ router.put(
   "/capacity/meal-slots/:slotId/menu",
   requireStaff,
   asyncRoute(async (req, res) => {
-    /** @type {Partial<SaveMealSlotMenuRequestDTO> | undefined} */
+    /** @type {(Partial<SaveMealSlotMenuRequestDTO> & { details?: unknown }) | undefined} */
     const body = req.body;
 
-    // The service validates the slot ID and menu text before saving.
-    // TODO(MH-10): no task enforces that a menu changes only before its slot;
-    // neither this route nor the menu service checks the slot's start time.
     const menu = await saveMenuForSlot(
       toSlotId(req.params.slotId),
       body?.content,
+      body?.details,
     );
 
-    return res.json({ menu });
+    return res.json({ menu: toStaffMenu(menu) });
+  }),
+);
+
+/* DELETE */
+
+router.delete(
+  "/capacity/meal-slots/:slotId/menu",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    await deleteMenuForSlot(toSlotId(req.params.slotId));
+
+    return res.status(204).end();
+  }),
+);
+
+/* IMAGE LIBRARY */
+
+const imageTypes = ["image/jpeg", "image/png", "image/webp"];
+const maxImageBytes = 500 * 1024;
+
+/**
+ * @param {Buffer} data
+ * @param {string} mimeType
+ */
+function matchesImageHeader(data, mimeType) {
+  switch (mimeType) {
+    case "image/jpeg":
+      return data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+    case "image/png":
+      return data
+        .subarray(0, 8)
+        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    case "image/webp":
+      return (
+        data.toString("ascii", 0, 4) === "RIFF" &&
+        data.toString("ascii", 8, 12) === "WEBP"
+      );
+  }
+}
+
+router.get(
+  "/capacity/menu-images",
+  requireStaff,
+  asyncRoute(async (_req, res) => {
+    return res.json({ images: await listMenuImages() });
+  }),
+);
+
+router.get(
+  "/capacity/menu-images/:imageId",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const imageId = String(req.params.imageId);
+
+    const image = await getMenuImage(imageId);
+
+    if (!image) {
+      return res.status(404).json({
+        error: { code: "IMAGE_NOT_FOUND", message: "Image not found." },
+      });
+    }
+
+    res.set("Cache-Control", "private, no-store");
+    return res.type(image.mimeType).send(image.data);
+  }),
+);
+
+router.post(
+  "/capacity/menu-images",
+  requireStaff,
+  express.raw({ type: imageTypes, limit: maxImageBytes }),
+  asyncRoute(async (req, res) => {
+    let name = "";
+
+    try {
+      name = decodeURIComponent(req.get("X-Image-Name") ?? "").trim();
+    } catch {
+      throw new MenuServiceError("INVALID_IMAGE", "The image name is invalid.");
+    }
+
+    if (!name || name.length > 255) {
+      throw new MenuServiceError(
+        "INVALID_IMAGE",
+        "Choose an image with a file name up to 255 characters.",
+      );
+    }
+
+    const mimeType =
+      req.get("Content-Type")?.split(";")[0].trim().toLowerCase() ?? "";
+    const data = req.body;
+
+    if (!Buffer.isBuffer(data) || !matchesImageHeader(data, mimeType)) {
+      throw new MenuServiceError(
+        "INVALID_IMAGE",
+        "Choose a JPG, PNG or WebP image up to 500 KB.",
+      );
+    }
+
+    const image = await insertMenuImage({
+      id: randomUUID(),
+      name,
+      mimeType,
+      data,
+    });
+
+    return res.status(201).json({ image });
+  }),
+);
+
+router.delete(
+  "/capacity/menu-images/:imageId",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const imageId = String(req.params.imageId);
+
+    if (
+      process.env.SEED_DEMO_DATA === "true" &&
+      demoMenuImages.some(({ id }) => id === imageId)
+    ) {
+      await removeDemoMenuImageFromLibrary(imageId);
+      return res.status(204).end();
+    }
+
+    const removed = await removeMenuImageFromLibrary(imageId);
+
+    if (!removed) {
+      return res.status(404).json({
+        error: {
+          code: "IMAGE_NOT_FOUND",
+          message: "Image not found in the library.",
+        },
+      });
+    }
+
+    return res.status(204).end();
   }),
 );
 
@@ -100,9 +259,30 @@ router.put(
 
 /** @type {import('express').ErrorRequestHandler} */
 const handleMenuError = (error, _req, res, _next) => {
+  if (error?.type === "entity.too.large") {
+    return res.status(413).json({
+      error: {
+        code: "IMAGE_TOO_LARGE",
+        message: "Choose an image up to 500 KB.",
+      },
+    });
+  }
+
   // Report invalid slot IDs and menu text with the service's code.
   if (error instanceof MenuServiceError) {
     return res.status(400).json({
+      error: {
+        code: error.code,
+        message: error.message,
+      },
+    });
+  }
+
+  if (
+    error instanceof MealSlotStartedError ||
+    error instanceof MenuImageUnavailableError
+  ) {
+    return res.status(409).json({
       error: {
         code: error.code,
         message: error.message,

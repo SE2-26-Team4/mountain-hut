@@ -125,6 +125,33 @@ async function createStaffBooking(booking) {
 }
 
 /**
+ * Lists staff reservations. Both filters are optional and combined by the API.
+ * @param {{ bookingDate?: string, slotId?: number }} [filters]
+ * @returns {Promise<object[]>}
+ */
+async function listStaffReservations({ bookingDate, slotId } = {}) {
+  const query = new URLSearchParams();
+  if (bookingDate !== undefined) query.set("bookingDate", bookingDate);
+  if (slotId !== undefined) query.set("slotId", String(slotId));
+
+  const suffix = query.size ? `?${query}` : "";
+  /** @type {{ bookings: object[] }} */
+  const data = await request(`/staff/bookings${suffix}`);
+  return data.bookings;
+}
+
+/**
+ * Reads a reservation with its current table allocations for the staff editor.
+ * @param {number} bookingId
+ * @returns {Promise<object>}
+ */
+async function getStaffReservation(bookingId) {
+  /** @type {{ booking: object }} */
+  const data = await request(`/staff/bookings/${bookingId}`);
+  return data.booking;
+}
+
+/**
  * @param {number} bookingId
  * @param {UpdateStaffBookingDetailsDTO} details
  * @returns {Promise<{ booking: BookingDTO }>}
@@ -158,6 +185,8 @@ const BookingAPI = {
   resendInitialPasswordEmail,
   createStaffBooking,
   updateStaffBooking,
+  listStaffReservations,
+  getStaffReservation,
 };
 
 export { BookingApiError };

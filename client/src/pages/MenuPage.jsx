@@ -1,15 +1,123 @@
-import { Col, Row } from "react-bootstrap";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useAuth } from "../contexts/auth-context.js";
-import SiteHeader from "../components/layout/SiteHeader.jsx";
+import MenuAPI from "../API/menu-api.js";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
+import SiteHeader from "../components/layout/SiteHeader.jsx";
+import MealMenuCard from "../components/menu/MealMenuCard.jsx";
+import MenuSearchForm from "../components/menu/MenuSearchForm.jsx";
+import { useAuth } from "../contexts/auth-context.js";
+import { formatBookingDate } from "../utils/format-booking-date.js";
+import WarningMark from "../components/common/WarningMark.jsx";
+import { filterPublicMenus } from "../utils/filter-public-menus.js";
+
+/** @typedef {import("../API/menu-api.js").PublicMealSlotWithMenuDTO} MealSlot */
+/** @typedef {import("../components/menu/MenuSearchForm.jsx").MenuSearchFilters} MenuSearchFilters */
+
+const hutDateFormatter = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Rome",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 export default function MenuPage() {
-  const { user, isLoading, handleLogout } = useAuth();
+  const { user, isLoading: isSessionLoading, handleLogout } = useAuth();
   const navigate = useNavigate();
+  const resultsHeadingRef = useRef(
+    /** @type {HTMLHeadingElement | null} */ (null),
+  );
+  const searchHeadingRef = useRef(/** @type {HTMLDivElement | null} */ (null));
 
-  if (isLoading) {
+  const [slots, setSlots] = useState(/** @type {MealSlot[]} */ ([]));
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
+  const [filters, setFilters] = useState(
+    /** @returns {MenuSearchFilters} */
+    () => ({
+      mode: "date",
+      date: hutDateFormatter.format(new Date()),
+      meal: "",
+      query: "",
+      excludedAllergens: [],
+      excludedIngredients: "",
+    }),
+  );
+  const [submittedFilters, setSubmittedFilters] = useState(
+    /** @type {MenuSearchFilters | null} */ (null),
+  );
+  const [searchedAt, setSearchedAt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    // [REQUIREMENT] MH-11: Users can view meal times and menus without signing in.
+    MenuAPI.getMealSlotsWithMenus()
+      .then((mealSlots) => {
+        if (active) setSlots(mealSlots);
+      })
+      .catch(() => {
+        if (active) setHasError(true);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!submittedFilters || !resultsHeadingRef.current) return;
+
+    resultsHeadingRef.current.focus({ preventScroll: true });
+    resultsHeadingRef.current.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+      block: "start",
+    });
+  }, [submittedFilters]);
+
+  const mealNames = [
+    ...new Set(
+      slots
+        .filter((slot) => slot.slotDate === filters.date)
+        .map((slot) => slot.name),
+    ),
+  ].sort((first, second) => first.localeCompare(second));
+
+  const results = submittedFilters
+    ? filterPublicMenus(slots, submittedFilters)
+    : [];
+
+  /** @param {MenuSearchFilters} nextFilters */
+  function updateFilters(nextFilters) {
+    setFilters({
+      ...nextFilters,
+      meal: nextFilters.date === filters.date ? nextFilters.meal : "",
+    });
+  }
+
+  function showMenus() {
+    if (filters.mode === "text" && !filters.query.trim()) return;
+
+    setSearchedAt(Date.now());
+    setSubmittedFilters({ ...filters });
+  }
+
+  function returnToSearch() {
+    searchHeadingRef.current?.focus({ preventScroll: true });
+    searchHeadingRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+      block: "start",
+    });
+  }
+
+  if (isSessionLoading) {
     return <main role="status">Loading Mountain Hut…</main>;
   }
 
@@ -22,31 +130,89 @@ export default function MenuPage() {
         onSignOut={handleLogout}
       />
 
-      <main className="container flex-grow-1 py-5">
-        <Row className="g-0 justify-content-center py-4">
-          <Col
-            as="section"
-            xs={12}
-            className="mh-staff-login-card text-center"
-            aria-labelledby="menu-title"
+      <main className="mh-menu-page flex-grow-1 py-4 py-md-5">
+        <div className="container mh-menu-page-inner">
+          <div
+            ref={searchHeadingRef}
+            className="mh-menu-scroll-target"
+            tabIndex={-1}
           >
-            <i
-              className="bi bi-fork-knife fs-1 d-block mb-4"
-              style={{ color: "var(--mh-copper)" }}
-              aria-hidden="true"
+            <MenuSearchForm
+              filters={filters}
+              mealNames={mealNames}
+              onChange={updateFilters}
+              onSearch={showMenus}
             />
+          </div>
 
-            <h1 id="menu-title" className="h3 mb-3">
-              Meal times &amp; menus
-            </h1>
-
-            <p className="fw-semibold mb-2">Coming soon</p>
-
-            <p className="text-secondary mb-0">
-              Meal times and menus will be available here soon.
+          {hasError && (
+            <p className="mt-3" role="alert">
+              Could not load meal services.
             </p>
-          </Col>
-        </Row>
+          )}
+
+          {submittedFilters && (
+            <section
+              className="mt-4 mt-md-5"
+              aria-labelledby="menu-results-title"
+            >
+              <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                <div>
+                  <h2
+                    id="menu-results-title"
+                    ref={resultsHeadingRef}
+                    tabIndex={-1}
+                    className="mh-menu-scroll-target h3 mb-1"
+                  >
+                    {isLoading || hasError || results.length === 0
+                      ? "Search results"
+                      : `${results.length} ${results.length === 1 ? "meal service" : "meal services"}`}
+                  </h2>
+                  <p className="small text-secondary mb-0">
+                    {submittedFilters.mode === "date"
+                      ? formatBookingDate(submittedFilters.date)
+                      : submittedFilters.query.trim()}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="mh-menu-edit-search"
+                  onClick={returnToSearch}
+                >
+                  <span aria-hidden="true">↑</span> Edit search
+                </button>
+              </div>
+
+              {isLoading && <p role="status">Loading meal services…</p>}
+
+              {!isLoading && !hasError && results.length === 0 && (
+                <div
+                  className="mh-availability-status mh-availability-status-unavailable d-flex align-items-center"
+                  role="status"
+                >
+                  <WarningMark />
+                  <div className="mh-availability-status-content">
+                    <h3 className="h5 mb-1">No meal services found</h3>
+                    <p className="mb-0">
+                      Try changing your search or exclusions.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="d-grid gap-3">
+                {results.map((slot) => (
+                  <MealMenuCard
+                    key={slot.id}
+                    slot={slot}
+                    canBook={Date.parse(slot.bookingClosesAt) > searchedAt}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       </main>
 
       <SiteFooter />

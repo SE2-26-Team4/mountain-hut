@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Col, Row, Spinner } from "react-bootstrap";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../contexts/auth-context.js";
 import LoginModal from "../components/auth/LoginModal.jsx";
@@ -31,6 +31,14 @@ const diningFeatures = [
 ];
 
 function HomePage() {
+  const [searchParams] = useSearchParams();
+  const bookingDate = searchParams.get("bookingDate") ?? "";
+  const bookingSlot = searchParams.get("bookingSlot") ?? "";
+  const bookingSelection =
+    /^\d{4}-\d{2}-\d{2}$/.test(bookingDate) && /^[1-9]\d*$/.test(bookingSlot)
+      ? { date: bookingDate, slotId: bookingSlot }
+      : undefined;
+
   const {
     user,
     isLoading,
@@ -164,8 +172,14 @@ function HomePage() {
             </div>
           ) : (
             <BookingForm
+              key={
+                bookingSelection
+                  ? `${bookingSelection.date}:${bookingSelection.slotId}`
+                  : "booking"
+              }
               user={user}
               onRequireLogin={handleBookingLoginRequired}
+              initialSelection={bookingSelection}
             />
           )}
         </section>

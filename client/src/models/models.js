@@ -126,6 +126,19 @@
  */
 
 /**
+ * @typedef {Object} MenuEditorDetailsDTO
+ * @property {"Set menu" | "À la carte"} type
+ * @property {string} notes
+ * @property {Array<{
+ *   id: string,
+ *   name: string,
+ *   ingredients: string,
+ *   allergens: string[],
+ *   imageId: string
+ * }>} dishes
+ */
+
+/**
  * Menu saved for one meal slot. The content is free text with basic formatting.
  *
  * @typedef {Object} MealSlotMenuDTO
@@ -133,6 +146,7 @@
  * @property {number} slotId
  * @property {string} content
  * @property {string} updatedAt - Last save as an ISO timestamp.
+ * @property {MenuEditorDetailsDTO} [details] - Structured fields returned by the staff API.
  */
 
 /**

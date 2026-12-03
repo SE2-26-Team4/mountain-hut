@@ -173,9 +173,7 @@ describe("menu read API: staff access", () => {
     );
     const menu = await saveMealSlotMenu(previousSlotId, "Soup");
 
-    const response = await employeeAgent.get(
-      previousMenusPath(targetSlotId),
-    );
+    const response = await employeeAgent.get(previousMenusPath(targetSlotId));
 
     expect(response.status).toBe(200);
     expect(response.body.menus).toContainEqual({
@@ -323,9 +321,49 @@ describe("menu write API: slot state", () => {
     ).toEqual({ count: 0 });
   });
 
-  // TODO(MH-10): no task enforces that a menu changes only before its slot.
-  // Enable once a layer rejects it, expecting the menu to stay unchanged.
-  it.todo("refuses to change the menu of a slot that has started");
+  it("refuses to change the menu of a slot that has started", async () => {
+    const slotId = await insertSlot("2020-10-07", "Dinner", "19:00", "21:00");
+    await runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slotId, "Original menu"],
+    );
+
+    const response = await employeeAgent
+      .put(menuPath(slotId))
+      .send({ content: "Changed menu" });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("MEAL_SLOT_STARTED");
+    expect(await getMealSlotMenu(slotId)).toMatchObject({
+      content: "Original menu",
+    });
+  });
+
+  it("lets an employee delete the menu of a future slot", async () => {
+    const slotId = await insertSlot("2091-10-13", "Dinner", "19:00", "21:00");
+    await employeeAgent.put(menuPath(slotId)).send({ content: "Soup" });
+
+    const response = await employeeAgent.delete(menuPath(slotId));
+
+    expect(response.status).toBe(204);
+    expect(await getMealSlotMenu(slotId)).toBeNull();
+  });
+
+  it("refuses to delete the menu of a slot that has started", async () => {
+    const slotId = await insertSlot("2020-10-13", "Dinner", "19:00", "21:00");
+    await runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slotId, "Original menu"],
+    );
+
+    const response = await employeeAgent.delete(menuPath(slotId));
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("MEAL_SLOT_STARTED");
+    expect(await getMealSlotMenu(slotId)).toMatchObject({
+      content: "Original menu",
+    });
+  });
 
   it("returns a generic 500 error for unexpected failures", async () => {
     const slotId = await insertSlot("2091-10-08", "Dinner", "19:00", "21:00");
@@ -344,5 +382,503 @@ describe("menu write API: slot state", () => {
       code: "INTERNAL_SERVER_ERROR",
       message: "An unexpected error occurred.",
     });
+  });
+});
+
+describe("structured staff menus and demo images", () => {
+  const dish = {
+    id: "soup",
+    name: "Barley Soup",
+    ingredients: "Barley and celery",
+    imageId: "demo-barley-soup",
+    allergens: ["Cereals containing gluten", "Celery"],
+  };
+  const details = { type: "Set menu", notes: "**Today**", dishes: [dish] };
+
+  it("persists structured details and returns them for editing and reuse", async () => {
+    const sourceId = await insertSlot("2092-10-01", "Lunch", "12:00", "13:00");
+    const targetId = await insertSlot("2092-10-02", "Lunch", "12:00", "13:00");
+    const content = "**Today**\n- Barley Soup";
+
+    const saved = await employeeAgent
+      .put(menuPath(sourceId))
+      .send({ content, details });
+    expect(saved.status).toBe(200);
+    expect(saved.body.menu).toMatchObject({
+      slotId: sourceId,
+      content,
+      details,
+    });
+
+    const reopened = await employeeAgent.get(menuPath(sourceId));
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.menu).toEqual(saved.body.menu);
+
+    const previous = await employeeAgent.get(previousMenusPath(targetId));
+    expect(previous.status).toBe(200);
+    expect(previous.body.menus).toContainEqual(
+      expect.objectContaining({ slotId: sourceId, content, details }),
+    );
+
+    const copied = await employeeAgent.put(menuPath(targetId)).send({
+      content: "Edited copy",
+      details: { ...details, type: "À la carte", notes: "Edited copy" },
+    });
+    expect(copied.status).toBe(200);
+    expect(copied.body.menu.details.type).toBe("À la carte");
+    expect((await employeeAgent.get(menuPath(sourceId))).body.menu).toEqual(
+      saved.body.menu,
+    );
+
+    const textOnly = await employeeAgent
+      .put(menuPath(targetId))
+      .send({ content: "Plain text replacement" });
+    expect(textOnly.status).toBe(200);
+    expect(textOnly.body.menu).not.toHaveProperty("details");
+    expect(
+      (await employeeAgent.get(menuPath(targetId))).body.menu,
+    ).not.toHaveProperty("details");
+
+    expect((await employeeAgent.delete(menuPath(sourceId))).status).toBe(204);
+    expect(
+      await getAsync(
+        "SELECT slot_id FROM meal_slot_menu_details WHERE slot_id = ?",
+        [sourceId],
+      ),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ["null details", null],
+    ["text details", "menu"],
+    ["array details", []],
+    ["unknown menu type", { ...details, type: "Other" }],
+    ["non-text notes", { ...details, notes: 12 }],
+    ["non-array dishes", { ...details, dishes: {} }],
+    ["null dish", { ...details, dishes: [null] }],
+    ["text dish", { ...details, dishes: ["soup"] }],
+    ["array dish", { ...details, dishes: [[]] }],
+    ["non-text dish ID", { ...details, dishes: [{ ...dish, id: 1 }] }],
+    ["non-text dish name", { ...details, dishes: [{ ...dish, name: null }] }],
+    ["blank dish name", { ...details, dishes: [{ ...dish, name: " " }] }],
+    [
+      "non-text ingredients",
+      { ...details, dishes: [{ ...dish, ingredients: 1 }] },
+    ],
+    ["non-text image ID", { ...details, dishes: [{ ...dish, imageId: null }] }],
+    [
+      "non-array allergens",
+      { ...details, dishes: [{ ...dish, allergens: {} }] },
+    ],
+    [
+      "non-text allergen",
+      { ...details, dishes: [{ ...dish, allergens: [12] }] },
+    ],
+  ])("rejects %s without saving a menu", async (_label, invalidDetails) => {
+    const slotId = await insertSlot("2092-10-03", "Lunch", "12:00", "13:00");
+    const response = await employeeAgent
+      .put(menuPath(slotId))
+      .send({ content: "Soup", details: invalidDetails });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_MENU");
+    expect(await getMealSlotMenu(slotId)).toBeNull();
+  });
+
+  it.each(["false", "true"])(
+    "serves the demo catalog with seed data set to %s",
+    async (flag) => {
+      vi.stubEnv("SEED_DEMO_DATA", flag);
+      try {
+        const response = await request(app).get("/api/demo/menu-images");
+        expect(response.status).toBe(200);
+        if (flag === "false") {
+          expect(response.body.images).toEqual([]);
+        } else {
+          expect(response.body.images).toHaveLength(5);
+          expect(response.body.images).toContainEqual({
+            id: "demo-barley-soup",
+            name: "Barley and Vegetable Soup",
+            src: "/demo-menu-images/barley-vegetable-soup.jpg",
+          });
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+});
+
+it("reports menu presence per slot in the staff capacity response", async () => {
+  const withMenu = await insertSlot("2092-10-04", "Lunch", "12:00", "13:00");
+  const withoutMenu = await insertSlot("2092-10-05", "Lunch", "12:00", "13:00");
+  await saveMealSlotMenu(withMenu, "Soup");
+
+  const response = await employeeAgent.get("/api/capacity?includeMenu=true");
+  expect(response.status).toBe(200);
+  expect(response.body.mealSlots).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: withMenu, hasMenu: true }),
+      expect.objectContaining({ id: withoutMenu, hasMenu: false }),
+    ]),
+  );
+});
+
+describe("staff menu image library", () => {
+  const libraryPath = "/api/capacity/menu-images";
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const webp = Buffer.from("RIFF\x04\x00\x00\x00WEBP", "ascii");
+  const createdImageIds = [];
+
+  function uploadImage(data, mimeType, name = "dish.jpg") {
+    return employeeAgent
+      .post(libraryPath)
+      .set("Content-Type", mimeType)
+      .set("X-Image-Name", name)
+      .send(data);
+  }
+
+  function menuDetails(imageId) {
+    return {
+      type: "Set menu",
+      notes: "",
+      dishes: [
+        {
+          id: "soup",
+          name: "Barley Soup",
+          ingredients: "barley and celery",
+          allergens: ["Celery"],
+          imageId,
+        },
+      ],
+    };
+  }
+
+  afterEach(async () => {
+    for (const id of createdImageIds.splice(0)) {
+      await runAsync("DELETE FROM menu_images WHERE id = ?", [id]);
+    }
+  });
+
+  it("requires a staff session to list images", async () => {
+    expect((await request(app).get(libraryPath)).status).toBe(401);
+    expect((await hikerAgent.get(libraryPath)).status).toBe(403);
+  });
+
+  it.each([
+    ["image/jpeg", jpeg],
+    ["image/png", png],
+    ["image/webp", webp],
+  ])(
+    "accepts the file signature for %s and removes unused images",
+    async (mimeType, data) => {
+      const uploaded = await uploadImage(data, mimeType, "Barley%20Soup");
+      expect(uploaded.status).toBe(201);
+
+      const image = uploaded.body.image;
+      createdImageIds.push(image.id);
+      expect(image.name).toBe("Barley Soup");
+
+      const listed = await employeeAgent.get(libraryPath);
+      expect(listed.status).toBe(200);
+      expect(listed.body.images).toContainEqual(image);
+
+      const read = await employeeAgent.get(`${libraryPath}/${image.id}`);
+      expect(read.status).toBe(200);
+      expect(read.headers["content-type"]).toBe(mimeType);
+
+      expect(
+        (await employeeAgent.delete(`${libraryPath}/${image.id}`)).status,
+      ).toBe(204);
+      expect(
+        (await employeeAgent.get(`${libraryPath}/${image.id}`)).status,
+      ).toBe(404);
+      expect(
+        (await employeeAgent.delete(`${libraryPath}/${image.id}`)).status,
+      ).toBe(404);
+    },
+  );
+
+  it.each([
+    ["an empty name", jpeg, "image/jpeg", ""],
+    ["a malformed name", jpeg, "image/jpeg", "%ZZ"],
+    ["a name longer than 255 characters", jpeg, "image/jpeg", "a".repeat(256)],
+    ["an unsupported format", Buffer.from("photo"), "text/plain", "dish.txt"],
+    [
+      "an invalid JPEG signature",
+      Buffer.from("photo"),
+      "image/jpeg",
+      "dish.jpg",
+    ],
+    [
+      "an invalid WebP container",
+      Buffer.from("NOPE1234WEBP"),
+      "image/webp",
+      "dish.webp",
+    ],
+    [
+      "an invalid WebP signature",
+      Buffer.from("RIFF1234NOPE"),
+      "image/webp",
+      "dish.webp",
+    ],
+  ])("rejects %s", async (_label, data, mimeType, name) => {
+    const response = await uploadImage(data, mimeType, name);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_IMAGE");
+  });
+
+  it("rejects an upload without an image name header", async () => {
+    const response = await employeeAgent
+      .post(libraryPath)
+      .set("Content-Type", "image/jpeg")
+      .send(jpeg);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_IMAGE");
+  });
+
+  it("rejects an upload without a content type header", async () => {
+    const response = await employeeAgent
+      .post(libraryPath)
+      .set("X-Image-Name", "dish.jpg");
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_IMAGE");
+  });
+
+  it("rejects images larger than 500 KB", async () => {
+    const response = await uploadImage(
+      Buffer.alloc(500 * 1024 + 1),
+      "image/png",
+    );
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe("IMAGE_TOO_LARGE");
+  });
+
+  it("exposes structured menus and linked photos to signed-out visitors", async () => {
+    const slotId = await insertSlot("2092-11-05", "Lunch", "12:00", "13:00");
+    const otherSlotId = await insertSlot(
+      "2092-11-06",
+      "Lunch",
+      "12:00",
+      "13:00",
+    );
+    const table = await runAsync(
+      "INSERT INTO dining_tables (name, seat_count) VALUES (?, ?)",
+      [`Public menu ${uniqueSuffix}`, 4],
+    );
+
+    try {
+      await runAsync(
+        "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?), (?, ?)",
+        [slotId, table.lastID, otherSlotId, table.lastID],
+      );
+
+      const uploaded = await uploadImage(jpeg, "image/jpeg");
+      expect(uploaded.status).toBe(201);
+      const { id } = uploaded.body.image;
+      createdImageIds.push(id);
+
+      const saved = await employeeAgent.put(menuPath(slotId)).send({
+        content: "Barley Soup",
+        details: menuDetails(id),
+      });
+      expect(saved.status).toBe(200);
+
+      const plain = await request(app).get("/api/meal-slots");
+      expect(plain.status).toBe(200);
+      const plainSlot = plain.body.mealSlots.find(({ id }) => id === slotId);
+      expect(plainSlot).toBeDefined();
+      expect(plainSlot).not.toHaveProperty("menuContent");
+      expect(plainSlot).not.toHaveProperty("menuDetails");
+
+      const response = await request(app).get(
+        "/api/meal-slots?includeMenu=true",
+      );
+      expect(response.status).toBe(200);
+      const publicSlot = response.body.mealSlots.find(
+        ({ id }) => id === slotId,
+      );
+      const otherSlot = response.body.mealSlots.find(
+        ({ id }) => id === otherSlotId,
+      );
+      const photoUrl = `/meal-slots/${slotId}/menu-images/${id}`;
+
+      expect(publicSlot).toMatchObject({
+        menuContent: "Barley Soup",
+        menuDetails: {
+          type: "Set menu",
+          dishes: [
+            {
+              name: "Barley Soup",
+              ingredients: "barley and celery",
+              allergens: ["Celery"],
+              photoUrl,
+            },
+          ],
+        },
+      });
+      expect(otherSlot).toMatchObject({ menuContent: null, menuDetails: null });
+
+      const photo = await request(app).get(`/api${photoUrl}`);
+      expect(photo.status).toBe(200);
+      expect(photo.headers["content-type"]).toMatch(/^image\/jpeg/);
+      expect(photo.body).toEqual(jpeg);
+
+      const unrelatedPhoto = await request(app).get(
+        `/api/meal-slots/${otherSlotId}/menu-images/${id}`,
+      );
+      expect(unrelatedPhoto.status).toBe(404);
+
+      const staffPhoto = await request(app).get(`${libraryPath}/${id}`);
+      expect(staffPhoto.status).toBe(401);
+    } finally {
+      await runAsync("DELETE FROM slot_tables WHERE table_id = ?", [
+        table.lastID,
+      ]);
+      await runAsync("DELETE FROM dining_tables WHERE id = ?", [table.lastID]);
+    }
+  });
+
+  it("returns dishes without photos and limits access to public slot images", async () => {
+    const slotId = await insertSlot("2092-11-07", "Lunch", "12:00", "13:00");
+    const table = await runAsync(
+      "INSERT INTO dining_tables (name, seat_count) VALUES (?, ?)",
+      [`Public demo menu ${uniqueSuffix}`, 4],
+    );
+
+    try {
+      await runAsync(
+        "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)",
+        [slotId, table.lastID],
+      );
+
+      const demoImageId = "demo-barley-soup";
+      const details = menuDetails(demoImageId);
+      details.dishes.push({
+        id: "bread",
+        name: "Bread",
+        ingredients: "flour and water",
+        allergens: ["Cereals containing gluten"],
+        imageId: "",
+      });
+
+      const saved = await employeeAgent.put(menuPath(slotId)).send({
+        content: "Barley Soup and Bread",
+        details,
+      });
+      expect(saved.status).toBe(200);
+
+      const response = await request(app).get(
+        "/api/meal-slots?includeMenu=true",
+      );
+      expect(response.status).toBe(200);
+      const slot = response.body.mealSlots.find(({ id }) => id === slotId);
+      expect(slot.menuDetails.dishes).toMatchObject([
+        {
+          name: "Barley Soup",
+          photoUrl: "/demo-menu-images/barley-vegetable-soup.jpg",
+        },
+        { name: "Bread", photoUrl: null },
+      ]);
+
+      // Demo photos are static assets and have no uploaded image record.
+      const photoPath = `/api/meal-slots/${slotId}/menu-images/${demoImageId}`;
+      const missingUpload = await request(app).get(photoPath);
+      expect(missingUpload.status).toBe(404);
+      expect(missingUpload.body.error.code).toBe("IMAGE_NOT_FOUND");
+
+      await runAsync("UPDATE meal_slots SET is_active = 0 WHERE id = ?", [
+        slotId,
+      ]);
+
+      const inactivePhoto = await request(app).get(photoPath);
+      expect(inactivePhoto.status).toBe(404);
+
+      const updatedList = await request(app).get(
+        "/api/meal-slots?includeMenu=true",
+      );
+      expect(updatedList.status).toBe(200);
+      expect(updatedList.body.mealSlots.some(({ id }) => id === slotId)).toBe(
+        false,
+      );
+    } finally {
+      await runAsync("DELETE FROM slot_tables WHERE table_id = ?", [
+        table.lastID,
+      ]);
+      await runAsync("DELETE FROM dining_tables WHERE id = ?", [table.lastID]);
+    }
+  });
+
+  it("keeps a removed photo readable for its saved menu and rejects new assignments", async () => {
+    const sourceId = await insertSlot("2092-11-01", "Lunch", "12:00", "13:00");
+    const targetId = await insertSlot("2092-11-02", "Lunch", "12:00", "13:00");
+    const uploaded = await uploadImage(jpeg, "image/jpeg");
+    expect(uploaded.status).toBe(201);
+
+    const { id } = uploaded.body.image;
+    createdImageIds.push(id);
+    const payload = { content: "Barley Soup", details: menuDetails(id) };
+
+    expect(
+      (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+    ).toBe(200);
+    expect((await employeeAgent.delete(`${libraryPath}/${id}`)).status).toBe(
+      204,
+    );
+
+    const listed = await employeeAgent.get(libraryPath);
+    expect(listed.body.images.map((image) => image.id)).not.toContain(id);
+    expect((await employeeAgent.get(`${libraryPath}/${id}`)).status).toBe(200);
+
+    expect(
+      (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+    ).toBe(200);
+
+    const rejected = await employeeAgent.put(menuPath(targetId)).send(payload);
+    expect(rejected.status).toBe(409);
+    expect(rejected.body.error.code).toBe("MENU_IMAGE_UNAVAILABLE");
+  });
+
+  it("removes a demo photo from the library while retaining its saved assignment", async () => {
+    const imageId = "demo-barley-soup";
+    const sourceId = await insertSlot("2092-11-03", "Lunch", "12:00", "13:00");
+    const targetId = await insertSlot("2092-11-04", "Lunch", "12:00", "13:00");
+    const payload = {
+      content: "Barley Soup",
+      details: menuDetails(imageId),
+    };
+
+    vi.stubEnv("SEED_DEMO_DATA", "true");
+    try {
+      expect(
+        (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+      ).toBe(200);
+      expect(
+        (await employeeAgent.delete(`${libraryPath}/${imageId}`)).status,
+      ).toBe(204);
+
+      const catalog = await request(app).get("/api/demo/menu-images");
+      expect(catalog.body.images).toContainEqual(
+        expect.objectContaining({ id: imageId, inLibrary: false }),
+      );
+
+      expect(
+        (await employeeAgent.put(menuPath(sourceId)).send(payload)).status,
+      ).toBe(200);
+      const rejected = await employeeAgent
+        .put(menuPath(targetId))
+        .send(payload);
+      expect(rejected.status).toBe(409);
+      expect(rejected.body.error.code).toBe("MENU_IMAGE_UNAVAILABLE");
+    } finally {
+      vi.unstubAllEnvs();
+      await runAsync(
+        "DELETE FROM removed_demo_menu_images WHERE image_id = ?",
+        [imageId],
+      );
+    }
   });
 });

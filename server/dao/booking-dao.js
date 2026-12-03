@@ -967,7 +967,11 @@ export async function listStaffReservations({ bookingDate, slotId } = {}) {
       parameters,
     );
 
-    return reservations;
+    // SQLite stores flags as 0/1; expose booleans like the other DTOs.
+    return reservations.map((reservation) => ({
+      ...reservation,
+      isTemporaryHiker: Boolean(reservation.isTemporaryHiker),
+    }));
   });
 }
 
@@ -1008,6 +1012,8 @@ export async function getStaffReservationById(id) {
     const allocations = await allAsync(
       `SELECT a.table_id AS tableId,
               t.name AS tableName,
+              t.seat_count AS seatCount,
+              t.is_active AS isActive,
               a.seats_reserved AS seatsReserved
        FROM booking_table_allocations AS a
        JOIN dining_tables AS t ON t.id = a.table_id
@@ -1016,7 +1022,15 @@ export async function getStaffReservationById(id) {
       [id],
     );
 
-    return { ...reservation, allocations };
+    // SQLite stores flags as 0/1; expose booleans like the other DTOs.
+    return {
+      ...reservation,
+      isTemporaryHiker: Boolean(reservation.isTemporaryHiker),
+      allocations: allocations.map((allocation) => ({
+        ...allocation,
+        isActive: Boolean(allocation.isActive),
+      })),
+    };
   });
 }
 

@@ -62,6 +62,22 @@
   --mh-radius-pill: 999px;
   --mh-radius-circle: 50%;
 
+  /* Public menu — pages/MenuPage.jsx */
+  --mh-menu-page-width: 62rem;
+  --mh-menu-scroll-offset: 6rem;
+  --mh-menu-search-padding: clamp(1.25rem, 3vw, 2rem);
+  --mh-menu-label-spacing: 0.375rem;
+  --mh-menu-control-text-size: 0.875rem;
+  --mh-menu-submit-padding: 1.125rem;
+  --mh-menu-accent-bg: color-mix(
+    in srgb,
+    var(--mh-copper) 10%,
+    var(--mh-white)
+  );
+  --mh-menu-control-border: none;
+  --mh-menu-dish-photo-width: 5.75rem;
+  --mh-menu-dish-photo-ratio: 10 / 7;
+
   /* Login — components/auth/ */
   --mh-glass-layer: 1000;
   --mh-glass-width: 74rem;
@@ -465,6 +481,18 @@
   --copy-check-radius: 0.2rem;
   --copy-check-font: 0.75rem;
   --copy-help-font: 0.875rem;
+
+  /* MenuEditorModal — components/menu/MenuEditorModal.jsx */
+  --mh-staff-menu-modal-width: 74rem;
+  --mh-staff-menu-thumbnail-width: 5.5rem;
+  --mh-staff-menu-thumbnail-height: 3.875rem;
+  --mh-staff-menu-preview-background: color-mix(
+    in srgb,
+    var(--mh-copper) 10%,
+    var(--mh-white)
+  );
+  --mh-staff-menu-library-backdrop-layer: 1060;
+  --mh-staff-menu-library-layer: 1065;
 }
 
 /* ==========================================================================

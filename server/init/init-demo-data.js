@@ -1,4 +1,5 @@
 import { withTransaction } from "../db.js";
+import { insertDemoMenu } from "./demo-menus.js";
 
 const hutDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Rome",
@@ -107,6 +108,10 @@ async function createDemoSchedule(queries, hikerId, now) {
       [date],
     );
 
+    if (daysAhead === 1) {
+      await insertDemoMenu(queries, slot.lastID, "lunch");
+    }
+
     await queries.runAsync(
       "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)",
       [slot.lastID, tableId],
@@ -139,6 +144,8 @@ async function createDemoSchedule(queries, hikerId, now) {
      VALUES (?, 'Dinner', '19:00', '20:00')`,
     [getDemoDate(now, 7)],
   );
+
+  await insertDemoMenu(queries, dinner.lastID, "dinner");
 
   await queries.runAsync(
     `INSERT INTO slot_tables (slot_id, table_id)

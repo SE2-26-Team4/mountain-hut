@@ -1,6 +1,6 @@
 import { Col, Form, Row } from "react-bootstrap";
 
-import { formatCount } from "../../utils/formatCount.js";
+import { formatCount } from "../../utils/format-count.js";
 import BookingRequestFields from "../booking/BookingRequestFields.jsx";
 
 /**

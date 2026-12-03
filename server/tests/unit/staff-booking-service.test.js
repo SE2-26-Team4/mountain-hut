@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
     createStaffBooking: vi.fn(),
     updateStaffBookingDetails: vi.fn(),
     registerHiker: vi.fn(),
+    getBookingById: vi.fn(),
     getBookingsByDateAndSlot: vi.fn(),
     searchHikers: vi.fn(),
     getMealSlotCapacity: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock("../../dao/booking-dao.js", () => ({
   createStaffBooking: mocks.createStaffBooking,
   updateStaffBookingDetails: mocks.updateStaffBookingDetails,
   registerHiker: mocks.registerHiker,
+  getBookingById: mocks.getBookingById,
   getBookingsByDateAndSlot: mocks.getBookingsByDateAndSlot,
 }));
 
@@ -429,6 +431,314 @@ describe("updateBookingByStaff", () => {
 
     await expect(
       updateBookingByStaff(100, { partySize: 2, dietaryRequirements: "" }),
+    ).rejects.toBe(error);
+  });
+
+  it("leaves the table assignment to the DAO when staff propose none", async () => {
+    await updateBookingByStaff(100, { partySize: 3, dietaryRequirements: "" });
+
+    expect(mocks.getBookingById).not.toHaveBeenCalled();
+    expect(mocks.updateStaffBookingDetails).toHaveBeenCalledWith(100, {
+      partySize: 3,
+      dietaryRequirements: "",
+      allocations: undefined,
+    });
+  });
+});
+
+describe("updateBookingByStaff with a manual table assignment", () => {
+  // Reservation 100 holds 2 seats at T1 and is the one being edited.
+  const editedBooking = savedBooking;
+
+  // T1 and T2 are active, T3 is inactive. Table 99 is not in the slot.
+  const slotCapacity = {
+    slotId: 1,
+    slotName: "Dinner",
+    tables: [
+      { id: 10, name: "T1", seatCount: 4, isActive: true },
+      { id: 11, name: "T2", seatCount: 6, isActive: true },
+      { id: 12, name: "T3", seatCount: 2, isActive: false },
+    ],
+    totalSeatCapacity: 10,
+  };
+
+  // Another party holds 4 of the 6 seats at T2.
+  const otherBooking = {
+    ...savedBooking,
+    id: 101,
+    hikerId: 8,
+    partySize: 4,
+    allocations: [{ tableId: 11, seatsReserved: 4 }],
+  };
+
+  beforeEach(() => {
+    mocks.getBookingById.mockResolvedValue(editedBooking);
+    mocks.getMealSlotCapacity.mockResolvedValue(slotCapacity);
+    mocks.getBookingsByDateAndSlot.mockResolvedValue([
+      editedBooking,
+      otherBooking,
+    ]);
+    mocks.updateStaffBookingDetails.mockResolvedValue(savedBooking);
+  });
+
+  /**
+   * @param {unknown} partySize
+   * @param {unknown} allocations
+   */
+  function updateTables(partySize, allocations) {
+    return updateBookingByStaff(100, {
+      partySize,
+      dietaryRequirements: "",
+      allocations,
+    });
+  }
+
+  function expectNothingSaved() {
+    expect(mocks.updateStaffBookingDetails).not.toHaveBeenCalled();
+  }
+
+  it("passes a valid multi-table assignment to the DAO", async () => {
+    await expect(
+      updateTables(5, [
+        { tableId: 10, seatsReserved: 3, tableName: "T1" },
+        { tableId: 11, seatsReserved: 2 },
+      ]),
+    ).resolves.toBe(savedBooking);
+
+    expect(mocks.getBookingById).toHaveBeenCalledWith(100);
+    expect(mocks.getMealSlotCapacity).toHaveBeenCalledWith(1);
+    expect(mocks.getBookingsByDateAndSlot).toHaveBeenCalledWith(today, 1);
+
+    // Only the table ID and the seat count reach the DAO.
+    expect(mocks.updateStaffBookingDetails).toHaveBeenCalledWith(100, {
+      partySize: 5,
+      dietaryRequirements: "",
+      allocations: [
+        { tableId: 10, seatsReserved: 3 },
+        { tableId: 11, seatsReserved: 2 },
+      ],
+    });
+  });
+
+  it("moves the whole party to a single table", async () => {
+    await updateTables(2, [{ tableId: 11, seatsReserved: 2 }]);
+
+    expect(mocks.updateStaffBookingDetails).toHaveBeenCalledWith(
+      100,
+      expect.objectContaining({
+        allocations: [{ tableId: 11, seatsReserved: 2 }],
+      }),
+    );
+  });
+
+  it("counts the seats of the edited reservation as free", async () => {
+    // T1 has 4 seats and 2 of them belong to reservation 100 itself.
+    await updateTables(4, [{ tableId: 10, seatsReserved: 4 }]);
+
+    expect(mocks.updateStaffBookingDetails).toHaveBeenCalledWith(
+      100,
+      expect.objectContaining({
+        partySize: 4,
+        allocations: [{ tableId: 10, seatsReserved: 4 }],
+      }),
+    );
+  });
+
+  it.each([
+    ["null instead of a list", 3, null],
+    ["text instead of a list", 3, "10:3"],
+    ["an object instead of a list", 3, { tableId: 10, seatsReserved: 3 }],
+    ["an empty list", 3, []],
+    ["a missing entry", 3, [null]],
+    ["an entry that is not an object", 3, [10]],
+    ["a missing table ID", 3, [{ seatsReserved: 3 }]],
+    ["table ID 0", 3, [{ tableId: 0, seatsReserved: 3 }]],
+    ["a negative table ID", 3, [{ tableId: -10, seatsReserved: 3 }]],
+    ["a text table ID", 3, [{ tableId: "10", seatsReserved: 3 }]],
+    ["a fractional table ID", 3, [{ tableId: 10.5, seatsReserved: 3 }]],
+    [
+      "a duplicate table",
+      3,
+      [
+        { tableId: 10, seatsReserved: 1 },
+        { tableId: 10, seatsReserved: 2 },
+      ],
+    ],
+    ["a missing seat count", 3, [{ tableId: 10 }]],
+    [
+      "zero seats at a table",
+      3,
+      [
+        { tableId: 10, seatsReserved: 3 },
+        { tableId: 11, seatsReserved: 0 },
+      ],
+    ],
+    [
+      "a negative seat count",
+      3,
+      [
+        { tableId: 10, seatsReserved: 4 },
+        { tableId: 11, seatsReserved: -1 },
+      ],
+    ],
+    [
+      "fractional seat counts",
+      3,
+      [
+        { tableId: 10, seatsReserved: 1.5 },
+        { tableId: 11, seatsReserved: 1.5 },
+      ],
+    ],
+    ["a text seat count", 3, [{ tableId: 10, seatsReserved: "3" }]],
+    ["fewer seats than the party", 3, [{ tableId: 10, seatsReserved: 2 }]],
+    [
+      "more seats than the party",
+      3,
+      [
+        { tableId: 10, seatsReserved: 2 },
+        { tableId: 11, seatsReserved: 2 },
+      ],
+    ],
+  ])(
+    "rejects %s before reading availability",
+    async (_label, partySize, allocations) => {
+      await expect(updateTables(partySize, allocations)).rejects.toMatchObject(
+        { code: "INVALID_TABLE_ASSIGNMENT" },
+      );
+
+      expect(mocks.getBookingById).not.toHaveBeenCalled();
+      expectNothingSaved();
+    },
+  );
+
+  it("reports duplicate tables and seat totals that differ from the party size", async () => {
+    await expect(
+      updateTables(3, [
+        { tableId: 11, seatsReserved: 1 },
+        { tableId: 11, seatsReserved: 2 },
+      ]),
+    ).rejects.toThrow("Table 11 is assigned more than once.");
+
+    await expect(
+      updateTables(5, [{ tableId: 10, seatsReserved: 4 }]),
+    ).rejects.toThrow("The assigned seats (4) must match the party size (5).");
+  });
+
+  it("validates the revised party size before the assignment", async () => {
+    await expect(
+      updateTables(0, [{ tableId: 10, seatsReserved: 1 }]),
+    ).rejects.toMatchObject({ code: "INVALID_PARTY_SIZE" });
+
+    expect(mocks.getBookingById).not.toHaveBeenCalled();
+    expectNothingSaved();
+  });
+
+  it.each([
+    [
+      "a table not assigned to the meal slot",
+      2,
+      [{ tableId: 99, seatsReserved: 2 }],
+      "INVALID_TABLE_ASSIGNMENT",
+    ],
+    [
+      "an inactive table",
+      2,
+      [{ tableId: 12, seatsReserved: 2 }],
+      "INVALID_TABLE_ASSIGNMENT",
+    ],
+    [
+      "more seats than a table has free",
+      3,
+      [{ tableId: 11, seatsReserved: 3 }],
+      "NO_AVAILABILITY",
+    ],
+    [
+      "one overbooked table in a multi-table move",
+      6,
+      [
+        { tableId: 10, seatsReserved: 3 },
+        { tableId: 11, seatsReserved: 3 },
+      ],
+      "NO_AVAILABILITY",
+    ],
+    [
+      "more seats than the table has in total",
+      5,
+      [{ tableId: 10, seatsReserved: 5 }],
+      "NO_AVAILABILITY",
+    ],
+  ])(
+    "rejects %s without saving",
+    async (_label, partySize, allocations, code) => {
+      await expect(updateTables(partySize, allocations)).rejects.toMatchObject(
+        { code },
+      );
+
+      expectNothingSaved();
+    },
+  );
+
+  it.each([
+    [4, "Table T2 has only 2 available seats."],
+    [5, "Table T2 has only 1 available seat."],
+  ])(
+    "names the table and its free seats when %i seats are taken",
+    async (takenSeats, message) => {
+      mocks.getBookingsByDateAndSlot.mockResolvedValue([
+        editedBooking,
+        {
+          ...otherBooking,
+          partySize: takenSeats,
+          allocations: [{ tableId: 11, seatsReserved: takenSeats }],
+        },
+      ]);
+
+      await expect(
+        updateTables(3, [{ tableId: 11, seatsReserved: 3 }]),
+      ).rejects.toThrow(message);
+    },
+  );
+
+  it("names a table that cannot be used in the meal slot", async () => {
+    await expect(
+      updateTables(2, [{ tableId: 12, seatsReserved: 2 }]),
+    ).rejects.toThrow("Table 12 is not active or not assigned to this meal slot.");
+  });
+
+  it.each([
+    ["missing", null],
+    ["cancelled", { ...savedBooking, status: "cancelled" }],
+  ])("rejects a %s reservation", async (_label, booking) => {
+    mocks.getBookingById.mockResolvedValue(booking);
+
+    await expect(
+      updateTables(2, [{ tableId: 10, seatsReserved: 2 }]),
+    ).rejects.toMatchObject({ code: "BOOKING_NOT_FOUND" });
+
+    expect(mocks.getMealSlotCapacity).not.toHaveBeenCalled();
+    expectNothingSaved();
+  });
+
+  it("rejects the assignment when the meal slot no longer exists", async () => {
+    mocks.getMealSlotCapacity.mockResolvedValue(null);
+
+    await expect(
+      updateTables(2, [{ tableId: 10, seatsReserved: 2 }]),
+    ).rejects.toMatchObject({ code: "SLOT_NOT_FOUND" });
+
+    expectNothingSaved();
+  });
+
+  it("propagates a conflict found by the DAO when saving", async () => {
+    // Another booking took the seats after the check in the service.
+    const error = new mocks.BookingError(
+      "NO_AVAILABILITY",
+      "There are not enough available seats at the selected table.",
+    );
+    mocks.updateStaffBookingDetails.mockRejectedValue(error);
+
+    await expect(
+      updateTables(2, [{ tableId: 11, seatsReserved: 2 }]),
     ).rejects.toBe(error);
   });
 });

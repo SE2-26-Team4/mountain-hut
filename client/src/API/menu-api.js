@@ -1,9 +1,22 @@
-import { ApiError, createRequest } from "./api-request.js";
+import { API_URL, ApiError, createRequest } from "./api-request.js";
+
+/**
+ * @typedef {Omit<
+ *   import("../models/models.js").MenuEditorDetailsDTO["dishes"][number],
+ *   "imageId"
+ * > & { photoUrl: string | null }} PublicMenuDish
+ *
+ * @typedef {Omit<
+ *   import("../models/models.js").MenuEditorDetailsDTO,
+ *   "dishes"
+ * > & { dishes: PublicMenuDish[] }} PublicMenuDetails
+ */
 
 /**
  * @typedef {import('../models/models.js').MealSlotDTO & {
  *   bookingClosesAt: string,
- *   menuContent: string | null
+ *   menuContent: string | null,
+ *   menuDetails?: PublicMenuDetails | null
  * }} PublicMealSlotWithMenuDTO
  * @typedef {import('../models/models.js').MealSlotMenuDTO} MealSlotMenuDTO
  * @typedef {import('../models/models.js').PreviousMealSlotMenuDTO} PreviousMealSlotMenuDTO
@@ -52,9 +65,7 @@ async function getMealSlotMenu(slotId) {
  */
 async function getPreviousMealSlotMenus(slotId) {
   /** @type {{ menus: PreviousMealSlotMenuDTO[] }} */
-  const data = await request(
-    `/capacity/meal-slots/${slotId}/previous-menus`,
-  );
+  const data = await request(`/capacity/meal-slots/${slotId}/previous-menus`);
 
   return data.menus;
 }
@@ -67,11 +78,12 @@ async function getPreviousMealSlotMenus(slotId) {
  *
  * @param {number} slotId
  * @param {string} content
+ * @param {import("../models/models.js").MenuEditorDetailsDTO} [details]
  * @returns {Promise<MealSlotMenuDTO>}
  */
-async function saveMealSlotMenu(slotId, content) {
-  /** @type {SaveMealSlotMenuRequestDTO} */
-  const payload = { content };
+async function saveMealSlotMenu(slotId, content, details) {
+  /** @type {SaveMealSlotMenuRequestDTO & { details?: import("../models/models.js").MenuEditorDetailsDTO }} */
+  const payload = details === undefined ? { content } : { content, details };
 
   /** @type {{ menu: MealSlotMenuDTO }} */
   const data = await request(`/capacity/meal-slots/${slotId}/menu`, {
@@ -82,11 +94,77 @@ async function saveMealSlotMenu(slotId, content) {
   return data.menu;
 }
 
+/** @param {number} slotId */
+async function deleteMealSlotMenu(slotId) {
+  await request(`/capacity/meal-slots/${slotId}/menu`, {
+    method: "DELETE",
+  });
+}
+
+/** @typedef {{ id: string, name: string }} MenuImageRecord */
+
+/** @param {string} imageId */
+function getMenuImageUrl(imageId) {
+  return `${API_URL}/capacity/menu-images/${encodeURIComponent(imageId)}`;
+}
+
+/** @param {MenuImageRecord} image */
+function toLibraryImage(image) {
+  return { ...image, src: getMenuImageUrl(image.id) };
+}
+
+/** @param {AbortSignal} [signal] */
+async function getMenuImages(signal) {
+  /** @type {{ images: MenuImageRecord[] }} */
+  const { images } = await request("/capacity/menu-images", { signal });
+
+  return images.map(toLibraryImage);
+}
+
+/** @param {File} file */
+async function uploadMenuImage(file) {
+  /** @type {{ image: MenuImageRecord }} */
+  const { image } = await request("/capacity/menu-images", {
+    method: "POST",
+    headers: {
+      "Content-Type": file.type,
+      "X-Image-Name": encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+
+  return toLibraryImage(image);
+}
+
+/** @param {string} imageId */
+async function removeMenuImage(imageId) {
+  try {
+    await request(`/capacity/menu-images/${encodeURIComponent(imageId)}`, {
+      method: "DELETE",
+    });
+  } catch (error) {
+    if (
+      error instanceof MenuApiError &&
+      error.status === 404 &&
+      error.code === "IMAGE_NOT_FOUND"
+    ) {
+      return;
+    }
+
+    throw error;
+  }
+}
+
 const MenuAPI = {
   getMealSlotsWithMenus,
   getMealSlotMenu,
   getPreviousMealSlotMenus,
   saveMealSlotMenu,
+  deleteMealSlotMenu,
+  getMenuImages,
+  getMenuImageUrl,
+  uploadMenuImage,
+  removeMenuImage,
 };
 
 export { MenuApiError };

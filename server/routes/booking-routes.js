@@ -4,6 +4,8 @@ import {
   BookingError,
   cancelBooking,
   getBookingsByHiker,
+  listStaffReservations,
+  getStaffReservationById,
 } from "../dao/booking-dao.js";
 import {
   requirePasswordChanged,
@@ -14,6 +16,7 @@ import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
 import { buildBookingConfirmationEmail } from "../services/booking-confirmation-content.js";
 import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
+import { isValidCalendarDate } from "../services/date-validation.js";
 import {
   createBookingByStaff,
   createBookingForHiker,
@@ -139,12 +142,12 @@ async function sendBookingConfirmation(
         ...dietaryRequirementsForEmail(booking.dietaryRequirements),
         ...(booking.specialRequests
           ? [
-              {
-                hasAllergies: false,
-                label: "Special requests",
-                description: booking.specialRequests,
-              },
-            ]
+            {
+              hasAllergies: false,
+              label: "Special requests",
+              description: booking.specialRequests,
+            },
+          ]
           : []),
       ],
     });
@@ -398,6 +401,76 @@ router.delete(
 
     // Return the cancelled booking read in the same transaction as the update.
     return res.status(200).json({ booking, emailSent });
+  }),
+);
+
+/* STAFF RESERVATION READS */
+
+// Staff can inspect confirmed and cancelled reservations. Both filters are
+// optional and, when provided, are applied together.
+router.get(
+  "/staff/bookings",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const { bookingDate, slotId: rawSlotId } = req.query;
+
+    if (bookingDate !== undefined && !isValidCalendarDate(bookingDate)) {
+      return res.status(400).json({
+        error: {
+          code: "INVALID_BOOKING_DATE",
+          message: "A valid booking date in YYYY-MM-DD format is required.",
+        },
+      });
+    }
+
+    const slotId = rawSlotId === undefined ? undefined : Number(rawSlotId);
+    if (rawSlotId !== undefined && (
+      typeof rawSlotId !== "string" ||
+      !/^[1-9]\d*$/.test(rawSlotId) ||
+      !Number.isSafeInteger(slotId)
+    )) {
+      return res.status(400).json({
+        error: {
+          code: "INVALID_SLOT_ID",
+          message: "A valid positive meal-slot ID is required.",
+        },
+      });
+    }
+
+    const bookings = await listStaffReservations({ bookingDate, slotId });
+    return res.status(200).json({ bookings });
+  }),
+);
+
+router.get(
+  "/staff/bookings/:id",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const rawId = req.params.id;
+    const bookingId = Number(rawId);
+    if (
+      typeof rawId !== "string" ||
+      !/^[1-9]\d*$/.test(rawId) ||
+      !Number.isSafeInteger(bookingId)
+    ) {
+      return res.status(400).json({
+        error: {
+          code: "INVALID_BOOKING_ID",
+          message: "A valid reservation ID is required.",
+        },
+      });
+    }
+
+    const booking = await getStaffReservationById(bookingId);
+    if (!booking) {
+      return res.status(404).json({
+        error: {
+          code: "BOOKING_NOT_FOUND",
+          message: "The requested booking was not found.",
+        },
+      });
+    }
+    return res.status(200).json({ booking });
   }),
 );
 
