@@ -232,4 +232,23 @@
  * }} StaffBookingResultDTO
  */
 
+/**
+ * @typedef {Pick<BookingDTO, 'id' | 'hikerId' | 'bookingDate' | 'slotId' | 'partySize' | 'status'> & {
+ *   slotName: string,
+ *   slotStartTime: string,
+ *   slotEndTime: string,
+ *   hikerName: string,
+ *   hikerEmail: string | null,
+ *   isTemporaryHiker: boolean,
+ * }} StaffReservationDTO
+ */
+
+/**
+ * @typedef {StaffReservationDTO & {
+ *   dietaryRequirements: string | null,
+ *   specialRequests: string | null,
+ *   allocations: { tableId: number, tableName: string, seatsReserved: number }[],
+ * }} StaffReservationDetailsDTO
+ */
+
 export {};
