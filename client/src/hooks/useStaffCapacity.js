@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import CapacityAPI, { CapacityApiError } from "../API/capacity-api.js";
 import { addCalendarDays } from "../utils/weekly-schedule.js";
@@ -11,6 +11,7 @@ import { addCalendarDays } from "../utils/weekly-schedule.js";
  * @typedef {import('../models/models.js').MealSlotInputDTO} MealSlotInputDTO
  * @typedef {import('../models/models.js').DiningTableInputDTO} DiningTableInputDTO
  * @typedef {import('../API/capacity-api.js').ConfiguredMealSlot} ConfiguredMealSlot
+ * @typedef {import('../API/capacity-api.js').SlotOccupancy} SlotOccupancy
  */
 
 // Default values for creating or resetting a meal-slot form.
@@ -72,6 +73,22 @@ export default function useStaffCapacity() {
   const [diningTables, setDiningTables] = useState(
     /** @type {DiningTableDTO[]} */ ([]),
   );
+
+  const occupancyRequest = useMemo(
+    () => ({ date: selectedDate, mealSlots, diningTables }),
+    [selectedDate, mealSlots, diningTables],
+  );
+
+  const [occupancyResult, setOccupancyResult] = useState(
+    /** @type {{
+     *   request: typeof occupancyRequest,
+     *   bySlotId: Map<number, SlotOccupancy>,
+     *   error: string,
+     * } | null} */ (null),
+  );
+
+  const currentOccupancy =
+    occupancyResult?.request === occupancyRequest ? occupancyResult : null;
 
   // Track the slot and table selection used by the assignment modal.
   const [selectedSlotId, setSelectedSlotId] = useState("");
@@ -335,6 +352,35 @@ export default function useStaffCapacity() {
       isMounted = false;
     };
   }, []);
+
+  // [REQUIREMENT] MH-12: Staff can see booked and remaining seats for every slot on the selected date.
+  useEffect(() => {
+    if (isLoading) return;
+
+    const controller = new AbortController();
+
+    CapacityAPI.getOccupancy(occupancyRequest.date, controller.signal)
+      .then((slots) => {
+        if (controller.signal.aborted) return;
+
+        setOccupancyResult({
+          request: occupancyRequest,
+          bySlotId: new Map(slots.map((slot) => [slot.slotId, slot])),
+          error: "",
+        });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+
+        setOccupancyResult({
+          request: occupancyRequest,
+          bySlotId: new Map(),
+          error: getErrorMessage(error),
+        });
+      });
+
+    return () => controller.abort();
+  }, [isLoading, occupancyRequest]);
 
   /**
    * Updates a slot field, preserving boolean values for checkboxes.
@@ -855,6 +901,9 @@ export default function useStaffCapacity() {
     getTableUnavailableReason,
     selectedDate,
     visibleMealSlots,
+    occupancyBySlotId: currentOccupancy?.bySlotId,
+    isLoadingOccupancy: isLoading || currentOccupancy === null,
+    occupancyError: currentOccupancy?.error ?? "",
     changeSelectedDate,
     assignedCapacity,
     slotForm,
