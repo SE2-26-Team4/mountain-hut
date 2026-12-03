@@ -2754,6 +2754,8 @@ button.mh-add-dietary-requirement:focus-visible {
     grid-row: 3;
     flex-wrap: nowrap;
     gap: var(--mh-cap-size-8);
+    border-top: var(--mh-border-width) solid var(--mh-border-light);
+    padding-top: var(--mh-cap-size-12);
   }
 
   .cap-slot-actions .cap-outline {
