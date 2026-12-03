@@ -78,6 +78,30 @@ it("keeps the newest date when an older occupancy request resolves later", async
   expect(result.current.isLoadingOccupancy).toBe(false);
 });
 
+it("ignores an older occupancy request failure after a newer date succeeds", async () => {
+  mockConfiguration();
+  const requests = new Map();
+  vi.spyOn(CapacityAPI, "getOccupancy").mockImplementation(
+    (date) => new Promise((resolve, reject) => {
+      requests.set(date, { resolve, reject });
+    }),
+  );
+
+  const { result } = renderHook(() => useStaffCapacity());
+  act(() => result.current.changeSelectedDate(lunch.slotDate));
+  await waitFor(() => expect(requests.has(lunch.slotDate)).toBe(true));
+
+  const nextDate = "2092-12-03";
+  act(() => result.current.changeSelectedDate(nextDate));
+  await waitFor(() => expect(requests.has(nextDate)).toBe(true));
+  await act(async () => requests.get(nextDate).resolve([occupancy(nextDate, 4)]));
+  await act(async () => requests.get(lunch.slotDate).reject(new Error("Old failure")));
+
+  expect(result.current.occupancyError).toBe("");
+  expect(result.current.occupancyBySlotId.get(lunch.id))
+    .toEqual(occupancy(nextDate, 4));
+});
+
 it("refreshes the per-slot totals and table detail after saving assignments", async () => {
   mockConfiguration();
   let assigned = false;
