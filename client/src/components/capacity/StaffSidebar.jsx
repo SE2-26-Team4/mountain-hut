@@ -6,7 +6,7 @@ import MountainLogo from "../common/MountainLogo.jsx";
 
 const links = [
   ["house-door", "Dashboard"],
-  ["calendar-check", "Reservations"],
+  ["calendar-check", "Reservations", "/staff/reservations"],
   ["people", "Staff Booking", "/staff/bookings"],
   ["calendar3", "Tables & Slots", "/staff/capacity"],
   ["fork-knife", "Menu"],

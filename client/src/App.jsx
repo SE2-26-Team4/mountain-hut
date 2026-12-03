@@ -12,6 +12,7 @@ import MyBookingsPage from './pages/MyBookingsPage.jsx';
 import StaffAccessNotice from './components/auth/StaffAccessNotice.jsx';
 import ChangePasswordForm from './components/auth/ChangePasswordForm.jsx';
 import StaffBookingPage from "./pages/StaffBookingPage.jsx";
+import StaffReservationsPage from "./pages/StaffReservationsPage.jsx";
 import ResetPasswordPage from "./pages/ResetPasswordPage.jsx";
 
 /**
@@ -51,6 +52,7 @@ function App() {
   const isStaffPage =
     pathname === "/staff/capacity" ||
     pathname === "/staff/bookings" ||
+    pathname === "/staff/reservations" ||
     pathname === "/staff/login";
 
   if (auth.isLoading) {
@@ -95,6 +97,8 @@ function App() {
           <Route path="/staff/capacity" element={<StaffCapacityPage />} />
 
           <Route path="/staff/bookings" element={<StaffBookingPage />} />
+
+          <Route path="/staff/reservations" element={<StaffReservationsPage />} />
 
           <Route path="/my-bookings" element={<MyBookingsPage />} />
 
