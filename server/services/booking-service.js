@@ -802,7 +802,7 @@ export async function updateBookingByStaff(bookingId, details) {
   return updateStaffBookingDetails(bookingId, {
     partySize: details.partySize,
     dietaryRequirements: details.dietaryRequirements.trim(),
-    allocations: details.allocations,
+    allocations,
   });
 }
 
