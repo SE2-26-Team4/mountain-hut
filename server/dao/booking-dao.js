@@ -96,6 +96,7 @@ function validateBookingFields(partySize, specialRequests) {
  * @param {BookingInsertData & { specialRequests: string }} bookingData
  * @param {boolean} bookedByStaff
  * @param {number} [editBookingId] - Confirmed booking to update.
+ * @param {BookingTableAllocationDTO[]} [requestedAllocations] - Staff's proposed table assignments.
  * @returns {Promise<BookingDTO>}
  */
 async function saveBooking(
@@ -110,6 +111,7 @@ async function saveBooking(
   },
   bookedByStaff,
   editBookingId,
+  requestedAllocations,
 ) {
   // Load the original meal and verify that the authenticated hiker owns the confirmed booking.
   const originalBooking =
@@ -189,7 +191,8 @@ async function saveBooking(
   if (
     editBookingId !== undefined &&
     sameSlot &&
-    originalBooking?.partySize === partySize
+    originalBooking?.partySize === partySize &&
+    requestedAllocations === undefined
   ) {
     await runAsync(
       `UPDATE bookings
@@ -331,7 +334,28 @@ async function saveBooking(
       (a, b) => a.availableSeats - b.availableSeats || a.tableId - b.tableId,
     )[0];
 
-  if (singleTable) {
+  if (requestedAllocations !== undefined) {
+    const availableByTable = new Map(
+      tables.map((table) => [table.tableId, table.availableSeats]),
+    );
+
+    for (const allocation of requestedAllocations) {
+      const availableSeats = availableByTable.get(allocation.tableId);
+      if (availableSeats === undefined) {
+        throw new BookingError(
+          "INVALID_TABLE_ASSIGNMENT",
+          "Each table must be active and assigned to the meal slot.",
+        );
+      }
+      if (allocation.seatsReserved > availableSeats) {
+        throw new BookingError(
+          "NO_AVAILABILITY",
+          "There are not enough available seats at the selected table.",
+        );
+      }
+      allocations.push(allocation);
+    }
+  } else if (singleTable) {
     // Keep the whole party together without reserving unused seats.
     allocations.push({
       tableId: singleTable.tableId,
@@ -553,18 +577,62 @@ export async function createBooking(
 
 /**
  * Updates the party size and dietary requirements without changing the owner,
- * meal slot or special requests. Seat allocation and timing are checked in
- * the same transaction as the update.
+ * meal slot or special requests. If allocations are provided, they replace
+ * the current assignments; otherwise the existing automatic allocation rules
+ * apply. Eligibility, capacity and timing are checked in the transaction.
  *
  * @param {number} bookingId
- * @param {{ partySize: number, dietaryRequirements: string }} details
+ * @param {{ partySize: number, dietaryRequirements: string, allocations?: BookingTableAllocationDTO[] }} details
  * @returns {Promise<BookingDTO>}
  */
 export async function updateStaffBookingDetails(
   bookingId,
-  { partySize, dietaryRequirements },
+  { partySize, dietaryRequirements, allocations },
 ) {
   validateBookingFields(partySize, "");
+
+  /** @type {BookingTableAllocationDTO[] | undefined} */
+  let requestedAllocations;
+  if (allocations !== undefined) {
+    if (!Array.isArray(allocations) || allocations.length === 0) {
+      throw new BookingError(
+        "INVALID_TABLE_ASSIGNMENT",
+        "At least one table assignment is required.",
+      );
+    }
+
+    const tableIds = new Set();
+    let remainingSeats = partySize;
+    requestedAllocations = allocations.map((allocation) => {
+      if (
+        !allocation ||
+        !Number.isSafeInteger(allocation.tableId) ||
+        allocation.tableId <= 0 ||
+        tableIds.has(allocation.tableId) ||
+        !Number.isSafeInteger(allocation.seatsReserved) ||
+        allocation.seatsReserved <= 0 ||
+        allocation.seatsReserved > remainingSeats
+      ) {
+        throw new BookingError(
+          "INVALID_TABLE_ASSIGNMENT",
+          "Table assignments must have unique valid IDs and positive seat counts matching the party size.",
+        );
+      }
+      tableIds.add(allocation.tableId);
+      remainingSeats -= allocation.seatsReserved;
+      return {
+        tableId: allocation.tableId,
+        seatsReserved: allocation.seatsReserved,
+      };
+    });
+
+    if (remainingSeats !== 0) {
+      throw new BookingError(
+        "INVALID_TABLE_ASSIGNMENT",
+        "Table assignments must reserve exactly the party size.",
+      );
+    }
+  }
 
   return withTransaction(async (queries) => {
     const booking = await queries.getAsync(
@@ -586,6 +654,7 @@ export async function updateStaffBookingDetails(
       { ...booking, partySize, dietaryRequirements },
       true,
       bookingId,
+      requestedAllocations,
     );
   });
 }
