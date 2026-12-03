@@ -24,6 +24,8 @@ import {
   MealSlotOverlapError,
 } from "../dao/capacity-dao.js";
 import { getMenusBySlotIds } from "../dao/menu-dao.js";
+import { getMenuImage } from "../dao/menu-image-dao.js";
+import { demoMenuImages } from "../init/demo-menus.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   validateDiningTable,
@@ -158,31 +160,103 @@ router.post(
 
 /* READ */
 
-// Provide a public list of active meal slots and their booking deadlines.
+/**
+ * @typedef {{
+ *   type: "Set menu" | "À la carte",
+ *   notes: string,
+ *   dishes: Array<{
+ *     id: string,
+ *     name: string,
+ *     ingredients: string,
+ *     allergens: string[],
+ *     imageId: string,
+ *   }>,
+ * }} StoredMenuDetails
+ */
+
+/** @param {string | undefined} detailsJson */
+function readPublicMenuDetails(detailsJson) {
+  return detailsJson === undefined
+    ? null
+    : /** @type {StoredMenuDetails} */ (JSON.parse(detailsJson));
+}
+
+// [REQUIREMENT] MH-11: Users can view meal times and menus without signing in.
 router.get(
   "/meal-slots",
   asyncRoute(async (req, res) => {
     const mealSlots = await getMealSlots({ requireCapacity: true });
-    const activeMealSlots = mealSlots.filter((mealSlot) => mealSlot.isActive);
+    const activeMealSlots = mealSlots.filter((slot) => slot.isActive);
     const includeMenu = req.query.includeMenu === "true";
     const menus = includeMenu
-      ? await getMenusBySlotIds(activeMealSlots.map((mealSlot) => mealSlot.id))
+      ? await getMenusBySlotIds(
+          activeMealSlots.map((slot) => slot.id),
+          { includeDetails: true },
+        )
       : [];
-    const contentBySlotId = new Map(
-      menus.map((menu) => [menu.slotId, menu.content]),
+    const menusBySlotId = new Map(menus.map((menu) => [menu.slotId, menu]));
+
+    return res.json({
+      mealSlots: activeMealSlots.map((slot) => {
+        const publicSlot = {
+          ...slot,
+          bookingClosesAt: new Date(
+            getBookingDeadline(slot.slotDate, slot.startTime),
+          ).toISOString(),
+        };
+
+        if (!includeMenu) return publicSlot;
+
+        const menu = menusBySlotId.get(slot.id);
+        const details = readPublicMenuDetails(menu?.detailsJson);
+
+        return {
+          ...publicSlot,
+          menuContent: menu?.content ?? null,
+          menuDetails: details && {
+            type: details.type,
+            notes: details.notes,
+            dishes: details.dishes.map(({ imageId, ...dish }) => ({
+              ...dish,
+              photoUrl: imageId
+                ? (demoMenuImages.find((image) => image.id === imageId)?.src ??
+                  `/meal-slots/${slot.id}/menu-images/${encodeURIComponent(imageId)}`)
+                : null,
+            })),
+          },
+        };
+      }),
+    });
+  }),
+);
+
+router.get(
+  "/meal-slots/:slotId/menu-images/:imageId",
+  asyncRoute(async (req, res) => {
+    const slotId = Number(req.params.slotId);
+    const imageId = String(req.params.imageId);
+    const slots = await getMealSlots({ requireCapacity: true });
+    const isPublicSlot = slots.some(
+      (slot) => slot.id === slotId && slot.isActive,
     );
 
-    // Exclude inactive slots and expose deadlines as ISO timestamps.
-    return res.json({
-      mealSlots: activeMealSlots.map((mealSlot) => ({
-        ...mealSlot,
-        bookingClosesAt: new Date(
-          getBookingDeadline(mealSlot.slotDate, mealSlot.startTime),
-        ).toISOString(),
-        ...(includeMenu
-          ? { menuContent: contentBySlotId.get(mealSlot.id) ?? null }
-          : {}),
-      })),
+    if (isPublicSlot) {
+      const [menu] = await getMenusBySlotIds([slotId], {
+        includeDetails: true,
+      });
+      const details = readPublicMenuDetails(menu?.detailsJson);
+
+      if (details?.dishes.some((dish) => dish.imageId === imageId)) {
+        const image = await getMenuImage(imageId);
+
+        if (image) {
+          return res.type(image.mimeType).send(image.data);
+        }
+      }
+    }
+
+    return res.status(404).json({
+      error: { code: "IMAGE_NOT_FOUND", message: "Menu photo not found." },
     });
   }),
 );

@@ -1,11 +1,15 @@
 import { Button, Form } from "react-bootstrap";
 
+import MenuExclusionFilters from "./MenuExclusionFilters.jsx";
+
 /**
  * @typedef {{
  *   mode: "date" | "text",
  *   date: string,
  *   meal: string,
  *   query: string,
+ *  excludedAllergens: string[],
+ *   excludedIngredients: string,
  * }} MenuSearchFilters
  */
 
@@ -50,7 +54,7 @@ export default function MenuSearchForm({
           aria-pressed={!byDate}
           onClick={() => onChange({ ...filters, mode: "text" })}
         >
-          By dish or meal
+          By dish
         </button>
       </div>
 
@@ -96,11 +100,11 @@ export default function MenuSearchForm({
           </>
         ) : (
           <Form.Group className="col-12 col-md" controlId="menu-search-query">
-            <Form.Label>Dish or meal</Form.Label>
+            <Form.Label>Dish name</Form.Label>
             <Form.Control
               type="search"
               required
-              placeholder="e.g. Polenta or Lunch"
+              placeholder="e.g. Polenta"
               value={filters.query}
               onChange={(event) =>
                 onChange({ ...filters, query: event.target.value })
@@ -117,6 +121,16 @@ export default function MenuSearchForm({
             </span>
           </Button>
         </div>
+        <MenuExclusionFilters
+          allergens={filters.excludedAllergens}
+          ingredients={filters.excludedIngredients}
+          onAllergensChange={(excludedAllergens) =>
+            onChange({ ...filters, excludedAllergens })
+          }
+          onIngredientsChange={(excludedIngredients) =>
+            onChange({ ...filters, excludedIngredients })
+          }
+        />
       </Form>
     </section>
   );

@@ -8,6 +8,8 @@ import MealMenuCard from "../components/menu/MealMenuCard.jsx";
 import MenuSearchForm from "../components/menu/MenuSearchForm.jsx";
 import { useAuth } from "../contexts/auth-context.js";
 import { formatBookingDate } from "../utils/format-booking-date.js";
+import WarningMark from "../components/common/WarningMark.jsx";
+import { filterPublicMenus } from "../utils/filter-public-menus.js";
 
 /** @typedef {import("../API/menu-api.js").PublicMealSlotWithMenuDTO} MealSlot */
 /** @typedef {import("../components/menu/MenuSearchForm.jsx").MenuSearchFilters} MenuSearchFilters */
@@ -18,11 +20,6 @@ const hutDateFormatter = new Intl.DateTimeFormat("sv-SE", {
   month: "2-digit",
   day: "2-digit",
 });
-
-/** @param {string} value */
-function normalizeSearchText(value) {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-}
 
 export default function MenuPage() {
   const { user, isLoading: isSessionLoading, handleLogout } = useAuth();
@@ -42,6 +39,8 @@ export default function MenuPage() {
       date: hutDateFormatter.format(new Date()),
       meal: "",
       query: "",
+      excludedAllergens: [],
+      excludedIngredients: "",
     }),
   );
   const [submittedFilters, setSubmittedFilters] = useState(
@@ -90,26 +89,7 @@ export default function MenuPage() {
   ].sort((first, second) => first.localeCompare(second));
 
   const results = submittedFilters
-    ? slots
-        .filter((slot) => {
-          if (submittedFilters.mode === "date") {
-            return (
-              slot.slotDate === submittedFilters.date &&
-              (!submittedFilters.meal || slot.name === submittedFilters.meal)
-            );
-          }
-
-          const query = normalizeSearchText(submittedFilters.query);
-          return (
-            normalizeSearchText(slot.name).includes(query) ||
-            normalizeSearchText(slot.menuContent ?? "").includes(query)
-          );
-        })
-        .sort(
-          (first, second) =>
-            first.slotDate.localeCompare(second.slotDate) ||
-            first.startTime.localeCompare(second.startTime),
-        )
+    ? filterPublicMenus(slots, submittedFilters)
     : [];
 
   /** @param {MenuSearchFilters} nextFilters */
@@ -178,7 +158,7 @@ export default function MenuPage() {
                     tabIndex={-1}
                     className="mh-menu-scroll-target h3 mb-1"
                   >
-                    {isLoading || hasError
+                    {isLoading || hasError || results.length === 0
                       ? "Search results"
                       : `${results.length} ${results.length === 1 ? "meal service" : "meal services"}`}
                   </h2>
@@ -200,6 +180,21 @@ export default function MenuPage() {
 
               {isLoading && <p role="status">Loading meal services…</p>}
               {hasError && <p role="alert">Could not load meal services.</p>}
+
+              {!isLoading && !hasError && results.length === 0 && (
+                <div
+                  className="mh-availability-status mh-availability-status-unavailable d-flex align-items-center"
+                  role="status"
+                >
+                  <WarningMark />
+                  <div className="mh-availability-status-content">
+                    <h3 className="h5 mb-1">No meal services found</h3>
+                    <p className="mb-0">
+                      Try changing your search or exclusions.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="d-grid gap-3">
                 {results.map((slot) => (

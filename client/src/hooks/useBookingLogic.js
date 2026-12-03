@@ -128,14 +128,21 @@ function formatBookingCountdown(remainingMilliseconds) {
  * @param {Object} options
  * @param {import("../API/session-api.js").SessionUser | null} options.user
  * @param {() => void} [options.onRequireLogin]
+ * @param {{ date: string, slotId: string }} [options.initialSelection]
  */
-export default function useBookingLogic({ user, onRequireLogin }) {
+export default function useBookingLogic({
+  user,
+  onRequireLogin,
+  initialSelection,
+}) {
   // Store meal slots loaded from the server.
   const [mealSlots, setMealSlots] = useState(/** @type {MealSlotDTO[]} */ ([]));
 
   // Store the selected date, meal slot, and number of guests.
-  const [bookingDate, setBookingDate] = useState("");
-  const [selectedMealSlotId, setSelectedMealSlotId] = useState("");
+  const [bookingDate, setBookingDate] = useState(initialSelection?.date ?? "");
+  const [selectedMealSlotId, setSelectedMealSlotId] = useState(
+    initialSelection?.slotId ?? "",
+  );
   const [partySize, setPartySize] = useState("2");
 
   // Store the latest availability result for the current selection.
@@ -340,10 +347,10 @@ export default function useBookingLogic({ user, onRequireLogin }) {
   /**
    * Validates the selection and requests current seat availability.
    *
-   * @param {import('react').SubmitEvent<HTMLFormElement>} event
+   * @param {import('react').SubmitEvent<HTMLFormElement>} [event]
    */
   async function handleSearch(event) {
-    event.preventDefault();
+    event?.preventDefault();
 
     // Availability is public; login is required only when reserving.
 
@@ -365,6 +372,13 @@ export default function useBookingLogic({ user, onRequireLogin }) {
         "Choose today or a later date, a meal service, and a positive whole number of guests.",
       );
 
+      return;
+    }
+
+    if (!selectedMealSlot) {
+      setErrorMessage(
+        "This meal service is no longer available. Choose another service.",
+      );
       return;
     }
 

@@ -160,27 +160,42 @@ async function readMealSlotMenu(getAsync, slotId) {
  * Loads menu records for a set of meal-slot IDs in one query.
  *
  * @param {number[]} slotIds
- * @returns {Promise<MealSlotMenuDTO[]>}
+ * @param {{ includeDetails?: boolean }} [options]
+ * @returns {Promise<StoredStaffMenu[]>}
  */
-export async function getMenusBySlotIds(slotIds) {
+export async function getMenusBySlotIds(
+  slotIds,
+  { includeDetails = false } = {},
+) {
   if (slotIds.length === 0) {
     return [];
   }
 
   const placeholders = slotIds.map(() => "?").join(", ");
 
-  return withTransaction(async ({ allAsync }) =>
-    allAsync(
+  return withTransaction(async ({ allAsync }) => {
+    /** @type {Array<MealSlotMenuDTO & { detailsJson: string | null }>} */
+    const rows = await allAsync(
       `SELECT
-         id,
-         slot_id AS slotId,
-         content,
-         updated_at AS updatedAt
-       FROM meal_slot_menus
-       WHERE slot_id IN (${placeholders})`,
+         m.id,
+         m.slot_id AS slotId,
+         m.content,
+         m.updated_at AS updatedAt,
+         ${includeDetails ? "d.details_json" : "NULL"} AS detailsJson
+       FROM meal_slot_menus AS m
+       ${
+         includeDetails
+           ? "LEFT JOIN meal_slot_menu_details AS d ON d.slot_id = m.slot_id"
+           : ""
+       }
+       WHERE m.slot_id IN (${placeholders})`,
       slotIds,
-    ),
-  );
+    );
+
+    return rows.map(({ detailsJson, ...menu }) =>
+      detailsJson === null ? menu : { ...menu, detailsJson },
+    );
+  });
 }
 
 /* READ */

@@ -1,9 +1,22 @@
 import { API_URL, ApiError, createRequest } from "./api-request.js";
 
 /**
+ * @typedef {Omit<
+ *   import("../models/models.js").MenuEditorDetailsDTO["dishes"][number],
+ *   "imageId"
+ * > & { photoUrl: string | null }} PublicMenuDish
+ *
+ * @typedef {Omit<
+ *   import("../models/models.js").MenuEditorDetailsDTO,
+ *   "dishes"
+ * > & { dishes: PublicMenuDish[] }} PublicMenuDetails
+ */
+
+/**
  * @typedef {import('../models/models.js').MealSlotDTO & {
  *   bookingClosesAt: string,
- *   menuContent: string | null
+ *   menuContent: string | null,
+ *   menuDetails?: PublicMenuDetails | null
  * }} PublicMealSlotWithMenuDTO
  * @typedef {import('../models/models.js').MealSlotMenuDTO} MealSlotMenuDTO
  * @typedef {import('../models/models.js').PreviousMealSlotMenuDTO} PreviousMealSlotMenuDTO

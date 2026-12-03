@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 import useBookingLogic from "../../hooks/useBookingLogic.js";
 import Alert from "../common/AutoDismissAlert.jsx";
@@ -15,9 +15,49 @@ import BookingSearch from "./BookingSearch.jsx";
  * @param {Object} props
  * @param {SessionUser | null} props.user
  * @param {() => void} [props.onRequireLogin]
+ * @param {{ date: string, slotId: string }} [props.initialSelection]
  */
-export default function BookingForm({ user, onRequireLogin }) {
-  const booking = useBookingLogic({ user, onRequireLogin });
+
+export default function BookingForm({
+  user,
+  onRequireLogin,
+  initialSelection,
+}) {
+  const booking = useBookingLogic({ user, onRequireLogin, initialSelection });
+  const bookingFormRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const initialSearchStarted = useRef(false);
+
+  const runInitialSearch = useEffectEvent(() => {
+    if (
+      !initialSelection ||
+      initialSearchStarted.current ||
+      booking.bookingDate !== initialSelection.date ||
+      booking.selectedMealSlotId !== initialSelection.slotId
+    ) {
+      return;
+    }
+
+    initialSearchStarted.current = true;
+
+    if (!booking.errorMessage) {
+      void booking.handleSearch();
+    }
+  });
+
+  const hasInitialSelection = Boolean(initialSelection);
+
+  useEffect(() => {
+    if (!hasInitialSelection) return;
+
+    bookingFormRef.current?.scrollIntoView({
+      behavior: "instant",
+      block: "start",
+    });
+  }, [hasInitialSelection]);
+
+  useEffect(() => {
+    if (!booking.isLoadingSlots) runInitialSearch();
+  }, [booking.isLoadingSlots]);
 
   const availabilityRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const previousAvailabilityRef = useRef(
@@ -44,7 +84,7 @@ export default function BookingForm({ user, onRequireLogin }) {
   }, [booking.availability]);
 
   return (
-    <div className="mh-booking">
+    <div ref={bookingFormRef} className="mh-booking">
       {booking.errorMessage && (
         <Alert className="mh-booking-alert" variant="danger" role="alert">
           {booking.errorMessage}

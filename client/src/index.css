@@ -75,6 +75,8 @@
     var(--mh-white)
   );
   --mh-menu-control-border: none;
+  --mh-menu-dish-photo-width: 5.75rem;
+  --mh-menu-dish-photo-ratio: 10 / 7;
 
   /* Login — components/auth/ */
   --mh-glass-layer: 1000;

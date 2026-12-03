@@ -5,8 +5,7 @@ import MenuAPI from "../../API/menu-api.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 import MenuEditor from "./MenuEditor.jsx";
-import MenuMarkdown from "./MenuMarkdown.jsx";
-import StatusBadge from "../common/StatusBadge.jsx";
+import MenuDetails from "./MenuDetails.jsx";
 import {
   allergenOptions,
   createDish,
@@ -169,10 +168,6 @@ export default function MenuEditorModal({
     ...draft.dishes.map((dish) => dish.imageId),
     ...(initialMenu?.dishes.map((dish) => dish.imageId) ?? []),
   ]);
-
-  const showPhotos =
-    namedDishes.length > 0 &&
-    namedDishes.every((dish) => Boolean(getDishPhoto(dish.imageId)));
 
   /**
    * @param {string} id
@@ -707,76 +702,24 @@ export default function MenuEditorModal({
                 </div>
 
                 <div className="p-3">
-                  <div className="mh-staff-menu-type-badge mb-2">
-                    <StatusBadge>{draft.type}</StatusBadge>
-                  </div>
-                  {draft.type === "Set menu" && (
-                    <p className="small text-secondary mt-1 mb-2">
-                      All listed courses are included.
-                    </p>
-                  )}
+                  <MenuDetails
+                    menu={{
+                      type: draft.type,
+                      notes: draft.notes,
+                      dishes: namedDishes.map(({ imageId, ...dish }) => ({
+                        ...dish,
+                        photoUrl: getDishPhoto(imageId)?.src ?? null,
+                      })),
+                    }}
+                  />
 
-                  {draft.notes.trim() && (
-                    <div className="mt-2">
-                      <MenuMarkdown content={draft.notes} />
-                    </div>
-                  )}
-
-                  {namedDishes.length ? (
-                    <ul className="list-unstyled mb-0 mt-2">
-                      {namedDishes.map((dish) => {
-                        const photo = showPhotos
-                          ? getDishPhoto(dish.imageId)
-                          : undefined;
-                        return (
-                          <li
-                            key={dish.id}
-                            className="mh-staff-menu-preview-dish"
-                          >
-                            <div>
-                              <div>
-                                <strong>{dish.name}</strong>
-
-                                {dish.ingredients && (
-                                  <div className="small text-secondary">
-                                    Ingredients:{" "}
-                                    {dish.ingredients.toLowerCase()}
-                                  </div>
-                                )}
-
-                                {dish.allergens.length > 0 && (
-                                  <div className="mh-staff-menu-allergen small">
-                                    Allergens:{" "}
-                                    {dish.allergens.join(", ").toLowerCase()}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            {photo && (
-                              <img
-                                className="mh-staff-menu-thumbnail"
-                                src={photo.src}
-                                alt={dish.name}
-                              />
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
+                  {namedDishes.length === 0 && (
                     <p className="small text-secondary mt-2 mb-0">
                       Your dishes will appear here.
                     </p>
                   )}
                 </div>
               </div>
-
-              {namedDishes.some((dish) => dish.imageId) && !showPhotos && (
-                <p className="small text-secondary mt-2">
-                  Add a photo to every dish to show photos in the public
-                  preview.
-                </p>
-              )}
             </Col>
           </Row>
         </Modal.Body>
