@@ -2,6 +2,7 @@ import {
   BookingError,
   createBooking,
   createStaffBooking,
+  getBookingById,
   getBookingsByDateAndSlot,
   registerHiker,
   updateStaffBookingDetails,
@@ -19,6 +20,7 @@ import { generateInitialPassword, hashPassword } from "./password.js";
  *
  * @typedef {import('../models/models.js').CreateBookingRequestDTO} CreateBookingRequestDTO
  * @typedef {import('../models/models.js').BookingDTO} BookingDTO
+ * @typedef {import('../models/models.js').BookingTableAllocationDTO} BookingTableAllocationDTO
  * @typedef {import('../models/models.js').DiningTableDTO} DiningTableDTO
  * @typedef {import('../models/models.js').DiningTableAvailabilityDTO} DiningTableAvailabilityDTO
  * @typedef {import('../models/models.js').MealSlotAvailabilityDTO} MealSlotAvailabilityDTO
@@ -338,6 +340,133 @@ function validateBookingDetails(
   }
 }
 
+/* TABLE ASSIGNMENT VALIDATION */
+
+/**
+ * @param {string} message
+ * @returns {BookingError}
+ */
+function invalidTableAssignment(message) {
+  return new BookingError("INVALID_TABLE_ASSIGNMENT", message);
+}
+
+/**
+ * Validates the table assignment proposed by staff and returns a copy
+ * that keeps only the table ID and the seat count of each entry.
+ *
+ * @param {unknown} allocations
+ * @param {number} partySize - Revised party size, already validated.
+ * @returns {BookingTableAllocationDTO[]}
+ */
+function validateTableAssignment(allocations, partySize) {
+  if (!Array.isArray(allocations) || allocations.length === 0) {
+    throw invalidTableAssignment("At least one table assignment is required.");
+  }
+
+  /** @type {Set<number>} */
+  const tableIds = new Set();
+  let assignedSeats = 0;
+
+  const validatedAllocations = allocations.map((allocation) => {
+    const { tableId, seatsReserved } =
+      typeof allocation === "object" && allocation !== null ? allocation : {};
+
+    if (!Number.isSafeInteger(tableId) || tableId <= 0) {
+      throw invalidTableAssignment(
+        "Each table assignment needs a valid table ID.",
+      );
+    }
+
+    // A table listed twice would hide how many seats it really receives.
+    if (tableIds.has(tableId)) {
+      throw invalidTableAssignment(
+        `Table ${tableId} is assigned more than once.`,
+      );
+    }
+
+    if (!Number.isSafeInteger(seatsReserved) || seatsReserved <= 0) {
+      throw invalidTableAssignment(
+        "Each table needs a positive whole number of seats.",
+      );
+    }
+
+    tableIds.add(tableId);
+    assignedSeats += seatsReserved;
+
+    return { tableId, seatsReserved };
+  });
+
+  // [REQUIREMENT] MH-13: When staff rearrange people across tables, every guest
+  // of the revised party has exactly one seat.
+  if (assignedSeats !== partySize) {
+    throw invalidTableAssignment(
+      `The assigned seats (${assignedSeats}) must match the party size (${partySize}).`,
+    );
+  }
+
+  return validatedAllocations;
+}
+
+/**
+ * Checks a validated table assignment against the reservation's meal slot.
+ * The reservation's own seats can be reassigned, so they count as free.
+ * This early check gives staff a precise error; the DAO repeats it in the
+ * save transaction, where a booking made meanwhile is also considered.
+ *
+ * @param {number} bookingId
+ * @param {BookingTableAllocationDTO[]} allocations
+ * @returns {Promise<void>}
+ */
+async function checkTableAssignmentAvailability(bookingId, allocations) {
+  const booking = await getBookingById(bookingId);
+
+  // Only confirmed reservations can be changed.
+  if (!booking || booking.status !== "confirmed") {
+    throw new BookingError(
+      "BOOKING_NOT_FOUND",
+      "The requested booking was not found.",
+    );
+  }
+
+  const slotCapacity = await getMealSlotCapacity(booking.slotId);
+
+  if (!slotCapacity) {
+    throw new BookingError("SLOT_NOT_FOUND", "Meal slot not found.");
+  }
+
+  // Count only the seats held by the other bookings of the same meal.
+  const otherBookings = (
+    await getBookingsByDateAndSlot(booking.bookingDate, booking.slotId)
+  ).filter((otherBooking) => otherBooking.id !== bookingId);
+
+  const tablesById = new Map(
+    calculateAvailableTables(slotCapacity.tables, otherBookings).map(
+      (table) => [table.id, table],
+    ),
+  );
+
+  // [REQUIREMENT] MH-13: People can only be moved to active tables of the
+  // reservation's meal slot that still have enough free seats.
+  for (const { tableId, seatsReserved } of allocations) {
+    const table = tablesById.get(tableId);
+
+    if (!table?.isActive) {
+      throw invalidTableAssignment(
+        `Table ${tableId} is not active or not assigned to this meal slot.`,
+      );
+    }
+
+    if (seatsReserved > table.availableSeats) {
+      throw new BookingError(
+        "NO_AVAILABILITY",
+        `Table ${table.name} has only ${table.availableSeats} available ${
+          table.availableSeats === 1 ? "seat" : "seats"
+        }.`,
+      );
+    }
+  }
+}
+
 /* HIKER VALIDATION */
 
 /**
@@ -631,7 +760,10 @@ export async function createBookingByStaff({
 
 /**
  * Updates the complete party size and dietary details of a confirmed booking.
- * The DAO enforces the staff deadline and reallocates seats atomically.
+ * Staff can also propose the tables for the revised party: the proposal is
+ * validated and checked against the meal slot here, then the DAO checks it
+ * again when saving. Without a proposal the DAO assigns tables automatically.
+ * The DAO enforces the staff deadline and saves seats atomically.
  *
  * @param {number} bookingId
  * @param {UpdateStaffBookingDetailsDTO} details
@@ -655,9 +787,22 @@ export async function updateBookingByStaff(bookingId, details) {
 
   validateBookingDetails(details.partySize, "", details.dietaryRequirements);
 
+  /** @type {BookingTableAllocationDTO[] | undefined} */
+  let allocations;
+
+  if (details.allocations !== undefined) {
+    allocations = validateTableAssignment(
+      details.allocations,
+      details.partySize,
+    );
+
+    await checkTableAssignmentAvailability(bookingId, allocations);
+  }
+
   return updateStaffBookingDetails(bookingId, {
     partySize: details.partySize,
     dietaryRequirements: details.dietaryRequirements.trim(),
+    allocations,
   });
 }
 
