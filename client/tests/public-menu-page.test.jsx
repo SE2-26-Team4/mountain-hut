@@ -174,3 +174,19 @@ it("distinguishes loading from a failed public menu request", async () => {
   expect(screen.queryByText("Loading meal services…")).toBeNull();
   expect(screen.queryAllByRole("article")).toHaveLength(0);
 });
+
+it("reports a failed request before a visitor submits a search", async () => {
+  vi.spyOn(MenuAPI, "getMealSlotsWithMenus").mockRejectedValue(
+    new Error("Service unavailable"),
+  );
+  openMenu();
+
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Could not load meal services.",
+  );
+  expect(screen.queryByText("No meal services found")).toBeNull();
+
+  showMenus();
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.queryByText("No meal services found")).toBeNull();
+});

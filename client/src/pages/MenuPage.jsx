@@ -145,6 +145,12 @@ export default function MenuPage() {
             />
           </div>
 
+          {hasError && (
+            <p className="mt-3" role="alert">
+              Could not load meal services.
+            </p>
+          )}
+
           {submittedFilters && (
             <section
               className="mt-4 mt-md-5"
@@ -179,7 +185,6 @@ export default function MenuPage() {
               </div>
 
               {isLoading && <p role="status">Loading meal services…</p>}
-              {hasError && <p role="alert">Could not load meal services.</p>}
 
               {!isLoading && !hasError && results.length === 0 && (
                 <div
