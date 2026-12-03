@@ -1,16 +1,31 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import StaffTimeSlotsPanel from "../../src/components/capacity/StaffTimeSlotsPanel.jsx";
 
 const table = { id: 7, name: "Table A", seatCount: 6, isActive: true };
 const lunch = {
-  id: 42, name: "Lunch", slotDate: "2092-12-02",
-  startTime: "12:00", endTime: "13:00",
-  isActive: true, tableIds: [table.id],
+  id: 42,
+  name: "Lunch",
+  slotDate: "2092-12-02",
+  startTime: "12:00",
+  endTime: "13:00",
+  isActive: true,
+  tableIds: [table.id],
 };
 const dinner = {
-  ...lunch, id: 43, name: "Dinner", startTime: "19:00", endTime: "20:00",
+  ...lunch,
+  id: 43,
+  name: "Dinner",
+  startTime: "19:00",
+  endTime: "20:00",
 };
 const unassigned = { ...lunch, id: 44, name: "Tea", tableIds: [] };
 const inactive = { ...lunch, id: 45, name: "Brunch", isActive: false };
@@ -23,12 +38,16 @@ function occupancy(slot, booked, total = 6) {
     totalConfiguredSeats: total,
     totalBookedSeats: booked,
     totalRemainingSeats: total - booked,
-    tables: total ? [{
-      ...table,
-      configuredSeats: total,
-      bookedSeats: booked,
-      remainingSeats: total - booked,
-    }] : [],
+    tables: total
+      ? [
+          {
+            ...table,
+            configuredSeats: total,
+            bookedSeats: booked,
+            remainingSeats: total - booked,
+          },
+        ]
+      : [],
   };
 }
 
@@ -88,21 +107,39 @@ it("opens the selected slot's table breakdown", async () => {
   });
 
   fireEvent.click(screen.getByRole("button", { name: "View table occupancy" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Table occupancy" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Table occupancy" }),
+  );
   const row = within(dialog.getByRole("row", { name: /table a/i }));
 
   expect(row.getByRole("rowheader").textContent).toBe("Table A");
-  expect(row.getAllByRole("cell").map((cell) => cell.textContent))
-    .toEqual(["6", "2", "4"]);
+  expect(row.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+    "6",
+    "2",
+    "4",
+  ]);
+
+  fireEvent.click(dialog.getByText("Close", { selector: "button" }));
+
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("dialog", { name: "Table occupancy" }),
+    ).toBeNull();
+  });
 });
 
 it.each([
   [true, "Loading…"],
   [false, "Occupancy unavailable"],
-])("distinguishes pending or missing data from zero seats (%s)", (loading, label) => {
-  renderSlots({ slots: [lunch], isLoadingOccupancy: loading });
+])(
+  "distinguishes pending or missing data from zero seats (%s)",
+  (loading, label) => {
+    renderSlots({ slots: [lunch], isLoadingOccupancy: loading });
 
-  expect(screen.getByText(label)).toBeTruthy();
-  expect(screen.queryByText("0 seats remaining")).toBeNull();
-  expect(screen.queryByRole("button", { name: "View table occupancy" })).toBeNull();
-});
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.queryByText("0 seats remaining")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "View table occupancy" }),
+    ).toBeNull();
+  },
+);
