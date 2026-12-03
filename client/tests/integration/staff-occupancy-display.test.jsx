@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import StaffTimeSlotsPanel from "../src/components/capacity/StaffTimeSlotsPanel.jsx";
+import StaffTimeSlotsPanel from "../../src/components/capacity/StaffTimeSlotsPanel.jsx";
 
 const table = { id: 7, name: "Table A", seatCount: 6, isActive: true };
 const lunch = {

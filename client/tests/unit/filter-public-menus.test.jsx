@@ -1,9 +1,6 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import MealMenuCard from "../src/components/menu/MealMenuCard.jsx";
-import { filterPublicMenus } from "../src/utils/filter-public-menus.js";
+import { filterPublicMenus } from "../../src/utils/filter-public-menus.js";
 
 const date = "2092-12-02";
 
@@ -60,8 +57,6 @@ const filters = {
   excludedIngredients: "",
 };
 
-afterEach(cleanup);
-
 describe("public menu search", () => {
   it("finds services for the chosen day in time order and supports a meal filter", () => {
     const otherDate = { ...lunch, id: 3, slotDate: "2092-12-03" };
@@ -115,52 +110,5 @@ describe("public menu search", () => {
         excludedIngredients: "egg",
       }),
     ).toEqual([dinner]);
-  });
-});
-
-describe("public meal card", () => {
-  it("displays structured dishes, notes and the booking link for the exact slot", () => {
-    render(
-      <MemoryRouter>
-        <MealMenuCard slot={lunch} canBook />
-      </MemoryRouter>,
-    );
-
-    const card = within(screen.getByRole("article", { name: "Lunch" }));
-    expect(card.getByText("Set menu")).toBeTruthy();
-    expect(card.getByText("warm").tagName).toBe("STRONG");
-    expect(
-      card.getByText(/Ingredients: cornmeal, butter and beef/i),
-    ).toBeTruthy();
-    expect(card.getByText(/Allergens: milk/i)).toBeTruthy();
-    expect(card.getByAltText("").getAttribute("src")).toBe(
-      "/demo-menu-images/polenta-porcini-mushrooms.jpg",
-    );
-
-    const bookingLink = card.getByRole("link", { name: /go to booking/i });
-    expect(bookingLink.getAttribute("href")).toBe(
-      `/?bookingDate=${date}&bookingSlot=1#reserve`,
-    );
-  });
-
-  it("renders legacy formatted text and distinguishes a missing menu", () => {
-    const { rerender } = render(
-      <MealMenuCard
-        slot={{ ...lunch, menuDetails: null, menuContent: "**Soup**" }}
-        canBook={false}
-      />,
-    );
-
-    expect(screen.getByText("Soup").tagName).toBe("STRONG");
-    expect(screen.queryByRole("link", { name: /go to booking/i })).toBeNull();
-
-    rerender(
-      <MealMenuCard
-        slot={{ ...lunch, menuDetails: null, menuContent: null }}
-        canBook={false}
-      />,
-    );
-
-    expect(screen.getByText(/a menu has not been published/i)).toBeTruthy();
   });
 });

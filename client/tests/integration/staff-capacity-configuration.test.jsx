@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import CapacityAPI from "../src/API/capacity-api.js";
-import CapacityFormModal from "../src/components/capacity/CapacityFormModal.jsx";
+import CapacityAPI from "../../src/API/capacity-api.js";
+import CapacityFormModal from "../../src/components/capacity/CapacityFormModal.jsx";
 
 afterEach(() => {
   cleanup();

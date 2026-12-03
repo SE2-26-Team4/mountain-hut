@@ -1,8 +1,8 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import CapacityAPI from "../src/API/capacity-api.js";
-import useStaffCapacity from "../src/hooks/useStaffCapacity.js";
+import CapacityAPI from "../../src/API/capacity-api.js";
+import useStaffCapacity from "../../src/hooks/useStaffCapacity.js";
 
 const table = { id: 7, name: "Table A", seatCount: 6, isActive: true };
 const lunch = {
