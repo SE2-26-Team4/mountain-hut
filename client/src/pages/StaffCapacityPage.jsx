@@ -138,6 +138,17 @@ function StaffCapacityContent({ user, onLogout }) {
               </Col>
 
               <Col xs={12} className="cap-slots-column">
+                {staff.isLoadingOccupancy && (
+                  <p className="small text-secondary mb-2" role="status">
+                    Loading occupancy…
+                  </p>
+                )}
+
+                {staff.occupancyError && (
+                  <div className="alert alert-warning mb-3" role="alert">
+                    Could not load occupancy. {staff.occupancyError}
+                  </div>
+                )}
                 <StaffTimeSlotsPanel
                   slots={staff.visibleMealSlots}
                   tables={staff.diningTables}
