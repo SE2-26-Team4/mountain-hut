@@ -3,6 +3,7 @@ import { Col, Form, Overlay, Row, Tooltip } from "react-bootstrap";
 
 import StatusBadge from "../common/StatusBadge.jsx";
 import { canEditMenu } from "../../utils/meal-slot-menu.js";
+import SlotOccupancyModal from "./SlotOccupancyModal.jsx";
 import { formatCount } from "../../utils/format-count.js";
 
 /**
@@ -35,6 +36,9 @@ export default function StaffTimeSlotsPanel({
 }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [mealFilter, setMealFilter] = useState("");
+  const [occupancySlotId, setOccupancySlotId] = useState(
+    /** @type {number | null} */ (null),
+  );
   const [editNoticeTarget, setEditNoticeTarget] = useState(
     /** @type {HTMLButtonElement | null} */ (null),
   );
@@ -74,6 +78,11 @@ export default function StaffTimeSlotsPanel({
 
     return matchesStatus && matchesMeal;
   });
+
+  const occupancySlot = slots.find((slot) => slot.id === occupancySlotId);
+  const selectedOccupancy = occupancySlot
+    ? occupancyBySlotId?.get(occupancySlot.id)
+    : undefined;
 
   return (
     <section className="cap-panel cap-slots">
@@ -189,6 +198,14 @@ export default function StaffTimeSlotsPanel({
                         <small className="text-body-secondary">
                           {formatCount(occupancy.tables.length, "table")}
                         </small>
+                        <button
+                          type="button"
+                          className="cap-outline cap-slot-occupancy-button"
+                          aria-haspopup="dialog"
+                          onClick={() => setOccupancySlotId(slot.id)}
+                        >
+                          View table occupancy
+                        </button>
                       </>
                     )}
                   </div>
@@ -317,6 +334,13 @@ export default function StaffTimeSlotsPanel({
         </Tooltip>
       </Overlay>
 
+      {occupancySlot && selectedOccupancy && (
+        <SlotOccupancyModal
+          slot={occupancySlot}
+          occupancy={selectedOccupancy}
+          onHide={() => setOccupancySlotId(null)}
+        />
+      )}
     </section>
   );
 }
