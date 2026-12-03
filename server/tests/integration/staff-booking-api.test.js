@@ -1015,3 +1015,137 @@ describe("POST /api/staff/hikers/:id/initial-password-email", () => {
     expect((await login(email, chosen)).status).toBe(201);
   });
 });
+
+/* STAFF RESERVATION LISTING */
+
+describe("GET /api/staff/bookings and /api/staff/bookings/:id", () => {
+  it.each(["/api/staff/bookings", "/api/staff/bookings/1"])(
+    "requires authentication for %s",
+    async (url) => {
+      const response = await request(app).get(url);
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe("UNAUTHENTICATED");
+    },
+  );
+
+  it.each(["/api/staff/bookings", "/api/staff/bookings/1"])(
+    "rejects hiker access to %s",
+    async (url) => {
+      const response = await hikerAgent.get(url);
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe("FORBIDDEN");
+    },
+  );
+
+  it("returns an empty list for date and slot filters with no bookings", async () => {
+    const response = await employeeAgent.get(
+      `/api/staff/bookings?bookingDate=${bookingDate}&slotId=${slotId}`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.bookings).toEqual([]);
+  });
+
+  it("filters by date and slot and includes cancelled reservations", async () => {
+    const created = await employeeAgent.post("/api/staff/bookings").send(
+      staffBooking({ type: "existing", hikerId: existingHikerId }),
+    );
+    expect(created.status).toBe(201);
+    const bookingId = created.body.booking.id;
+
+    const otherSlot = await employeeAgent.get(
+      `/api/staff/bookings?slotId=${timedSlotId}`,
+    );
+    expect(otherSlot.status).toBe(200);
+    expect(otherSlot.body.bookings.some((b) => b.id === bookingId)).toBe(false);
+
+    const otherDate = await employeeAgent.get(
+      "/api/staff/bookings?bookingDate=2099-09-16",
+    );
+    expect(otherDate.status).toBe(200);
+    expect(otherDate.body.bookings.some((b) => b.id === bookingId)).toBe(false);
+
+    const matched = await employeeAgent.get(
+      `/api/staff/bookings?bookingDate=${bookingDate}&slotId=${slotId}`,
+    );
+    expect(matched.status).toBe(200);
+    expect(matched.body.bookings).toContainEqual(
+      expect.objectContaining({
+        id: bookingId,
+        bookingDate,
+        slotId,
+        partySize: 2,
+        status: "confirmed",
+        hikerId: existingHikerId,
+        hikerName: existingHiker.fullName,
+        isTemporaryHiker: false,
+      }),
+    );
+
+    await runAsync("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [
+      bookingId,
+    ]);
+    const afterCancellation = await employeeAgent.get(
+      `/api/staff/bookings?bookingDate=${bookingDate}&slotId=${slotId}`,
+    );
+    expect(afterCancellation.body.bookings).toContainEqual(
+      expect.objectContaining({ id: bookingId, status: "cancelled" }),
+    );
+  });
+
+  it("lets wardens read a temporary hiker and the editor's table allocations", async () => {
+    const created = await employeeAgent.post("/api/staff/bookings").send(
+      staffBooking(temporaryHikerInput(), { partySize: 3 }),
+    );
+    expect(created.status).toBe(201);
+
+    const response = await wardenAgent.get(
+      `/api/staff/bookings/${created.body.booking.id}`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.body.booking).toMatchObject({
+      id: created.body.booking.id,
+      bookingDate,
+      slotId,
+      partySize: 3,
+      status: "confirmed",
+      isTemporaryHiker: true,
+      allocations: [
+        {
+          tableId,
+          tableName: `Staff API table ${uniqueSuffix}`,
+          seatCount: 4,
+          isActive: true,
+          seatsReserved: 3,
+        },
+      ],
+    });
+    expect(response.body.booking).not.toHaveProperty("passwordHash");
+  });
+
+  it("returns 404 for a missing reservation", async () => {
+    const response = await employeeAgent.get("/api/staff/bookings/2147483647");
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe("BOOKING_NOT_FOUND");
+  });
+
+  it.each([
+    "/api/staff/bookings/0",
+    "/api/staff/bookings/abc",
+    "/api/staff/bookings/9007199254740993",
+  ])("rejects malformed detail IDs: %s", async (url) => {
+    const response = await employeeAgent.get(url);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("INVALID_BOOKING_ID");
+  });
+
+  it.each([
+    "/api/staff/bookings?bookingDate=2099-02-30",
+    "/api/staff/bookings?bookingDate=not-a-date",
+    "/api/staff/bookings?slotId=0",
+    "/api/staff/bookings?slotId=abc",
+    "/api/staff/bookings?slotId=9007199254740993",
+  ])("rejects invalid filters: %s", async (url) => {
+    const response = await employeeAgent.get(url);
+    expect(response.status).toBe(400);
+  });
+});

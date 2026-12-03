@@ -1068,6 +1068,7 @@ describe('staff reservation listing and details', () => {
       slotName: expect.any(String),
       hikerId: existingHikerId,
       hikerName: expect.any(String),
+      isTemporaryHiker: false,
       partySize: 2,
       status: 'confirmed',
     });
@@ -1077,7 +1078,7 @@ describe('staff reservation listing and details', () => {
       hikerId: second.hiker.id,
       hikerName: second.hiker.fullName,
       hikerEmail: null,
-      isTemporaryHiker: 1,
+      isTemporaryHiker: true,
       partySize: 1,
       status: 'cancelled',
     });
@@ -1118,7 +1119,7 @@ describe('staff reservation listing and details', () => {
       hikerId: hiker.id,
       hikerName: hiker.fullName,
       hikerEmail: null,
-      isTemporaryHiker: 1,
+      isTemporaryHiker: true,
       partySize: 8,
       status: 'confirmed',
       dietaryRequirements: 'Vegetarian',
