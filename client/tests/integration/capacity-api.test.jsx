@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import CapacityAPI, { CapacityApiError } from "../src/API/capacity-api.js";
+import CapacityAPI, { CapacityApiError } from "../../src/API/capacity-api.js";
 
 afterEach(() => vi.unstubAllGlobals());
 

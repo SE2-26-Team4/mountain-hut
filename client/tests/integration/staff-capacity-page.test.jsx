@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import StaffCapacityPage from "../src/pages/StaffCapacityPage.jsx";
+import StaffCapacityPage from "../../src/pages/StaffCapacityPage.jsx";
 
 const mocks = vi.hoisted(() => ({
   auth: {},
@@ -14,32 +14,32 @@ vi.mock("react-router-dom", () => ({
   Navigate: ({ to }) => <div>Redirect: {to}</div>,
   useNavigate: () => mocks.navigate,
 }));
-vi.mock("../src/contexts/auth-context.js", () => ({ useAuth: () => mocks.auth }));
-vi.mock("../src/hooks/useStaffCapacity.js", () => ({ default: () => mocks.staff }));
-vi.mock("../src/hooks/useStaffMenus.js", () => ({ default: () => mocks.menu }));
-vi.mock("../src/components/capacity/StaffSidebar.jsx", () => ({
+vi.mock("../../src/contexts/auth-context.js", () => ({ useAuth: () => mocks.auth }));
+vi.mock("../../src/hooks/useStaffCapacity.js", () => ({ default: () => mocks.staff }));
+vi.mock("../../src/hooks/useStaffMenus.js", () => ({ default: () => mocks.menu }));
+vi.mock("../../src/components/capacity/StaffSidebar.jsx", () => ({
   default: ({ onLogout }) => <button onClick={onLogout}>Log out</button>,
 }));
-vi.mock("../src/components/capacity/StaffDateSelector.jsx", () => ({ default: () => null }));
-vi.mock("../src/components/capacity/StaffTablesPanel.jsx", () => ({ default: () => null }));
-vi.mock("../src/components/capacity/AssignTablesModal.jsx", () => ({ default: () => null }));
-vi.mock("../src/components/capacity/CapacityFormModal.jsx", () => ({ default: () => null }));
-vi.mock("../src/components/capacity/ScheduleCopyActions.jsx", () => ({ default: () => null }));
-vi.mock("../src/components/capacity/StaffTimeSlotsPanel.jsx", () => ({
+vi.mock("../../src/components/capacity/StaffDateSelector.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/StaffTablesPanel.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/AssignTablesModal.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/CapacityFormModal.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/ScheduleCopyActions.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/StaffTimeSlotsPanel.jsx", () => ({
   default: ({ slots, onOpenMenu, hasMenu }) => (
     <button onClick={() => onOpenMenu(slots[0])}>
       {hasMenu(slots[0]) ? "Edit menu" : "Add menu"}
     </button>
   ),
 }));
-vi.mock("../src/components/capacity/CopyWeekModal.jsx", () => ({
+vi.mock("../../src/components/capacity/CopyWeekModal.jsx", () => ({
   default: ({ onCopyWeeks }) => (
     <button onClick={() => onCopyWeeks("source", ["destination"], ["excluded"], ["booked"])}>
       Copy series
     </button>
   ),
 }));
-vi.mock("../src/components/menu/MenuEditorModal.jsx", () => ({
+vi.mock("../../src/components/menu/MenuEditorModal.jsx", () => ({
   default: ({ initialMenu, onSave, onDelete, onHide }) => (
     <div>
       <span>{initialMenu?.notes ?? "No menu"}</span>

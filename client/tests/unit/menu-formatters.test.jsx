@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { formatCount } from "../src/utils/format-count.js";
+import { formatCount } from "../../src/utils/format-count.js";
 import {
   formatMealSlot,
   formatMealTime,
-} from "../src/utils/format-meal-slot.js";
+} from "../../src/utils/format-meal-slot.js";
 
 describe("meal service labels", () => {
   it.each([

@@ -1,8 +1,8 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import CapacityAPI, { CapacityApiError } from "../src/API/capacity-api.js";
-import useStaffCapacity from "../src/hooks/useStaffCapacity.js";
+import CapacityAPI, { CapacityApiError } from "../../src/API/capacity-api.js";
+import useStaffCapacity from "../../src/hooks/useStaffCapacity.js";
 
 const date = "2092-12-02";
 const table = { id: 1, name: "Alpine", seatCount: 4, isActive: true };
