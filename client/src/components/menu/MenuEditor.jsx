@@ -1,10 +1,51 @@
 import { useId, useState } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, Extension, useEditor } from "@tiptap/react";
 import { Markdown } from "@tiptap/markdown";
+import Paragraph from "@tiptap/extension-paragraph";
 import StarterKit from "@tiptap/starter-kit";
 
 import MenuMarkdown from "./MenuMarkdown.jsx";
 
+/**
+ * Keeps each line of a paragraph as plain text in Markdown.
+ * The Markdown extension escapes inline syntax only, so a line typed as
+ * "# Soup", "- salad", "1986. A good year" or "---" would otherwise be
+ * saved as a heading, list or rule: the preview would show another
+ * structure and the editor would drop the line, or the whole menu, on reopen.
+ * Leading spaces are removed because they would start a code block.
+ *
+ * @param {string} markdown
+ */
+function escapeLineStarts(markdown) {
+  return markdown
+    .replace(/^[ \t]+/gm, "")
+    .replace(/^([#+=-])/gm, "\\$1")
+    .replace(/^(\d{1,9})([.)])/gm, "$1\\$2");
+}
+
+const MenuParagraph = Paragraph.extend({
+  renderMarkdown(node, helpers, context) {
+    return escapeLineStarts(this.parent?.(node, helpers, context) ?? "");
+  },
+});
+
+/**
+ * Opens Markdown headings as paragraphs. A menu saved through the API may
+ * contain headings, which this editor does not support: without this
+ * handler the whole menu would open empty.
+ */
+const HeadingAsParagraph = Extension.create({
+  name: "menuHeadingAsParagraph",
+  markdownTokenName: "heading",
+  parseMarkdown: (token, helpers) =>
+    helpers.createNode(
+      "paragraph",
+      undefined,
+      helpers.parseInline(token.tokens ?? []),
+    ),
+});
+
+// [REQUIREMENT] MH-10: Menus are free text with bold, italic, lists and sub items.
 const extensions = [
   StarterKit.configure({
     blockquote: false,
@@ -13,9 +54,12 @@ const extensions = [
     heading: false,
     horizontalRule: false,
     link: false,
+    paragraph: false,
     strike: false,
     underline: false,
   }),
+  MenuParagraph,
+  HeadingAsParagraph,
   Markdown,
 ];
 
