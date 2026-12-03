@@ -2,6 +2,7 @@ import {
   getMealSlotMenu,
   getPreviousMealSlotMenus,
   saveMealSlotMenu,
+  deleteMealSlotMenu,
 } from "../dao/menu-dao.js";
 
 export class MenuServiceError extends Error {
@@ -20,7 +21,6 @@ export class MenuServiceError extends Error {
  * Returns a slot's menu, or null when the slot has no menu.
  *
  * @param {unknown} slotId
- * @returns {Promise<import('../models/models.js').MealSlotMenuDTO | null>}
  * @throws {import('../dao/menu-dao.js').MealSlotNotFoundError}
  * @throws {MenuServiceError}
  */
@@ -34,7 +34,6 @@ export async function getMenuForSlot(slotId) {
  * Returns menus from slots that start before the target slot.
  *
  * @param {unknown} slotId
- * @returns {Promise<import('../models/models.js').PreviousMealSlotMenuDTO[]>}
  * @throws {import('../dao/menu-dao.js').MealSlotNotFoundError}
  * @throws {MenuServiceError}
  */
@@ -88,20 +87,67 @@ export async function getMenuReuseDraft(sourceSlotId, targetSlotId) {
 }
 
 /**
- * Saves final menu text for the target slot, preserving its formatting.
+ * Saves the public menu text and the optional staff editor details.
  *
  * @param {unknown} targetSlotId
  * @param {unknown} content
- * @returns {Promise<import('../models/models.js').MealSlotMenuDTO>}
- * @throws {import('../dao/menu-dao.js').MealSlotNotFoundError}
- * @throws {MenuServiceError}
+ * @param {unknown} [details]
  */
-export async function saveMenuForSlot(targetSlotId, content) {
+export async function saveMenuForSlot(targetSlotId, content, details) {
   validateSlotId(targetSlotId, "Target");
 
   if (typeof content !== "string" || content.trim().length === 0) {
     throw new MenuServiceError("INVALID_MENU", "Menu text must not be empty.");
   }
 
-  return saveMealSlotMenu(targetSlotId, content);
+  if (details === undefined) {
+    return saveMealSlotMenu(targetSlotId, content);
+  }
+
+  if (!isValidMenuDetails(details)) {
+    throw new MenuServiceError("INVALID_MENU", "Menu details are invalid.");
+  }
+
+  return saveMealSlotMenu(targetSlotId, content, JSON.stringify(details));
+}
+
+/** @param {unknown} value */
+function isValidMenuDetails(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const details = /** @type {Record<string, unknown>} */ (value);
+
+  return (
+    (details.type === "Set menu" || details.type === "À la carte") &&
+    typeof details.notes === "string" &&
+    Array.isArray(details.dishes) &&
+    details.dishes.every(isValidMenuDish)
+  );
+}
+
+/** @param {unknown} value */
+function isValidMenuDish(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const dish = /** @type {Record<string, unknown>} */ (value);
+
+  return (
+    typeof dish.id === "string" &&
+    typeof dish.name === "string" &&
+    dish.name.trim().length > 0 &&
+    typeof dish.ingredients === "string" &&
+    typeof dish.imageId === "string" &&
+    Array.isArray(dish.allergens) &&
+    dish.allergens.every((allergen) => typeof allergen === "string")
+  );
+}
+
+/** @param {unknown} slotId */
+export async function deleteMenuForSlot(slotId) {
+  validateSlotId(slotId, "Target");
+  await deleteMealSlotMenu(slotId);
 }

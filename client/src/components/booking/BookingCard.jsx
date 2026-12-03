@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Overlay, Tooltip } from "react-bootstrap";
 
-import { formatBookingDate } from "../../utils/formatBookingDate.js";
-import { formatMealTimeRange } from "../../utils/formatMealSlot.js";
+import { formatBookingDate } from "../../utils/format-booking-date.js";
+import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 import StatusBadge from "../common/StatusBadge.jsx";
-import { formatCount } from "../../utils/formatCount.js";
+import { formatCount } from "../../utils/format-count.js";
 
 /**
  * @typedef {import('../../models/models.js').BookingDTO} BookingDTO

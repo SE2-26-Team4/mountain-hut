@@ -23,7 +23,8 @@
  * Client-side slot configuration enriched with assigned table IDs.
  *
  * @typedef {MealSlotDTO & {
- *   tableIds: number[]
+ *   tableIds: number[],
+ *   hasMenu?: boolean,
  * }} ConfiguredMealSlot
  */
 
@@ -50,8 +51,10 @@ const request = createRequest(
  * @returns {Promise<CapacityConfiguration>}
  */
 async function getConfiguration() {
-  /** @type {{ mealSlots: MealSlotDTO[], diningTables: DiningTableDTO[] }} */
-  const { mealSlots, diningTables } = await request("/capacity");
+  /** @type {{ mealSlots: (MealSlotDTO & { hasMenu: boolean })[], diningTables: DiningTableDTO[] }} */
+  const { mealSlots, diningTables } = await request(
+    "/capacity?includeMenu=true",
+  );
 
   const mealSlotsWithTables = await Promise.all(
     mealSlots.map(async (mealSlot) => {
