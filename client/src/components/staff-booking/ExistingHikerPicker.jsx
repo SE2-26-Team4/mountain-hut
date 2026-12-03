@@ -32,6 +32,7 @@ function HikerSummary({ hiker }) {
  *   selectedHiker: import("../../models/models.js").HikerDTO | null,
  *   searchResults: import("../../models/models.js").HikerDTO[],
  *   hikerSearch: string,
+ *   optional?: boolean,
  *   isSearching: boolean,
  *   searchMessage: string,
  *   onSearch: () => Promise<void>,
@@ -40,6 +41,7 @@ function HikerSummary({ hiker }) {
  * }} props */
 export default function ExistingHikerPicker({
   selectedHiker,
+  optional = false,
   searchResults,
   hikerSearch,
   isSearching,
@@ -50,7 +52,7 @@ export default function ExistingHikerPicker({
 }) {
   return (
     <div className="mt-3">
-      {selectedHiker ? (
+      {selectedHiker && !optional ? (
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 rounded border p-3">
           <div>
             <HikerSummary hiker={selectedHiker} />
@@ -88,7 +90,9 @@ export default function ExistingHikerPicker({
         </div>
       ) : (
         <>
-          <Form.Label htmlFor="staff-hiker-search">Search hikers</Form.Label>
+          <Form.Label htmlFor="staff-hiker-search">
+            {optional ? "Search hikers (optional)" : "Search hikers"}
+          </Form.Label>
 
           <div className="d-flex gap-2">
             <Form.Control
@@ -117,8 +121,20 @@ export default function ExistingHikerPicker({
             </button>
           </div>
 
+          {optional && selectedHiker && (
+            <button
+              type="button"
+              className="staff-hiker-filter"
+              aria-label={`Remove hiker filter: ${selectedHiker.fullName}`}
+              onClick={() => onSelect(null)}
+            >
+              {selectedHiker.fullName}
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+
           {searchMessage && (
-            <p className="mt-2 mb-0" role="status">
+            <p className="staff-search-feedback" role="status">
               {searchMessage}
             </p>
           )}
