@@ -7,17 +7,7 @@
  * @typedef {import('../models/models.js').MealSlotOccupancyDTO} MealSlotOccupancyDTO
  */
 
-/**
- * Seat totals for one meal slot on the requested date.
- *
- * @typedef {Object} SlotOccupancy
- * @property {number} slotId
- * @property {string} slotName
- * @property {string} bookingDate - Format: YYYY-MM-DD.
- * @property {number} totalConfiguredSeats - Seats on assigned active tables; 0 when unconfigured.
- * @property {number} totalBookedSeats - Seats held by confirmed bookings.
- * @property {number} totalRemainingSeats - 0 when the slot is fully booked.
- */
+/** @typedef {MealSlotOccupancyDTO} SlotOccupancy */
 
 /**
  * Client-side slot configuration enriched with assigned table IDs.
@@ -88,15 +78,7 @@ async function getOccupancy(date, signal) {
   /** @type {{ occupancy: MealSlotOccupancyDTO[] }} */
   const { occupancy } = await request(`/capacity?${query}`, { signal });
 
-  // Keep only the per-slot totals; per-table details are not needed here.
-  return occupancy.map((slot) => ({
-    slotId: slot.slotId,
-    slotName: slot.slotName,
-    bookingDate: slot.bookingDate,
-    totalConfiguredSeats: slot.totalConfiguredSeats,
-    totalBookedSeats: slot.totalBookedSeats,
-    totalRemainingSeats: slot.totalRemainingSeats,
-  }));
+  return occupancy;
 }
 
 /**
