@@ -190,3 +190,35 @@ it("reports a failed request before a visitor submits a search", async () => {
   expect(screen.getAllByRole("alert")).toHaveLength(1);
   expect(screen.queryByText("No meal services found")).toBeNull();
 });
+
+it("clears the meal filter when the date changes and ignores a blank dish search", async () => {
+  const nextDate = "2092-12-03";
+  vi.spyOn(MenuAPI, "getMealSlotsWithMenus").mockResolvedValue([
+    lunch,
+    { ...dinner, slotDate: nextDate },
+  ]);
+  openMenu();
+
+  fireEvent.change(screen.getByLabelText("Date"), {
+    target: { value: date },
+  });
+  await screen.findByRole("option", { name: "Lunch" });
+  fireEvent.change(screen.getByLabelText("Meal service"), {
+    target: { value: "Lunch" },
+  });
+  fireEvent.change(screen.getByLabelText("Date"), {
+    target: { value: nextDate },
+  });
+
+  expect(screen.getByLabelText("Meal service").value).toBe("");
+  expect(screen.getByRole("option", { name: "Dinner" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "By dish" }));
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "   " },
+  });
+  showMenus();
+
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(scroll).not.toHaveBeenCalled();
+});

@@ -501,14 +501,14 @@ export default function useBookingLogic({
     const mealName = availability.slotName;
     const startTime = availability.startTime;
     const endTime = availability.endTime;
+    const requestFields = toBookingRequestFields(requests);
 
-    // Include optional requirements and allergy selection in the existing field.
     /** @type {CreateBookingRequestDTO} */
     const bookingData = {
       bookingDate: date,
       slotId,
       partySize: guests,
-      ...toBookingRequestFields(requests),
+      ...requestFields,
     };
 
     // Lock booking controls and invalidate any pending availability search.
@@ -535,11 +535,9 @@ export default function useBookingLogic({
         partySize: guests,
         emailSent,
         dietaryRequirements:
-          savedBooking.dietaryRequirements ??
-          bookingData.dietaryRequirements ??
-          "",
+          savedBooking.dietaryRequirements ?? requestFields.dietaryRequirements,
         specialRequests:
-          savedBooking.specialRequests ?? bookingData.specialRequests ?? "",
+          savedBooking.specialRequests ?? requestFields.specialRequests,
       });
 
       // Seats may have changed, so the submitted selection needs a new search.

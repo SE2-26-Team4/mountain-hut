@@ -1994,29 +1994,6 @@ button.mh-add-dietary-requirement:focus-visible {
 }
 
 /* ==========================================================================
-   StaffHeader — components/capacity/StaffHeader.jsx
-   ========================================================================== */
-
-.cap-topbar {
-  height: var(--mh-cap-size-72);
-  padding: 0 var(--mh-cap-size-32);
-}
-
-@media (max-width: 767px) {
-  .cap-topbar {
-    height: auto;
-    min-height: var(--mh-header-height);
-  }
-}
-
-@media (max-width: 750px) {
-  .cap-topbar {
-    height: var(--mh-cap-size-60);
-    padding: 0 var(--mh-cap-size-18);
-  }
-}
-
-/* ==========================================================================
    StaffSidebar — components/capacity/StaffSidebar.jsx
    ========================================================================== */
 
@@ -3065,17 +3042,6 @@ button.mh-add-dietary-requirement:focus-visible {
 .mh-profile-menu .mh-profile-signout:focus {
   color: var(--mh-profile-signout-hover-color);
   background: var(--mh-profile-signout-hover-background);
-}
-
-.cap-topbar .mh-profile .mh-profile-toggle {
-  border: var(--mh-border-width) solid var(--mh-border);
-  background: var(--mh-white);
-}
-
-.cap-topbar .mh-profile .mh-profile-toggle:hover,
-.cap-topbar .mh-profile .mh-profile-toggle.show {
-  border-color: var(--mh-navy);
-  background: var(--mh-white);
 }
 
 @media (max-width: 575px) {
