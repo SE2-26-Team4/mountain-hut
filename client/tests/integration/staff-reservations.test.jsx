@@ -12,13 +12,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import BookingAPI from "../../src/API/booking-api.js";
 import StaffReservations from "../../src/components/staff-reservations/StaffReservations.jsx";
 
-vi.mock("../../src/API/booking-api.js", () => ({
-  default: {
-    listStaffReservations: vi.fn(),
-    searchHikers: vi.fn(),
-    getStaffReservation: vi.fn(),
-  },
-}));
+vi.mock("../../src/API/booking-api.js", async (importOriginal) => {
+  const actual = await importOriginal();
+
+  return {
+    ...actual,
+    default: {
+      listStaffReservations: vi.fn(),
+      searchHikers: vi.fn(),
+      getStaffReservation: vi.fn(),
+      updateStaffBooking: vi.fn(),
+    },
+  };
+});
 
 const bookingDate = "2026-12-05";
 
@@ -78,6 +84,7 @@ const dinnerReservation = {
 const bookings = [lunchReservation, secondLunchReservation, dinnerReservation];
 
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-04T10:00:00Z"));
   BookingAPI.listStaffReservations.mockResolvedValue([]);
 });
 
@@ -185,7 +192,7 @@ it("keeps hiker search visible and lets staff replace or remove the filter", asy
 it("loads and closes the details for the selected reservation", async () => {
   await renderDemoReservations();
   BookingAPI.getStaffReservation.mockResolvedValue({
-    ...lunchReservation,
+    ...secondLunchReservation,
     dietaryRequirements: "No peanuts",
     specialRequests: "Arriving ten minutes late",
     allocations: [{ tableId: 7, tableName: "Demo table A", seatsReserved: 2 }],
@@ -193,7 +200,7 @@ it("loads and closes the details for the selected reservation", async () => {
 
   fireEvent.click(
     screen.getByRole("button", {
-      name: "View details for Anna Rossi, reservation 101",
+      name: "View details for Anna Bianchi, reservation 102",
     }),
   );
 
@@ -205,7 +212,7 @@ it("loads and closes the details for the selected reservation", async () => {
   expect(await modal.findByText("No peanuts")).toBeTruthy();
   expect(modal.getByText("Arriving ten minutes late")).toBeTruthy();
   expect(modal.getByText("Demo table A · 2 reserved")).toBeTruthy();
-  expect(BookingAPI.getStaffReservation).toHaveBeenCalledWith(101);
+  expect(BookingAPI.getStaffReservation).toHaveBeenCalledWith(102);
 
   fireEvent.click(modal.getByText("Close", { selector: "button" }));
 
@@ -262,4 +269,132 @@ it("ignores an older response after staff select a newer date", async () => {
   expect(screen.getByText("Marco Riva")).toBeTruthy();
   expect(screen.queryByText("Anna Rossi")).toBeNull();
   expect(screen.getByLabelText("Date").value).toBe("2026-12-07");
+});
+
+async function openReservationEditor() {
+  BookingAPI.getStaffReservation.mockResolvedValue({
+    ...lunchReservation,
+    dietaryRequirements: null,
+    specialRequests: null,
+    allocations: [],
+  });
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Edit reservation for Anna Rossi, reservation 101",
+    }),
+  );
+
+  const guests = await screen.findByRole("spinbutton", { name: "Guests" });
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Edit reservation" }),
+  );
+
+  expect(BookingAPI.getStaffReservation).toHaveBeenCalledWith(101);
+  expect(guests.value).toBe("2");
+
+  return { dialog, guests };
+}
+
+it("saves the selected reservation and updates its row", async () => {
+  const table = await renderDemoReservations();
+  BookingAPI.updateStaffBooking.mockResolvedValue({
+    booking: { ...lunchReservation, partySize: 3 },
+  });
+
+  const { dialog, guests } = await openReservationEditor();
+  fireEvent.change(guests, { target: { value: "3" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+
+  expect(BookingAPI.updateStaffBooking).toHaveBeenCalledExactlyOnceWith(101, {
+    partySize: 3,
+    dietaryRequirements: "",
+  });
+
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("dialog", { name: "Edit reservation" }),
+    ).toBeNull();
+  });
+
+  expect(screen.getByText("Reservation updated successfully.")).toBeTruthy();
+
+  const row = within(table).getByRole("row", { name: /Anna Rossi/ });
+  expect(within(row).getByText("3")).toBeTruthy();
+});
+
+it("keeps the draft and allows retrying after a failed save", async () => {
+  const table = await renderDemoReservations();
+  BookingAPI.updateStaffBooking
+    .mockRejectedValueOnce(new Error("Network failure"))
+    .mockResolvedValueOnce({ booking: { ...lunchReservation, partySize: 3 } });
+
+  const { dialog, guests } = await openReservationEditor();
+  fireEvent.change(guests, { target: { value: "3" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+
+  const error = await dialog.findByRole("alert");
+  expect(error.textContent).toContain("Could not save the reservation");
+  expect(guests.value).toBe("3");
+
+  expect(error.textContent).toContain("Could not save the reservation");
+  expect(screen.queryByText("Reservation updated successfully.")).toBeNull();
+  expect(guests.value).toBe("3");
+
+  const row = within(table).getByRole("row", { name: /Anna Rossi/ });
+  expect(within(row).getByText("2")).toBeTruthy();
+
+  fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
+
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("dialog", { name: "Edit reservation" }),
+    ).toBeNull();
+  });
+  expect(BookingAPI.updateStaffBooking).toHaveBeenCalledTimes(2);
+  expect(within(row).getByText("3")).toBeTruthy();
+});
+
+it("shows a load error when the reservation cannot be opened for editing", async () => {
+  await renderDemoReservations();
+  BookingAPI.getStaffReservation.mockRejectedValue(new Error("Unavailable"));
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Edit reservation for Anna Rossi, reservation 101",
+    }),
+  );
+
+  const dialog = within(
+    await screen.findByRole("dialog", {
+      name: "Edit reservation",
+    }),
+  );
+  expect((await dialog.findByRole("alert")).textContent).toContain(
+    "Could not load the reservation.",
+  );
+  expect(dialog.queryByRole("button", { name: "Save changes" })).toBeNull();
+  expect(BookingAPI.updateStaffBooking).not.toHaveBeenCalled();
+});
+
+it("offers details instead of editing once the meal service starts in Rome", async () => {
+  vi.setSystemTime(new Date("2026-12-05T11:00:00Z"));
+
+  const table = within(await renderDemoReservations());
+
+  expect(
+    table.getByRole("button", {
+      name: "View details for Anna Rossi, reservation 101",
+    }),
+  ).toBeTruthy();
+  expect(
+    table.queryByRole("button", {
+      name: "Edit reservation for Anna Rossi, reservation 101",
+    }),
+  ).toBeNull();
+  expect(
+    table.getByRole("button", {
+      name: "Edit reservation for Marco Riva, reservation 103",
+    }),
+  ).toBeTruthy();
 });
