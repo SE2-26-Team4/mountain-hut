@@ -11,6 +11,7 @@ import { MAX_SPECIAL_REQUEST_LENGTH } from "../../utils/booking-requirements.js"
  *   partySize: number,
  *   staff?: boolean,
  *   disabled?: boolean,
+ *   specialRequestsReadOnly?: boolean,
  * }} props
  */
 export default function BookingRequestFields({
@@ -19,6 +20,7 @@ export default function BookingRequestFields({
   partySize,
   staff = false,
   disabled = false,
+  specialRequestsReadOnly = false,
 }) {
   const id = useId();
   const [visitedDescriptions, setVisitedDescriptions] = useState(
@@ -232,7 +234,10 @@ export default function BookingRequestFields({
           maxLength={MAX_SPECIAL_REQUEST_LENGTH}
           value={special}
           disabled={disabled}
-          aria-describedby={`${id}-special-help`}
+          readOnly={specialRequestsReadOnly}
+          aria-describedby={
+            specialRequestsReadOnly ? undefined : `${id}-special-help`
+          }
           placeholder={
             partySize === 1
               ? staff
@@ -246,18 +251,20 @@ export default function BookingRequestFields({
             onChange({ ...requests, special: event.target.value })
           }
         />
-        <Form.Text
-          id={`${id}-special-help`}
-          className={
-            special.length >= MAX_SPECIAL_REQUEST_LENGTH
-              ? "text-danger"
-              : undefined
-          }
-        >
-          {special.length >= MAX_SPECIAL_REQUEST_LENGTH
-            ? "Special requests have reached the 1,000-character limit."
-            : "Let us know if there’s anything else we should know about your booking."}
-        </Form.Text>
+        {!specialRequestsReadOnly && (
+          <Form.Text
+            id={`${id}-special-help`}
+            className={
+              special.length >= MAX_SPECIAL_REQUEST_LENGTH
+                ? "text-danger"
+                : undefined
+            }
+          >
+            {special.length >= MAX_SPECIAL_REQUEST_LENGTH
+              ? "Special requests have reached the 1,000-character limit."
+              : "Let us know if there’s anything else we should know about your booking."}
+          </Form.Text>
+        )}
       </Form.Group>
     </div>
   );
