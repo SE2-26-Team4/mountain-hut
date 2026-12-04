@@ -27,6 +27,13 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const clientDist = path.resolve(__dirname, "../client/dist");
+
+if (process.env.NODE_ENV === "production") {
+  app.use(express.static(clientDist));
+}
+
 /* SESSION CONFIGURATION */
 
 const sessionSecret =
@@ -111,11 +118,6 @@ if (process.env.NODE_ENV !== "production") {
 /* FRONTEND STATIC FILES */
 
 if (process.env.NODE_ENV === "production") {
-  const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const clientDist = path.resolve(__dirname, "../client/dist");
-
-  app.use(express.static(clientDist));
-
   app.use((req, res, next) => {
     if (
       req.method !== "GET" ||
