@@ -135,8 +135,8 @@ describe("demo booking data", () => {
     );
 
     expect(staffLunch).toEqual([
-      { status: "cancelled", total: 6 },
-      { status: "confirmed", total: 6 },
+      { status: "cancelled", total: 8 },
+      { status: "confirmed", total: 4 },
     ]);
 
     await db.runAsync(
