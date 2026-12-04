@@ -139,6 +139,38 @@ it("opens the selected slot's table breakdown", async () => {
   });
 });
 
+it.each(["slot", "occupancy"])(
+  "does not reopen the table breakdown after %s disappears and returns",
+  async (missing) => {
+  const props = {
+    slots: [lunch],
+    occupancyBySlotId: new Map([[lunch.id, occupancy(lunch, 2)]]),
+  };
+  const { rerender } = renderSlots(props);
+  fireEvent.click(screen.getByRole("button", { name: "View table occupancy" }));
+  expect(await screen.findByRole("dialog", { name: "Table occupancy" })).toBeTruthy();
+
+  const panelProps = {
+    tables: [table],
+    onAdd: vi.fn(),
+    onCopyWeek: vi.fn(),
+    onAssign: vi.fn(),
+    onOpenMenu: vi.fn(),
+    hasMenu: () => false,
+  };
+  rerender(
+    <StaffTimeSlotsPanel
+      {...panelProps}
+      slots={missing === "slot" ? [] : [lunch]}
+      occupancyBySlotId={new Map()}
+    />,
+  );
+  rerender(<StaffTimeSlotsPanel {...panelProps} {...props} />);
+
+  expect(screen.queryByRole("dialog", { name: "Table occupancy" })).toBeNull();
+  },
+);
+
 it.each([
   [true, "Loading…"],
   [false, "Occupancy unavailable"],
