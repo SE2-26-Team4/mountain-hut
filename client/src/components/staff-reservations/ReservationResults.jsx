@@ -5,6 +5,7 @@ import StatusBadge from "../common/StatusBadge.jsx";
 
 /** @param {ReturnType<typeof import("../../hooks/useStaffReservations.js").default>["results"] & {
  *   onViewDetails: (id: number) => void,
+ *   onEdit: (id: number) => void,
  * }} props */
 export default function ReservationResults({
   bookingDate,
@@ -12,6 +13,7 @@ export default function ReservationResults({
   error,
   reservations,
   onViewDetails,
+  onEdit,
 }) {
   return (
     <section
@@ -99,10 +101,18 @@ export default function ReservationResults({
                           <button
                             type="button"
                             className="cap-outline staff-reservation-details-button"
-                            aria-label={`View details for ${booking.hikerName}, reservation ${booking.id}`}
-                            onClick={() => onViewDetails(booking.id)}
+                            aria-label={
+                              isCancelled
+                                ? `View details for ${booking.hikerName}, reservation ${booking.id}`
+                                : `Edit reservation for ${booking.hikerName}, reservation ${booking.id}`
+                            }
+                            onClick={() =>
+                              isCancelled
+                                ? onViewDetails(booking.id)
+                                : onEdit(booking.id)
+                            }
                           >
-                            View details
+                            {isCancelled ? "View details" : "Edit"}
                           </button>
                         </td>
                       </tr>
