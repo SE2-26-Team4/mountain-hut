@@ -67,6 +67,28 @@ function openCapacity() {
   );
 }
 
+async function openCapacityForDate(selectedDate) {
+  openCapacity();
+  const input = await screen.findByLabelText("Configuration date");
+  await waitFor(() => expect(input.disabled).toBe(false));
+  fireEvent.change(input, { target: { value: selectedDate } });
+  return input;
+}
+
+function mockUnassignedSlot(slotDate) {
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [{ ...slot, slotDate, tableIds: [] }],
+    diningTables: [activeTable],
+  });
+}
+
+async function selectTableForAssignment(slotDate) {
+  await openCapacityForDate(slotDate);
+  expect(await screen.findByText("0 seats remaining")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Assign tables" }));
+  fireEvent.click(screen.getByLabelText("Select Table A"));
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -198,10 +220,7 @@ it("shows only the latest date when an older occupancy request finishes late", a
     }),
   );
 
-  openCapacity();
-  const input = await screen.findByLabelText("Configuration date");
-  await waitFor(() => expect(input.disabled).toBe(false));
-  fireEvent.change(input, { target: { value: firstDate } });
+  const input = await openCapacityForDate(firstDate);
   await waitFor(() => expect(requests.has(firstDate)).toBe(true));
   fireEvent.change(input, { target: { value: secondDate } });
   await waitFor(() => expect(requests.has(secondDate)).toBe(true));
@@ -222,10 +241,7 @@ it("shows only the latest date when an older occupancy request finishes late", a
 
 it("refreshes visible occupancy after saving assignments and reports save failures", async () => {
   const slotDate = "2092-12-02";
-  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
-    mealSlots: [{ ...slot, slotDate, tableIds: [] }],
-    diningTables: [activeTable],
-  });
+  mockUnassignedSlot(slotDate);
   let assigned = false;
   const getOccupancy = vi.spyOn(CapacityAPI, "getOccupancy")
     .mockImplementation(async () => [{
@@ -242,13 +258,7 @@ it("refreshes visible occupancy after saving assignments and reports save failur
       return { tables: [activeTable] };
     });
 
-  openCapacity();
-  const input = await screen.findByLabelText("Configuration date");
-  await waitFor(() => expect(input.disabled).toBe(false));
-  fireEvent.change(input, { target: { value: slotDate } });
-  expect(await screen.findByText("0 seats remaining")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Assign tables" }));
-  fireEvent.click(screen.getByLabelText("Select Table A"));
+  await selectTableForAssignment(slotDate);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(await screen.findByText("Cannot save assignments.")).toBeTruthy();
   expect(screen.getByLabelText("Select Table A").checked).toBe(true);
@@ -262,10 +272,7 @@ it("refreshes visible occupancy after saving assignments and reports save failur
 
 it("reports an occupancy refresh failure after a successful assignment", async () => {
   const slotDate = "2092-12-02";
-  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
-    mealSlots: [{ ...slot, slotDate, tableIds: [] }],
-    diningTables: [activeTable],
-  });
+  mockUnassignedSlot(slotDate);
   let saved = false;
   vi.spyOn(CapacityAPI, "getOccupancy").mockImplementation(async () => {
     if (saved) throw new Error("Refresh failed.");
@@ -282,14 +289,7 @@ it("reports an occupancy refresh failure after a successful assignment", async (
     return { tables: [activeTable] };
   });
 
-  openCapacity();
-  const input = await screen.findByLabelText("Configuration date");
-  await waitFor(() => expect(input.disabled).toBe(false));
-  fireEvent.change(input, { target: { value: slotDate } });
-  expect(await screen.findByText("0 seats remaining")).toBeTruthy();
-
-  fireEvent.click(screen.getByRole("button", { name: "Assign tables" }));
-  fireEvent.click(screen.getByLabelText("Select Table A"));
+  await selectTableForAssignment(slotDate);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
   expect(await screen.findByText(/Could not load occupancy. Refresh failed/))
@@ -321,10 +321,7 @@ it("clears an occupancy error and displays data after changing to a working date
     }];
   });
 
-  openCapacity();
-  const input = await screen.findByLabelText("Configuration date");
-  await waitFor(() => expect(input.disabled).toBe(false));
-  fireEvent.change(input, { target: { value: failedDate } });
+  const input = await openCapacityForDate(failedDate);
   expect(await screen.findByText(/Could not load occupancy. Unavailable/))
     .toBeTruthy();
 
