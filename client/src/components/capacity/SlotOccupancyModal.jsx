@@ -18,18 +18,28 @@ export default function SlotOccupancyModal({ slot, occupancy, onHide }) {
       scrollable
       onHide={onHide}
       aria-labelledby="slot-occupancy-title"
+      dialogClassName="cap-occupancy-dialog"
     >
       <Modal.Header closeButton>
         <Modal.Title id="slot-occupancy-title">Table occupancy</Modal.Title>
       </Modal.Header>
 
       <Modal.Body>
-        <div className="bg-body-tertiary rounded p-3 mb-3">
-          <div className="text-secondary small">Selected time slot</div>
-          <strong>
-            {slot.name} · {formatBookingDate(occupancy.bookingDate)} ·{" "}
-            {formatMealTimeRange(slot.startTime, slot.endTime)}
-          </strong>
+        <div className="staff-reservation-summary">
+          <dl className="staff-reservation-summary-facts mt-0">
+            <div>
+              <dt className="staff-reservation-summary-label">Date</dt>
+              <dd>{formatBookingDate(occupancy.bookingDate)}</dd>
+            </div>
+            <div>
+              <dt className="staff-reservation-summary-label">Meal service</dt>
+              <dd>{slot.name}</dd>
+            </div>
+            <div>
+              <dt className="staff-reservation-summary-label">Time slot</dt>
+              <dd>{formatMealTimeRange(slot.startTime, slot.endTime)}</dd>
+            </div>
+          </dl>
         </div>
 
         <p className="small text-body-secondary mb-3">
@@ -37,7 +47,7 @@ export default function SlotOccupancyModal({ slot, occupancy, onHide }) {
           booked · {occupancy.totalRemainingSeats} remaining
         </p>
 
-        <div className="table-responsive cap-occupancy-table-frame">
+        <div className="cap-occupancy-table-frame">
           <Table className="cap-occupancy-table align-middle mb-0">
             <caption className="visually-hidden">Occupancy by table</caption>
             <thead>

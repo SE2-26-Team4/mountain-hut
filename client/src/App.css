@@ -5303,32 +5303,56 @@ details > summary {
   font-size: var(--mh-cap-size-13);
 }
 
+.cap-slot-occupancy-link {
+  --bs-btn-color: var(--cap-ink);
+  --bs-btn-hover-color: var(--cap-ink);
+  --bs-btn-active-color: var(--cap-ink);
+
+  font-size: inherit;
+  font-weight: var(--mh-weight-medium);
+  text-align: left;
+  text-decoration: underline;
+}
+
 .cap-slot-remaining {
   font-weight: var(--mh-weight-medium);
 }
 
 .cap-outline.cap-slot-occupancy-button {
-  min-height: auto;
-  max-width: var(--mh-cap-slot-occupancy-button-max-width);
-  padding: var(--mh-space-1) var(--mh-space-2);
-  font-size: var(--mh-text-sm);
+  inline-size: 100%;
+  max-inline-size: var(--mh-cap-slot-occupancy-button-max-width);
   white-space: normal;
+  text-align: center;
 }
 
 /* ==========================================================================
    SlotOccupancyModal — components/capacity/SlotOccupancyModal.jsx
    ========================================================================== */
 
+.cap-occupancy-dialog .staff-reservation-summary-facts {
+  column-gap: calc(var(--mh-space-8) + var(--mh-space-1));
+}
+
+@media (min-width: 576px) {
+  .cap-occupancy-dialog {
+    max-width: var(--mh-cap-occupancy-dialog-max-width);
+  }
+}
+
 .cap-occupancy-table-frame {
   border: var(--mh-border-width) solid var(--mh-border);
   border-radius: var(--mh-radius-md);
+}
+
+.cap-occupancy-dialog .cap-occupancy-table-frame {
+  overflow: clip;
 }
 
 .cap-occupancy-table {
   --bs-table-color: var(--mh-navy);
   --bs-table-bg: var(--mh-white);
   --bs-table-border-color: var(--mh-border);
-  font-size: var(--mh-cap-size-13);
+  font-size: var(--mh-text-base);
 }
 
 .cap-occupancy-table > :not(caption) > * > * {
@@ -5337,8 +5361,14 @@ details > summary {
 
 .cap-occupancy-table thead th {
   --bs-table-bg: var(--mh-cream);
+  font-size: var(--mh-table-heading-font-size);
   font-weight: var(--mh-weight-medium);
   white-space: nowrap;
+}
+
+.cap-occupancy-dialog .cap-occupancy-table th {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cap-occupancy-table tbody th {

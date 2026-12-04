@@ -310,6 +310,7 @@
   --mh-cap-slot-status-unassigned-background: #fff0dc;
   --mh-cap-slot-status-unassigned-color: #8a4600;
   --mh-cap-slot-occupancy-button-max-width: 100%;
+  --mh-cap-occupancy-dialog-max-width: 30rem;
 
   /* AutoDismissAlert — components/common/AutoDismissAlert.jsx */
   --mh-floating-alert-transform: translateX(-50%);

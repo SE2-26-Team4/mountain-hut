@@ -188,6 +188,7 @@ export default function StaffTimeSlotsPanel({
                       {formatCount(occupancy.totalRemainingSeats, "seat")}{" "}
                       remaining
                     </span>
+
                     <small className="text-body-secondary">
                       {occupancy.totalBookedSeats} booked ·{" "}
                       {occupancy.totalConfiguredSeats} total
@@ -200,11 +201,12 @@ export default function StaffTimeSlotsPanel({
                         </small>
                         <button
                           type="button"
-                          className="cap-outline cap-slot-occupancy-button"
+                          className="btn btn-link p-0 cap-slot-occupancy-link"
                           aria-haspopup="dialog"
+                          aria-label="View table occupancy"
                           onClick={() => setOccupancySlotId(slot.id)}
                         >
-                          View table occupancy
+                          Table occupancy
                         </button>
                       </>
                     )}
