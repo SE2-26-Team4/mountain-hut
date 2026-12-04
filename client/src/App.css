@@ -5352,19 +5352,13 @@ details > summary {
    ========================================================================== */
 
 .staff-reservation-filters {
-  --bs-gutter-x: 1rem;
-  --bs-gutter-y: 1rem;
-}
-
-@media (min-width: 750.01px) {
-  .staff-reservation-filters {
-    max-width: 34rem;
-  }
+  --bs-gutter-x: var(--mh-space-4);
+  --bs-gutter-y: var(--mh-space-4);
 }
 
 .staff-reservation-results {
-  margin-block-start: 1.5rem;
-  padding-block-start: 1rem;
+  margin-block-start: var(--mh-space-6);
+  padding-block-start: var(--mh-space-4);
   border-block-start: var(--bs-border-width) solid var(--bs-border-color);
 }
 
