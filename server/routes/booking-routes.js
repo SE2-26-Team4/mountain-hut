@@ -17,6 +17,7 @@ import { buildBookingConfirmationEmail } from "../services/booking-confirmation-
 import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
 import { isValidCalendarDate } from "../services/date-validation.js";
+import { isValidEmailFormat } from "../services/email-validation.js";
 import {
   createBookingByStaff,
   createBookingForHiker,
@@ -606,7 +607,7 @@ router.post(
       if (
         hiker?.type !== "temporary" ||
         email.length > 254 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        !isValidEmailFormat(email)
       ) {
         throw new BookingError(
           "INVALID_HIKER",

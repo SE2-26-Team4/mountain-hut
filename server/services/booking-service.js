@@ -13,6 +13,7 @@ import { searchHikers } from "../dao/auth-dao.js";
 import { getMealSlotCapacity, getMealSlots } from "../dao/capacity-dao.js";
 
 import { getBookingDeadline } from "./booking-time.js";
+import { isValidEmailFormat } from "./email-validation.js";
 import { generateInitialPassword, hashPassword } from "./password.js";
 
 /**
@@ -528,7 +529,7 @@ function optionalText(value, field, maxLength) {
 function normalizeEmail(value) {
   const email = requireText(value, "Email", MAX_EMAIL_LENGTH).toLowerCase();
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!isValidEmailFormat(email)) {
     throw invalidHiker("A valid email address is required.");
   }
 
