@@ -241,17 +241,101 @@ docker info
 When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. The steps below use the default credentials.
 
 1. **Choose how to set up the booking schedule.**
-   - **Use the demo data.** Set both `SEED_DEMO_ACCOUNTS=true` and `SEED_DEMO_DATA=true` before starting the application with a fresh database. Continue to step 2 and sign in as the demo hiker. On the day the data is created, **My bookings** shows 3 upcoming, 3 past, and 3 cancelled bookings. To try a new booking, search for **Dinner** seven days after that first startup. Six guests can book across two tables. **Lunch** on the same date is fully booked. On the public **Menu** page (`/menu`), you can view set menus with dish photos for **Lunch** one day after that first startup and **Dinner** seven days after it. Restarting the application with the same database preserves your changes and keeps the original demo dates. To try the staff reservation list, sign in as the demo employee, open **Reservations**, and select **Lunch (12:00–13:00)** two days after the first startup to see 12 reservations, then search for `Anna` to choose from 10 matching hikers.
+   - **Use the demo data.** Set `SEED_DEMO_ACCOUNTS=true` and
+     `SEED_DEMO_DATA=true` before starting with a fresh database. Demo data
+     is created at the first startup. The dates below are relative to that
+     startup. Restarting with the same database preserves those dates and
+     any saved changes.
+     - **My bookings.** The demo hiker starts with 3 upcoming lunches
+       (1, 7, and 9 days after startup), 3 past lunches (3, 6, and 9 days
+       before startup), and 3 cancelled lunches (3, 6, and 12 days after
+       startup).
+     - **Tables & Slots.** **Demo table A** seats 2 and **Demo table B**
+       seats 4. Two days after startup, **Lunch** starts with 4 of 6 seats
+       booked. Seven days after startup, **Lunch** is fully booked and
+       **Dinner (19:00–20:00)** starts with 6 free seats across both tables.
+     - **Menu.** Menus with dish photos are available for **Lunch** one day
+       after startup and **Dinner** seven days after startup.
+     - **Reservations.** **Lunch (12:00–13:00)** two days after startup has
+       4 confirmed and 8 cancelled reservations. The seed includes 10 hikers
+       named Anna. Anna Riva’s demo contact details are
+       `anna.riva@example.com` and `+39000000043`.
 
-   - **Configure the schedule yourself.** Leave `SEED_DEMO_DATA=false`. On the home page, select **Sign in**, then **Are you an employee? Log in here**. Sign in with `employee@example.com` and password `EmployeeTest123!`. Open **Tables & Slots** and configure dining tables and meal slots for the date you want to book. Sign out when you are finished.
+     Continue to step 3 to use the application with demo data.
 
-   Staff can also create a hiker account from **Staff Booking**. Select **New**, enter the hiker’s details, and select **Create account**. With email delivery configured, the hiker receives a temporary password and must change it at first sign-in.
+   - **Configure the schedule yourself.** Leave `SEED_DEMO_DATA=false`.
+     Continue to step 3 to set up your schedule and use the application.
 
-2. **Choose how to test the booking as a hiker.**
-   - **To try booking without receiving emails**, select **Sign in** and use `hiker@example.com` with password `HikerTest123!`.
-   - **To receive booking emails**, use an email address whose inbox you can access. If staff created your account, select **Sign in** and enter the temporary password you received by email. Otherwise, select **Sign up** to create your own account.
+2. **Before continuing to step 3, keep these account and email details in mind.**
+   - If you use the demo hiker account (`hiker@example.com` /
+     `HikerTest123!`), you won’t receive booking emails. This account is
+     available when `SEED_DEMO_ACCOUNTS=true`.
+   - If you want to test booking emails, use an email address whose inbox
+     you can access. If staff created your account, use the temporary
+     password you received by email. You can also create your own account
+     with **Sign up**.
 
-3. **Make your first booking.** While signed in as a hiker, search for availability on the date you configured, select a meal slot, and confirm your reservation.
+   If you enabled demo data, check the meal dates in step 1 before
+   continuing to step 3.
+
+3. **Use the application.**
+   - **If you started with demo data**
+
+     **As a hiker**, sign in with the account described in step 2.
+     - **My bookings.** Review your upcoming, past, and cancelled bookings.
+     - **Book a meal.** Try booking **Dinner** seven days after the first
+       startup for 6 guests across two tables.
+     - **Menu.** Browse **Lunch** one day after startup and **Dinner**
+       seven days after startup.
+
+     **As an employee**, select **Sign in**, then **Are you an employee? Log in
+     here**. Use `employee@example.com` and `EmployeeTest123!`.
+     - **Tables & Slots.** Open **Table occupancy** for **Lunch** two days
+       after startup to see 4 of 6 seats booked. Check **Lunch** seven days
+       after startup for a fully booked slot.
+     - **Staff Booking.** Search for **Anna Riva (Demo)** and try booking
+       **Dinner** seven days after startup for 6 guests. Saving this booking
+       fills the dinner slot used in the hiker example.
+     - **Menu.** Review the menus for **Lunch** one day after startup and
+       **Dinner** seven days after startup.
+     - **Reservations.** Open **Lunch (12:00–13:00)** two days after startup.
+       Filter or sort reservations, or search for `Anna`, Anna Riva’s email,
+       or her phone number.
+       - Open **View details** for **Anna Riva (Demo)** and expand
+         **Previous table allocation**.
+       - Edit **Anna Rossi (Demo)**. Set **Guests** to 2, open
+         **Table allocation**, and manually move one guest from
+         **Demo table A** to **Demo table B**. With 3 guests, assign 2 to A
+         and 1 to B. Try 4 guests to see the capacity limit. Start each
+         example with the original allocation.
+       - Edit **Anna Conti (Demo)** to change an existing allergy or
+         **Anna Costa (Demo)** to add a dietary requirement.
+
+   - **If you started without demo data**
+
+     **As a hiker**, sign in by following the instructions in step 2 once
+     the employee has set up the schedule.
+     - **Book a meal.** Search for availability on a configured date,
+       select a meal slot, and confirm your reservation.
+     - **My bookings.** Review your reservation.
+     - **Menu.** Browse the menus added to the configured meal slots.
+
+     **As an employee**, sign in with your employee account. If demo accounts
+     are enabled, you can use the employee credentials above.
+     - **Tables & Slots.** Create dining tables, configure meal slots, and
+       assign tables to each slot. Use **Table occupancy** to check booked
+       and remaining seats.
+     - **Staff Booking.** Select **Existing** to book for a hiker already in
+       the system, or **Temporary** to book for someone without a sign-in
+       account. To register a hiker, select **New**, enter their details,
+       and select **Create account**. With email delivery configured, the
+       hiker receives a temporary password and changes it at first sign-in.
+     - **Menu.** Use **Add menu** or **Edit menu** on a meal slot in
+       **Tables & Slots** to manage its dishes and photos.
+     - **Reservations.** Filter or sort reservations, search by hiker, and
+       view booking details. Before the meal starts, edit a confirmed
+       reservation to change its party size, table allocation, or dietary
+       requirements.
 
 ## Environment configuration
 
