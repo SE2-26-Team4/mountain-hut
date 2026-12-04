@@ -2,15 +2,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
-import CapacityAPI from "../src/API/capacity-api.js";
-import CapacityFormModal from "../src/components/capacity/CapacityFormModal.jsx";
-import StaffCapacityPage from "../src/pages/StaffCapacityPage.jsx";
+import CapacityAPI from "../../src/API/capacity-api.js";
+import CapacityFormModal from "../../src/components/capacity/CapacityFormModal.jsx";
+import StaffCapacityPage from "../../src/pages/StaffCapacityPage.jsx";
 
-vi.mock("../src/contexts/auth-context.js", () => ({
+vi.mock("../../src/contexts/auth-context.js", () => ({
   useAuth: () => ({ user: { role: "employee", name: "Test Employee" } }),
 }));
 
-vi.mock("../src/components/capacity/StaffSidebar.jsx", () => ({
+vi.mock("../../src/components/capacity/StaffSidebar.jsx", () => ({
   default: () => null,
 }));
 

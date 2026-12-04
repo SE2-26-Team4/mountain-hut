@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import BookingAPI from "../src/API/booking-api.js";
-import EditBookingModal from "../src/components/booking/EditBookingModal.jsx";
-import CopyWeekModal from "../src/components/capacity/CopyWeekModal.jsx";
+import BookingAPI from "../../src/API/booking-api.js";
+import EditBookingModal from "../../src/components/booking/EditBookingModal.jsx";
+import CopyWeekModal from "../../src/components/capacity/CopyWeekModal.jsx";
 
 afterEach(() => {
   cleanup();

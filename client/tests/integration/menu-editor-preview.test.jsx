@@ -1,8 +1,8 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import MenuEditor from "../src/components/menu/MenuEditor.jsx";
-import MenuMarkdown from "../src/components/menu/MenuMarkdown.jsx";
+import MenuEditor from "../../src/components/menu/MenuEditor.jsx";
+import MenuMarkdown from "../../src/components/menu/MenuMarkdown.jsx";
 
 afterEach(cleanup);
 

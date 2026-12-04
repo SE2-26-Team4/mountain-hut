@@ -9,10 +9,10 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import MenuAPI from "../src/API/menu-api.js";
-import MenuPage from "../src/pages/MenuPage.jsx";
+import MenuAPI from "../../src/API/menu-api.js";
+import MenuPage from "../../src/pages/MenuPage.jsx";
 
-vi.mock("../src/contexts/auth-context.js", () => ({
+vi.mock("../../src/contexts/auth-context.js", () => ({
   useAuth: () => ({ user: null, isLoading: false, handleLogout: vi.fn() }),
 }));
 

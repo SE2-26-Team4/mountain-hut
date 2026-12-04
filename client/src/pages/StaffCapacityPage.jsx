@@ -152,6 +152,8 @@ function StaffCapacityContent({ user, onLogout }) {
                 <StaffTimeSlotsPanel
                   slots={staff.visibleMealSlots}
                   tables={staff.diningTables}
+                  occupancyBySlotId={staff.occupancyBySlotId}
+                  isLoadingOccupancy={staff.isLoadingOccupancy}
                   onAdd={staff.openNewSlotForm}
                   onCopyWeek={staff.openCopyWeek}
                   onAssign={staff.openAssignmentModal}

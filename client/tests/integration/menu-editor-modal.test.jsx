@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import MenuEditorModal from "../src/components/menu/MenuEditorModal.jsx";
+import MenuEditorModal from "../../src/components/menu/MenuEditorModal.jsx";
 
 const slot = {
   id: 42,

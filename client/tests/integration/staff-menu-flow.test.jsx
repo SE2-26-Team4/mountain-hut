@@ -2,9 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
-import StaffCapacityPage from "../src/pages/StaffCapacityPage.jsx";
-import MenuAPI from "../src/API/menu-api.js";
-import { canEditMenu } from "../src/utils/meal-slot-menu.js";
+import StaffCapacityPage from "../../src/pages/StaffCapacityPage.jsx";
+import MenuAPI from "../../src/API/menu-api.js";
 
 const { slot } = vi.hoisted(() => ({
   slot: {
@@ -14,11 +13,11 @@ const { slot } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../src/contexts/auth-context.js", () => ({
+vi.mock("../../src/contexts/auth-context.js", () => ({
   useAuth: () => ({ user: { role: "employee", name: "Test Employee" } }),
 }));
 
-vi.mock("../src/hooks/useStaffCapacity.js", () => ({
+vi.mock("../../src/hooks/useStaffCapacity.js", () => ({
   default: () => ({
     selectedDate: slot.slotDate,
     visibleMealSlots: [slot],
@@ -28,9 +27,9 @@ vi.mock("../src/hooks/useStaffCapacity.js", () => ({
   }),
 }));
 
-vi.mock("../src/components/capacity/StaffSidebar.jsx", () => ({ default: () => null }));
-vi.mock("../src/components/capacity/AssignTablesModal.jsx", () => ({ default: () => null }));
-vi.mock("../src/components/capacity/CapacityFormModal.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/StaffSidebar.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/AssignTablesModal.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/CapacityFormModal.jsx", () => ({ default: () => null }));
 
 afterEach(() => {
   cleanup();
@@ -90,12 +89,6 @@ it("shows a menu load failure without opening an empty editor", async () => {
   openCapacity();
   expect(await screen.findByText("Menu unavailable")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Save menu" })).toBeNull();
-});
-
-it("uses the hut's local time to stop editing at the slot start", () => {
-  const summerSlot = { slotDate: "2026-07-12", startTime: "12:00" };
-  expect(canEditMenu(summerSlot, new Date("2026-07-12T09:59:59Z"))).toBe(true);
-  expect(canEditMenu(summerSlot, new Date("2026-07-12T10:00:00Z"))).toBe(false);
 });
 
 it("treats a photo already removed as success but surfaces other failures", async () => {

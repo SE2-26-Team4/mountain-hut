@@ -2,8 +2,8 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import BookingAPI from "../src/API/booking-api.js";
-import BookingForm from "../src/components/booking/BookingForm.jsx";
+import BookingAPI from "../../src/API/booking-api.js";
+import BookingForm from "../../src/components/booking/BookingForm.jsx";
 
 const slot = {
   id: 42,
