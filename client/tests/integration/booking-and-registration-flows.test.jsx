@@ -618,3 +618,80 @@ describe("staff registration field limits", () => {
     expect(screen.queryByText("Could not create the account.")).toBeNull();
   });
 });
+
+it("blocks confirming a temporary booking when no seats remain", async () => {
+  BookingAPI.getAvailability.mockResolvedValue({
+    totalAvailableSeats: 0,
+    tables: [{ availableSeats: 0 }],
+  });
+  render(<StaffBookingForm onCancel={vi.fn()} />);
+
+  fireEvent.click(screen.getByRole("radio", { name: /Temporary/ }));
+  enter("First name", "Anna");
+  enter("Phone (optional)", "+39 333 123 4567");
+  expect(screen.getByLabelText("Phone (optional)").value).toBe(
+    "+39 333 123 4567",
+  );
+
+  enter("Date", slot.slotDate);
+  await screen.findByRole("option", { name: /Lunch/ });
+  enter("Meal slot", String(slot.id));
+  fireEvent.click(screen.getByRole("radio", { name: "No" }));
+
+  expect(
+    await screen.findByText("No seats are available for this meal slot."),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Confirm booking" }).disabled).toBe(
+    true,
+  );
+  expect(BookingAPI.createStaffBooking).not.toHaveBeenCalled();
+});
+
+it("validates the emergency contact on blur and includes it in staff registration", async () => {
+  const onRegister = vi.fn().mockResolvedValue(undefined);
+  render(<NewHikerModal show onHide={vi.fn()} onRegister={onRegister} />);
+  fillHiker("Email");
+
+  const name = screen.getByLabelText("Contact name");
+  fireEvent.blur(screen.getByLabelText("Notes (optional)"));
+  fireEvent.change(name, { target: { value: "Mario Rossi" } });
+
+  const phone = screen.getByLabelText("Phone number");
+  fireEvent.blur(phone);
+  expect(screen.getByText("Enter the contact's phone number.")).toBeTruthy();
+
+  enter("Phone number", "+39 333 765 4321");
+  expect(screen.queryByText("Enter the contact's phone number.")).toBeNull();
+  click("Create account");
+
+  await waitFor(() => {
+    expect(onRegister).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        emergencyContact: "Mario Rossi, +39 333 765 4321",
+      }),
+    );
+  });
+});
+
+it("ignores Enter in staff hiker search until the query has two characters", () => {
+  render(<StaffBookingForm onCancel={vi.fn()} />);
+  const search = screen.getByRole("searchbox");
+
+  fireEvent.change(search, { target: { value: "A" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+
+  expect(screen.getByRole("button", { name: "Search" }).disabled).toBe(true);
+  expect(BookingAPI.searchHikers).not.toHaveBeenCalled();
+});
+
+it("closes staff hiker registration from the header without sending the draft", () => {
+  const onHide = vi.fn();
+  const onRegister = vi.fn();
+  render(<NewHikerModal show onHide={onHide} onRegister={onRegister} />);
+  enter("First name", "Anna");
+
+  click("Close");
+
+  expect(onHide).toHaveBeenCalledTimes(1);
+  expect(onRegister).not.toHaveBeenCalled();
+});

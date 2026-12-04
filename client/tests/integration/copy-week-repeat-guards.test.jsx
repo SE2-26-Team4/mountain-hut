@@ -81,3 +81,20 @@ it("refreshes the preview when a repeated copy reports a conflict", async () => 
     expect(preview).toHaveBeenCalledTimes(callsBeforeCopy + 1);
   });
 });
+
+it("blocks a copy series that exceeds the supported calendar range", async () => {
+  const onCopyWeeks = vi.fn();
+  const { preview } = openCopy(onCopyWeeks);
+  await screen.findByText("2 weeks selected");
+
+  fireEvent.click(screen.getByLabelText("After a number of copies"));
+  const callsBefore = preview.mock.calls.length;
+  fireEvent.change(screen.getByLabelText("Number of copies"), {
+    target: { value: "500000" },
+  });
+
+  const copy = screen.getByRole("button", { name: "Copy 0 weeks" });
+  expect(copy.disabled).toBe(true);
+  expect(preview).toHaveBeenCalledTimes(callsBefore);
+  expect(onCopyWeeks).not.toHaveBeenCalled();
+});

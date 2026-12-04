@@ -109,3 +109,21 @@ it("keeps the current reservation visible if an older details request fails", as
   expect(screen.getByText("No assigned tables")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("warns about a failed confirmation email and keeps the reservation number visible", () => {
+  render(
+    <BookingConfirmationModal
+      reservation={{
+        ...reservation,
+        emailRecipient: "anna@example.com",
+        emailSent: false,
+      }}
+      onClose={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByRole("status").textContent).toBe(
+    "Your booking is confirmed, but the confirmation email could not be sent. Please keep your reservation number.",
+  );
+  expect(screen.getByText("#42")).toBeTruthy();
+});

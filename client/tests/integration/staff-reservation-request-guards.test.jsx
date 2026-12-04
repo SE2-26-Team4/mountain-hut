@@ -102,3 +102,19 @@ it("ignores short and duplicate hiker searches and clears feedback on query chan
   act(() => result.current.filters.hikerPicker.onQueryChange("Rossi"));
   expect(result.current.filters.hikerPicker.searchMessage).toBe("");
 });
+
+it("shows an empty result message for a valid hiker search", async () => {
+  vi.spyOn(BookingAPI, "listStaffReservations").mockResolvedValue([]);
+  const search = vi.spyOn(BookingAPI, "searchHikers").mockResolvedValue([]);
+  const { result } = renderHook(() => useStaffReservations());
+  await waitFor(() => expect(result.current.results.isLoading).toBe(false));
+
+  act(() => result.current.filters.hikerPicker.onQueryChange("Anna"));
+  await act(async () => result.current.filters.hikerPicker.onSearch());
+
+  expect(search).toHaveBeenCalledExactlyOnceWith("Anna");
+  expect(result.current.filters.hikerPicker.searchResults).toEqual([]);
+  expect(result.current.filters.hikerPicker.searchMessage).toBe(
+    "No hikers found. Try a different name, email or phone number.",
+  );
+});

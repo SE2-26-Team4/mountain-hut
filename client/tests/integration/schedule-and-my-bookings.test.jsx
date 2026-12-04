@@ -195,6 +195,13 @@ describe("schedule copy history", () => {
     click("Year");
     click("Next 12 months");
     click("Previous 12 months");
+    click("Month");
+    expect(
+      screen
+        .getByRole("button", { name: "Month" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    click("Year");
     click("Open January 2093");
     expect(
       screen

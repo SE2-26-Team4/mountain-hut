@@ -278,3 +278,44 @@ describe("staff page interactions", () => {
     expect(handleLogout).toHaveBeenCalledOnce();
   });
 });
+
+it("shows a loading state while the application resolves the session", () => {
+  open("/menu", { isLoading: true });
+
+  expect(screen.getByText("Loading Mountain Hut…").getAttribute("role")).toBe(
+    "status",
+  );
+  expect(screen.queryByRole("heading", { name: "Find a menu" })).toBeNull();
+});
+
+it.each([
+  ["Sign in", "/?signIn=1"],
+  ["Sign up", "/?signUp=1"],
+])(
+  "opens the corresponding home route when a menu visitor selects %s",
+  async (label, route) => {
+    const request = vi.fn().mockResolvedValue(Response.json({ mealSlots: [] }));
+    vi.stubGlobal("fetch", request);
+    open("/menu");
+
+    click(label);
+
+    await waitFor(() => expect(currentRoute()).toBe(route));
+  },
+);
+
+it("closes public mobile navigation when the viewport becomes desktop-sized", async () => {
+  open("/");
+  click("Open navigation");
+  expect(await screen.findByRole("dialog")).toBeTruthy();
+
+  const resize = media.addEventListener.mock.calls.find(
+    ([event]) => event === "change",
+  )[1];
+  act(() => {
+    media.matches = true;
+    resize();
+  });
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});

@@ -93,3 +93,74 @@ it("opens the normal booking form without checking availability automatically", 
   expect(screen.getByLabelText("Date").value).toBe("");
   expect(checkAvailability).not.toHaveBeenCalled();
 });
+
+it.each([
+  [true, "instant"],
+  [false, "smooth"],
+])(
+  "scrolls to available seats with reduced motion set to %s",
+  async (matches, behavior) => {
+    const matchMedia = vi.fn().mockReturnValue({ matches });
+    vi.stubGlobal("matchMedia", matchMedia);
+
+    try {
+      vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+      vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+        totalAvailableSeats: 4,
+        tables: [{ availableSeats: 4 }],
+        bookingClosesAt: slot.bookingClosesAt,
+        slotName: slot.name,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+      });
+
+      render(
+        <MemoryRouter>
+          <BookingForm
+            user={null}
+            initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+          />
+        </MemoryRouter>,
+      );
+
+      expect(
+        await screen.findByRole("button", { name: "Sign in to continue" }),
+      ).toBeTruthy();
+
+      const scroll = HTMLElement.prototype.scrollIntoView;
+      expect(matchMedia).toHaveBeenCalledWith(
+        "(prefers-reduced-motion: reduce)",
+      );
+      expect(scroll).toHaveBeenLastCalledWith({ behavior, block: "start" });
+      expect(
+        scroll.mock.contexts
+          .at(-1)
+          .classList.contains("mh-booking-availability-anchor"),
+      ).toBe(true);
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("explains that a preselected service no longer exists when opening an old menu link", async () => {
+  vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([]);
+  const availability = vi.spyOn(BookingAPI, "getAvailability");
+
+  render(
+    <MemoryRouter>
+      <BookingForm
+        user={null}
+        initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+      />
+    </MemoryRouter>,
+  );
+
+  expect(
+    await screen.findByText(
+      "This meal service is no longer available. Choose another service.",
+    ),
+  ).toBeTruthy();
+  expect(availability).not.toHaveBeenCalled();
+});

@@ -300,3 +300,24 @@ describe("public booking rejection paths", () => {
     expect(result.current.isBooking).toBe(false);
   });
 });
+
+it("shows mismatched passwords when leaving the confirmation field", () => {
+  const onSubmit = vi.fn();
+  render(
+    <ChangePasswordForm
+      isSubmitting={false}
+      errorMessage=""
+      onSubmit={onSubmit}
+      onSignOut={vi.fn()}
+    />,
+  );
+
+  enter("New password", "mountain hut test password");
+  enter("Confirm new password", "another test password");
+  expect(screen.queryByText("The passwords do not match.")).toBeNull();
+
+  fireEvent.blur(screen.getByLabelText("Confirm new password"));
+
+  expect(screen.getByText("The passwords do not match.")).toBeTruthy();
+  expect(onSubmit).not.toHaveBeenCalled();
+});

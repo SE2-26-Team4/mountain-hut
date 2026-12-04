@@ -519,3 +519,41 @@ describe("menu editor recovery and draft changes", () => {
     expect(screen.getByLabelText("Kiwi fruit").checked).toBe(true);
   });
 });
+
+it("dismisses the delete-menu confirmation from its header and keeps the editor open", async () => {
+  const onDelete = vi.fn();
+  renderMenuEditor({ onDelete });
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete menu" }));
+  const confirmation = within(
+    await screen.findByRole("dialog", { name: "Delete menu?" }),
+  );
+  fireEvent.click(confirmation.getByRole("button", { name: "Close" }));
+
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Delete menu?" })).toBeNull();
+  });
+  expect(screen.getByRole("button", { name: "Save menu" })).toBeTruthy();
+  expect(onDelete).not.toHaveBeenCalled();
+});
+
+it("includes notes typed into the menu editor when saving", async () => {
+  const { onSave } = renderMenuEditor();
+  fireEvent.click(screen.getByText("Menu notes (optional)"));
+
+  const editor = screen.getByRole("textbox", {
+    name: /menu.*markdown|menu text/i,
+  });
+  fireEvent.paste(editor, {
+    clipboardData: {
+      getData: (type) => (type === "text/plain" ? "Served with bread" : ""),
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save menu" }));
+
+  await waitFor(() => {
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ notes: "Served with bread" }),
+    );
+  });
+});

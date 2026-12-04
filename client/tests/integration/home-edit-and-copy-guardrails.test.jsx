@@ -331,3 +331,31 @@ describe("copy week guardrails", () => {
     );
   });
 });
+
+it("shows the current meal only once when it is also in the available slot list", async () => {
+  vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([
+    {
+      ...dinner,
+      id: booking.slotId,
+      slotDate: booking.bookingDate,
+      name: booking.slotName,
+      startTime: booking.slotStartTime,
+      endTime: booking.slotEndTime,
+    },
+  ]);
+
+  render(
+    <EditBookingModal booking={booking} onClose={vi.fn()} onSaved={vi.fn()} />,
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Date").disabled).toBe(false),
+  );
+
+  const select = screen.getByLabelText("Meal slot");
+  const current = [...select.options].filter(
+    (option) => option.value === String(booking.slotId),
+  );
+
+  expect(current).toHaveLength(1);
+  expect(select.value).toBe(String(booking.slotId));
+});
