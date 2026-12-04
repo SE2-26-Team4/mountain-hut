@@ -4,6 +4,7 @@ import {
   resetPasswordWithToken,
   savePasswordResetToken,
 } from "../dao/password-reset-dao.js";
+import { isValidEmailFormat } from "./email-validation.js";
 import {
   generateResetToken,
   getNewPasswordError,
@@ -61,7 +62,7 @@ export async function createPasswordResetRequest(email) {
   if (
     address.length === 0 ||
     address.length > MAX_EMAIL_LENGTH ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
+    !isValidEmailFormat(address)
   ) {
     throw new PasswordResetError(
       "INVALID_EMAIL",
