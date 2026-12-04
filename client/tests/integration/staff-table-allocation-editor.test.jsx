@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import StaffTableAllocationEditor from "../../src/components/staff-booking/StaffTableAllocationEditor.jsx";
@@ -57,7 +63,11 @@ it("prefills the assigned seats and shows available capacity", () => {
   expect(
     screen.getByRole("heading", { name: "Table allocation" }),
   ).toBeTruthy();
-  expect(screen.getByText("4 available for this booking")).toBeTruthy();
+  const tableARow = within(guestsAt("Table A").closest("li"));
+
+  expect(tableARow.getByText("Max seats for this booking:")).toBeTruthy();
+  expect(tableARow.getByText("4")).toBeTruthy();
+  expect(screen.getByText("4")).toBeTruthy();
   expect(guestsAt("Table A").value).toBe("2");
   expect(guestsAt("Table B").value).toBe("");
   expect(guestsAt("Table B").placeholder).toBe("0");
