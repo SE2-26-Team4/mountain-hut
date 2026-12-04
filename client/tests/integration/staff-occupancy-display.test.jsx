@@ -171,6 +171,68 @@ it.each(["slot", "occupancy"])(
   },
 );
 
+it("updates the selected table breakdown after occupancy reloads", async () => {
+  const panelProps = {
+    slots: [lunch],
+    tables: [table],
+    onAdd: vi.fn(),
+    onCopyWeek: vi.fn(),
+    onAssign: vi.fn(),
+    onOpenMenu: vi.fn(),
+    hasMenu: () => false,
+  };
+  const { rerender } = render(
+    <StaffTimeSlotsPanel
+      {...panelProps}
+      occupancyBySlotId={new Map([[lunch.id, occupancy(lunch, 2)]])}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "View table occupancy" }));
+  expect(await screen.findByRole("dialog", { name: "Table occupancy" })).toBeTruthy();
+
+  rerender(<StaffTimeSlotsPanel {...panelProps} isLoadingOccupancy />);
+  expect(screen.queryByRole("dialog", { name: "Table occupancy" })).toBeNull();
+  expect(screen.getByText("Loading…")).toBeTruthy();
+
+  rerender(
+    <StaffTimeSlotsPanel
+      {...panelProps}
+      occupancyBySlotId={new Map([[lunch.id, occupancy(lunch, 4)]])}
+    />,
+  );
+  const dialog = within(await screen.findByRole("dialog", { name: "Table occupancy" }));
+  const row = within(dialog.getByRole("row", { name: /table a/i }));
+  expect(row.getAllByRole("cell").map((cell) => cell.textContent))
+    .toEqual(["6", "4", "2"]);
+});
+
+it("keeps the table breakdown closed after a failed reload and later recovery", async () => {
+  const panelProps = {
+    slots: [lunch],
+    tables: [table],
+    onAdd: vi.fn(),
+    onCopyWeek: vi.fn(),
+    onAssign: vi.fn(),
+    onOpenMenu: vi.fn(),
+    hasMenu: () => false,
+  };
+  const currentOccupancy = new Map([[lunch.id, occupancy(lunch, 2)]]);
+  const { rerender } = render(
+    <StaffTimeSlotsPanel {...panelProps} occupancyBySlotId={currentOccupancy} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "View table occupancy" }));
+  expect(await screen.findByRole("dialog", { name: "Table occupancy" })).toBeTruthy();
+
+  rerender(<StaffTimeSlotsPanel {...panelProps} isLoadingOccupancy />);
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  rerender(<StaffTimeSlotsPanel {...panelProps} occupancyBySlotId={new Map()} />);
+  expect(screen.getByText("Occupancy unavailable")).toBeTruthy();
+  rerender(<StaffTimeSlotsPanel {...panelProps} occupancyBySlotId={currentOccupancy} />);
+
+  expect(screen.getByText("4 seats remaining")).toBeTruthy();
+  expect(screen.queryByRole("dialog", { name: "Table occupancy" })).toBeNull();
+});
+
 it.each([
   [true, "Loading…"],
   [false, "Occupancy unavailable"],
