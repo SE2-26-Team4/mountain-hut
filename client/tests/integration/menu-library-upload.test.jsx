@@ -169,3 +169,100 @@ it("keeps the photo in the library after a failed deletion and removes it on ret
   ).toBeTruthy();
   expect(library.queryByLabelText("Soup.jpg")).toBeNull();
 });
+
+it("validates file selections and restores the upload field after an unexpected failure", async () => {
+  const request = vi.fn(async (_url, options) => {
+    if (options.method === "POST") throw "Unexpected upload failure";
+    return Response.json({ images: [] });
+  });
+  vi.stubGlobal("fetch", request);
+
+  const scope = within(await openLibrary());
+  fireEvent.change(scope.getByLabelText("Upload image"), {
+    target: { files: [] },
+  });
+  expect(scope.queryByRole("alert")).toBeNull();
+
+  const large = new File([new Uint8Array(500 * 1024 + 1)], "large.png", {
+    type: "image/png",
+  });
+  upload(scope, large);
+
+  expect(scope.getByRole("alert").textContent).toContain("up to 500 KB");
+  expect(
+    request.mock.calls.some(([, options]) => options.method === "POST"),
+  ).toBe(false);
+
+  upload(scope, new File(["photo"], "Soup.png", { type: "image/png" }));
+  expect(await scope.findByText("Could not upload the image.")).toBeTruthy();
+  expect(scope.getByLabelText("Upload image").disabled).toBe(false);
+});
+
+it("removes a demo photo from the open library after a successful deletion", async () => {
+  const request = vi.fn(async (url, options) => {
+    if (options.method === "DELETE") {
+      return new Response(null, { status: 204 });
+    }
+
+    const images = url.endsWith("/demo/menu-images")
+      ? [{ id: "demo-soup", name: "Demo soup.jpg", src: "/images/soup.jpg" }]
+      : [];
+    return Response.json({ images });
+  });
+  vi.stubGlobal("fetch", request);
+
+  const library = within(await openLibrary());
+  fireEvent.click(
+    await library.findByRole("button", {
+      name: "Remove Demo soup.jpg from the library",
+    }),
+  );
+
+  const confirmation = within(
+    await screen.findByRole("dialog", { name: "Remove photo from library?" }),
+  );
+  fireEvent.click(
+    confirmation.getByRole("button", { name: "Remove from library" }),
+  );
+
+  expect(
+    await library.findByText("No images in the library yet."),
+  ).toBeTruthy();
+  expect(library.queryByLabelText("Demo soup.jpg")).toBeNull();
+  expect(request).toHaveBeenCalledWith(
+    expect.stringMatching(/\/menu-images\/demo-soup$/),
+    expect.objectContaining({ method: "DELETE" }),
+  );
+});
+
+it("closes the image removal confirmation and the library from their headers", async () => {
+  const request = vi.fn(async (url) =>
+    Response.json({
+      images: url.endsWith("/demo/menu-images")
+        ? []
+        : [{ id: "soup", name: "Soup.jpg" }],
+    }),
+  );
+  vi.stubGlobal("fetch", request);
+
+  const dialog = await openLibrary();
+  const library = within(dialog);
+  fireEvent.click(
+    await library.findByRole("button", {
+      name: "Remove Soup.jpg from the library",
+    }),
+  );
+
+  const confirmation = within(
+    await screen.findByRole("dialog", { name: "Remove photo from library?" }),
+  );
+  fireEvent.click(confirmation.getByRole("button", { name: "Close" }));
+
+  expect(library.getByLabelText("Soup.jpg")).toBeTruthy();
+  fireEvent.click(library.getByRole("button", { name: "Close" }));
+
+  expect(await screen.findByRole("button", { name: "Add photo" })).toBeTruthy();
+  expect(
+    request.mock.calls.some(([, options]) => options?.method === "DELETE"),
+  ).toBe(false);
+});
