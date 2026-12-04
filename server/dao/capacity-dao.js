@@ -560,7 +560,10 @@ async function readMealSlotOccupancy(
   { getAsync, allAsync },
 ) {
   // Validate the booking date format.
-  if (typeof bookingDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
+  if (
+    typeof bookingDate !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)
+  ) {
     return null;
   }
 
@@ -611,7 +614,9 @@ async function readMealSlotOccupancy(
 
   // Create a lookup map for booked seats by table ID.
   /** @type {Map<number, number>} */
-  const bookedMap = new Map(bookedByTable.map((row) => [row.tableId, row.bookedSeats]));
+  const bookedMap = new Map(
+    bookedByTable.map((row) => [row.tableId, row.bookedSeats]),
+  );
 
   // Normalize tables and calculate occupancy per table.
   /** @type {import('../models/models.js').TableOccupancyDTO[]} */
@@ -699,7 +704,6 @@ export async function getMealSlotOccupancyByDate(bookingDate) {
     return occupancy;
   });
 }
-
 
 /**
  * @param {TransactionQueries} queries

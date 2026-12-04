@@ -1159,7 +1159,10 @@ describe("meal slot occupancy monitoring", () => {
   });
 
   it("returns empty occupancy for a slot with no bookings", async () => {
-    const occupancy = await getMealSlotOccupancy(occupancyDate, occupancySlotId);
+    const occupancy = await getMealSlotOccupancy(
+      occupancyDate,
+      occupancySlotId,
+    );
 
     expect(occupancy).not.toBeNull();
     expect(occupancy.bookingDate).toBe(occupancyDate);
@@ -1219,10 +1222,12 @@ describe("meal slot occupancy monitoring", () => {
         [hikerId, occupancyDate, occupancySlotId, 3, "confirmed"],
       );
 
-      const bookingId = (await getAsync(
-        `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
-        [hikerId, occupancyDate, occupancySlotId],
-      )).id;
+      const bookingId = (
+        await getAsync(
+          `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
+          [hikerId, occupancyDate, occupancySlotId],
+        )
+      ).id;
 
       // Allocate 3 seats to table 1.
       await runAsync(
@@ -1231,7 +1236,10 @@ describe("meal slot occupancy monitoring", () => {
         [bookingId, table1Id, 3],
       );
 
-      const occupancy = await getMealSlotOccupancy(occupancyDate, occupancySlotId);
+      const occupancy = await getMealSlotOccupancy(
+        occupancyDate,
+        occupancySlotId,
+      );
 
       expect(occupancy.totalConfiguredSeats).toBe(10);
       expect(occupancy.totalBookedSeats).toBe(3);
@@ -1298,7 +1306,10 @@ describe("meal slot occupancy monitoring", () => {
         [bookingId, table1Id, 2],
       );
 
-      const occupancy = await getMealSlotOccupancy(occupancyDate, occupancySlotId);
+      const occupancy = await getMealSlotOccupancy(
+        occupancyDate,
+        occupancySlotId,
+      );
 
       expect(occupancy.totalBookedSeats).toBe(0);
       expect(occupancy.totalRemainingSeats).toBe(10);
@@ -1333,7 +1344,11 @@ describe("meal slot occupancy monitoring", () => {
         const hikerId = (
           await runAsync(
             "INSERT INTO users (full_name, role, is_temporary) VALUES (?, ?, ?)",
-            [`Multiple Booking Hiker ${Date.now()}-${Math.random()}`, "hiker", 1],
+            [
+              `Multiple Booking Hiker ${Date.now()}-${Math.random()}`,
+              "hiker",
+              1,
+            ],
           )
         ).lastID;
         hikerIds.push(hikerId);
@@ -1354,7 +1369,10 @@ describe("meal slot occupancy monitoring", () => {
         );
       }
 
-      const occupancy = await getMealSlotOccupancy(occupancyDate, occupancySlotId);
+      const occupancy = await getMealSlotOccupancy(
+        occupancyDate,
+        occupancySlotId,
+      );
 
       expect(occupancy.totalBookedSeats).toBe(3);
       expect(occupancy.totalRemainingSeats).toBe(7);
@@ -1403,10 +1421,12 @@ describe("meal slot occupancy monitoring", () => {
         [hikerId, occupancyDate, occupancySlotId, 10, "confirmed"],
       );
 
-      const bookingId = (await getAsync(
-        `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
-        [hikerId, occupancyDate, occupancySlotId],
-      )).id;
+      const bookingId = (
+        await getAsync(
+          `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
+          [hikerId, occupancyDate, occupancySlotId],
+        )
+      ).id;
 
       // Allocate all 4 seats to table 1 and all 6 seats to table 2.
       await runAsync(
@@ -1415,7 +1435,10 @@ describe("meal slot occupancy monitoring", () => {
         [bookingId, table1Id, 4, bookingId, table2Id, 6],
       );
 
-      const occupancy = await getMealSlotOccupancy(occupancyDate, occupancySlotId);
+      const occupancy = await getMealSlotOccupancy(
+        occupancyDate,
+        occupancySlotId,
+      );
 
       expect(occupancy.totalConfiguredSeats).toBe(10);
       expect(occupancy.totalBookedSeats).toBe(10);
@@ -1472,10 +1495,12 @@ describe("meal slot occupancy monitoring", () => {
         [hiker1Id, occupancyDate, occupancySlotId, 3, "confirmed"],
       );
 
-      const booking1Id = (await getAsync(
-        `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
-        [hiker1Id, occupancyDate, occupancySlotId],
-      )).id;
+      const booking1Id = (
+        await getAsync(
+          `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
+          [hiker1Id, occupancyDate, occupancySlotId],
+        )
+      ).id;
 
       await runAsync(
         `INSERT INTO booking_table_allocations (booking_id, table_id, seats_reserved)
@@ -1490,10 +1515,12 @@ describe("meal slot occupancy monitoring", () => {
         [hiker2Id, occupancyDate, occupancySlotId, 5, "cancelled"],
       );
 
-      const booking2Id = (await getAsync(
-        `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
-        [hiker2Id, occupancyDate, occupancySlotId],
-      )).id;
+      const booking2Id = (
+        await getAsync(
+          `SELECT id FROM bookings WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?`,
+          [hiker2Id, occupancyDate, occupancySlotId],
+        )
+      ).id;
 
       await runAsync(
         `INSERT INTO booking_table_allocations (booking_id, table_id, seats_reserved)
@@ -1501,7 +1528,10 @@ describe("meal slot occupancy monitoring", () => {
         [booking2Id, table2Id, 5],
       );
 
-      const occupancy = await getMealSlotOccupancy(occupancyDate, occupancySlotId);
+      const occupancy = await getMealSlotOccupancy(
+        occupancyDate,
+        occupancySlotId,
+      );
 
       // Only the confirmed booking should be counted.
       expect(occupancy.totalConfiguredSeats).toBe(10);
@@ -1528,10 +1558,10 @@ describe("meal slot occupancy monitoring", () => {
          )`,
         [hiker1Id, hiker2Id],
       );
-      await runAsync(
-        "DELETE FROM bookings WHERE hiker_id IN (?, ?)",
-        [hiker1Id, hiker2Id],
-      );
+      await runAsync("DELETE FROM bookings WHERE hiker_id IN (?, ?)", [
+        hiker1Id,
+        hiker2Id,
+      ]);
       await runAsync("DELETE FROM users WHERE id IN (?, ?)", [
         hiker1Id,
         hiker2Id,
@@ -1550,7 +1580,10 @@ describe("meal slot occupancy monitoring", () => {
     });
 
     try {
-      const occupancy = await getMealSlotOccupancy(noTablesDate, noTablesSlot.id);
+      const occupancy = await getMealSlotOccupancy(
+        noTablesDate,
+        noTablesSlot.id,
+      );
 
       expect(occupancy).not.toBeNull();
       expect(occupancy.tables).toEqual([]);
