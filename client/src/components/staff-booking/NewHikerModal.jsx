@@ -251,6 +251,7 @@ export default function NewHikerModal({
       onEntered={() => firstNameRef.current?.focus()}
       onExited={resetForm}
       centered
+      scrollable
       aria-labelledby="register-hiker-title"
     >
       {registration ? (
