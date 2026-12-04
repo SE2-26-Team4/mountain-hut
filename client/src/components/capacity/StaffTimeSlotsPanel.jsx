@@ -84,6 +84,13 @@ export default function StaffTimeSlotsPanel({
     ? occupancyBySlotId?.get(occupancySlot.id)
     : undefined;
 
+  if (
+    occupancySlotId !== null &&
+    (!occupancySlot || (!isLoadingOccupancy && !selectedOccupancy))
+  ) {
+    setOccupancySlotId(null);
+  }
+
   return (
     <section className="cap-panel cap-slots">
       <div className="cap-panel-heading cap-schedule-heading">
