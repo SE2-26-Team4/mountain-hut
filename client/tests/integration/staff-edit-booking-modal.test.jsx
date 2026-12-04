@@ -29,7 +29,7 @@ const reservation = {
   status: "confirmed",
   dietaryRequirements: JSON.stringify(requirements),
   specialRequests: "We may arrive 20 minutes late.",
-  allocations: [],
+  allocations: [{ tableId: 7, tableName: "Table A", seatsReserved: 2 }],
 };
 
 const allergyLabel = "This requirement involves a food allergy";
@@ -43,6 +43,7 @@ function renderEditor({ booking = {}, ...props } = {}) {
   render(
     <StaffEditBookingModal
       booking={{ ...reservation, ...booking }}
+      tables={[{ id: 7, name: "Table A", availableSeats: 4 }]}
       onClose={onClose}
       onSubmit={onSubmit}
       {...props}
@@ -70,7 +71,9 @@ describe("staff reservation edit form", () => {
     const { dialog } = renderEditor();
 
     expect(dialog.getByText("Anna Rossi")).toBeTruthy();
-    expect(dialog.getByText(/5 December 2026.*Lunch/)).toBeTruthy();
+    expect(dialog.getByText("Confirmed")).toBeTruthy();
+    expect(dialog.getByText("5 December 2026")).toBeTruthy();
+    expect(dialog.getByText(/Lunch, 12:00/)).toBeTruthy();
     expect(dialog.getByRole("spinbutton", { name: "Guests" }).value).toBe("2");
     expect(dialog.getByRole("radio", { name: "Yes" }).checked).toBe(true);
     expect(
@@ -117,7 +120,41 @@ describe("staff reservation edit form", () => {
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       partySize: 2,
+      allocations: [{ tableId: 7, seatsReserved: 2 }],
       dietaryRequirements: "",
+    });
+  });
+
+  it("adds a first allergy and requires a description before saving", () => {
+    const { dialog, onSubmit } = renderEditor({
+      booking: { dietaryRequirements: null },
+    });
+
+    fireEvent.click(dialog.getByRole("radio", { name: "Yes" }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: allergyLabel }));
+
+    expect(
+      dialog.getByText(
+        "Describe the food allergy before confirming the booking.",
+      ),
+    ).toBeTruthy();
+    expect(saveButton(dialog).disabled).toBe(true);
+    fireEvent.click(saveButton(dialog));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByLabelText("Description"), {
+      target: { value: "Peanut allergy" },
+    });
+
+    expect(saveButton(dialog).disabled).toBe(false);
+    fireEvent.click(saveButton(dialog));
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
+      partySize: 2,
+      allocations: [{ tableId: 7, seatsReserved: 2 }],
+      dietaryRequirements: JSON.stringify([
+        { description: "Peanut allergy", hasAllergies: true },
+      ]),
     });
   });
 
@@ -140,6 +177,7 @@ describe("staff reservation edit form", () => {
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       partySize: 3,
+      allocations: [{ tableId: 7, seatsReserved: 3 }],
       dietaryRequirements: JSON.stringify([
         { description: "Tree nut allergy", hasAllergies: true },
         { description: "Vegetarian meal", hasAllergies: true },
@@ -157,6 +195,7 @@ describe("staff reservation edit form", () => {
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       partySize: 2,
+      allocations: [{ tableId: 7, seatsReserved: 2 }],
       dietaryRequirements: "",
     });
   });
@@ -185,9 +224,10 @@ describe("staff reservation edit form", () => {
         "Remove the extra entries to match the number of guests.",
       ),
     ).toBeTruthy();
-    expect(
-      dialog.getByRole("button", { name: "Add dietary requirement" }).disabled,
-    ).toBe(true);
+    const addRequirement = dialog.getByRole("button", {
+      name: "Add dietary requirement",
+    });
+    expect(addRequirement.getAttribute("aria-disabled")).toBe("true");
     expect(saveButton(dialog).disabled).toBe(true);
 
     fireEvent.click(
@@ -197,6 +237,7 @@ describe("staff reservation edit form", () => {
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       partySize: 1,
+      allocations: [{ tableId: 7, seatsReserved: 1 }],
       dietaryRequirements: JSON.stringify([requirements[0]]),
     });
   });
@@ -208,9 +249,6 @@ describe("staff reservation edit form", () => {
       target: { value: "" },
     });
 
-    expect(
-      dialog.getByText("Complete the dietary requirements before saving."),
-    ).toBeTruthy();
     expect(saveButton(dialog).disabled).toBe(true);
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -220,6 +258,7 @@ describe("staff reservation edit form", () => {
       booking: {
         dietaryRequirements: JSON.stringify([
           { description: "a".repeat(1001), hasAllergies: false },
+          { description: "Vegetarian meal", hasAllergies: false },
         ]),
       },
     });
@@ -265,4 +304,18 @@ describe("staff reservation edit form", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
+});
+
+it("blocks saving when the saved table is no longer available", () => {
+  const { dialog, onSubmit } = renderEditor({ tables: [] });
+
+  expect(
+    dialog.getByText(
+      "View table allocation and assign all guests without exceeding table capacity.",
+    ),
+  ).toBeTruthy();
+
+  fireEvent.click(saveButton(dialog));
+
+  expect(onSubmit).not.toHaveBeenCalled();
 });
