@@ -11,7 +11,9 @@ export default function ReservationFilters({
   onDateChange,
   onServiceChange,
   status,
+  sortBy,
   onStatusChange,
+  onSortChange,
   hikerPicker,
 }) {
   return (
@@ -72,6 +74,23 @@ export default function ReservationFilters({
           </Form.Select>
         </Form.Group>
 
+        <Form.Group
+          as={Col}
+          xs={12}
+          sm={6}
+          lg={3}
+          controlId="reservations-sort"
+        >
+          <Form.Label>Sort by</Form.Label>
+          <Form.Select
+            value={sortBy}
+            onChange={(event) => onSortChange(event.target.value)}
+          >
+            <option value="meal-time">Meal time</option>
+            <option value="hiker">Hiker name (A–Z)</option>
+            <option value="status">Status (confirmed first)</option>
+          </Form.Select>
+        </Form.Group>
       </Row>
 
       <ExistingHikerPicker optional {...hikerPicker} />
