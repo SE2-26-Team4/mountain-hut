@@ -2564,7 +2564,8 @@ button.mh-add-dietary-requirement:focus-visible {
 .cap-slot-head {
   padding: var(--mh-cap-size-19) var(--mh-cap-size-6) var(--mh-cap-size-12);
   color: var(--cap-muted);
-  font-size: var(--mh-cap-size-13);
+  font-size: var(--mh-table-heading-font-size);
+  font-weight: var(--mh-weight-medium);
 }
 
 .cap-slot-row {
@@ -2828,13 +2829,14 @@ button.mh-add-dietary-requirement:focus-visible {
 .cap-slot-row .cap-slot-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--mh-cap-size-8);
+  gap: var(--mh-cap-size-6) var(--mh-cap-size-8);
 }
 
 .cap-slot-row .cap-slot-actions .cap-outline {
   width: 100%;
   min-width: 0;
   white-space: normal;
+  text-align: center;
 }
 
 @container time-slots (width > 600px) {
@@ -2857,7 +2859,7 @@ button.mh-add-dietary-requirement:focus-visible {
 
 @container time-slots (420px <= width <= 600px) {
   .cap-slot-row .cap-slot-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
