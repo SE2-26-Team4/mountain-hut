@@ -127,7 +127,7 @@ async function createStaffBooking(booking) {
 /**
  * Lists staff reservations. Both filters are optional and combined by the API.
  * @param {{ bookingDate?: string, slotId?: number }} [filters]
- * @returns {Promise<object[]>}
+ * @returns {Promise<import('../models/models.js').StaffReservationDTO[]>}
  */
 async function listStaffReservations({ bookingDate, slotId } = {}) {
   const query = new URLSearchParams();
@@ -135,7 +135,7 @@ async function listStaffReservations({ bookingDate, slotId } = {}) {
   if (slotId !== undefined) query.set("slotId", String(slotId));
 
   const suffix = query.size ? `?${query}` : "";
-  /** @type {{ bookings: object[] }} */
+  /** @type {{ bookings: import('../models/models.js').StaffReservationDTO[] }} */
   const data = await request(`/staff/bookings${suffix}`);
   return data.bookings;
 }
@@ -143,10 +143,10 @@ async function listStaffReservations({ bookingDate, slotId } = {}) {
 /**
  * Reads a reservation with its current table allocations for the staff editor.
  * @param {number} bookingId
- * @returns {Promise<object>}
+ * @returns {Promise<import('../models/models.js').StaffReservationDetailsDTO>}
  */
 async function getStaffReservation(bookingId) {
-  /** @type {{ booking: object }} */
+  /** @type {{ booking: import('../models/models.js').StaffReservationDetailsDTO }} */
   const data = await request(`/staff/bookings/${bookingId}`);
   return data.booking;
 }

@@ -1,0 +1,119 @@
+import { useEffect, useState } from "react";
+
+import BookingAPI from "../API/booking-api.js";
+import { formatMealSlot } from "../utils/format-meal-slot.js";
+
+/** @typedef {import("../models/models.js").HikerDTO} Hiker */
+/** @typedef {import("../models/models.js").StaffReservationDTO} Reservation */
+
+function todayAtTheHut() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Rome",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const value = (/** @type {Intl.DateTimeFormatPartTypes} */ type) =>
+    parts.find((part) => part.type === type)?.value;
+
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+export default function useStaffReservations() {
+  const [bookingDate, setBookingDate] = useState(todayAtTheHut);
+  const [slotId, setSlotId] = useState("");
+  const [reservations, setReservations] = useState(/** @type {Reservation[]} */ ([]));
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedHiker, setSelectedHiker] = useState(/** @type {Hiker | null} */ (null));
+  const [hikerSearch, setHikerSearch] = useState("");
+  const [searchResults, setSearchResults] = useState(/** @type {Hiker[]} */ ([]));
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchMessage, setSearchMessage] = useState("");
+
+  useEffect(() => {
+    if (!bookingDate) return;
+    let active = true;
+
+    BookingAPI.listStaffReservations({ bookingDate })
+      .then((bookings) => {
+        if (active) setReservations(bookings);
+      })
+      .catch(() => {
+        if (active) setError("Could not load reservations for this date.");
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [bookingDate]);
+
+  /** @param {string} nextDate */
+  function changeDate(nextDate) {
+    if (nextDate === bookingDate) return;
+    setBookingDate(nextDate);
+    setSlotId("");
+    setReservations([]);
+    setError("");
+    setIsLoading(Boolean(nextDate));
+  }
+
+  /** @param {string} query */
+  function changeHikerQuery(query) {
+    setHikerSearch(query);
+    setSearchResults([]);
+    setSearchMessage("");
+  }
+
+  async function searchHikers() {
+    const query = hikerSearch.trim();
+    if (query.length < 2 || isSearching) return;
+
+    changeHikerQuery(hikerSearch);
+    setIsSearching(true);
+    try {
+      const hikers = await BookingAPI.searchHikers(query);
+      setSearchResults(hikers);
+      if (hikers.length === 0) setSearchMessage("No hikers found. Try a different name, email or phone number.");
+    } catch {
+      setSearchMessage("Could not search hikers. Please try again.");
+    } finally {
+      setIsSearching(false);
+    }
+  }
+
+  const services = new Map(
+    reservations.map((booking) => [booking.slotId, formatMealSlot(booking) || booking.slotName]),
+  );
+  const matchingReservations = reservations.filter((booking) =>
+    (!slotId || String(booking.slotId) === slotId) &&
+    (!selectedHiker || booking.hikerId === selectedHiker.id)
+  );
+
+  return {
+    filters: {
+      bookingDate,
+      slotId,
+      services,
+      isLoading,
+      onDateChange: changeDate,
+      onServiceChange: setSlotId,
+      hikerPicker: {
+        selectedHiker,
+        searchResults,
+        hikerSearch,
+        isSearching,
+        searchMessage,
+        onSearch: searchHikers,
+        onQueryChange: changeHikerQuery,
+        onSelect: (/** @type {Hiker | null} */ hiker) => {
+          setSelectedHiker(hiker);
+          changeHikerQuery("");
+        },
+      },
+    },
+    results: { bookingDate, isLoading, error, reservations: matchingReservations },
+  };
+}

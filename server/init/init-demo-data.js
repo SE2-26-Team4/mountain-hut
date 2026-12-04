@@ -1,5 +1,6 @@
 import { withTransaction } from "../db.js";
 import { insertDemoMenu } from "./demo-menus.js";
+import { createStaffReservationsDemo } from "./demo-reservations.js";
 
 const hutDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Rome",
@@ -137,6 +138,14 @@ async function createDemoSchedule(queries, hikerId, now) {
       [booking.lastID, tableId, partySize],
     );
   }
+
+  await createStaffReservationsDemo(
+    queries,
+    getDemoDate(now, 2),
+    now.toISOString(),
+    smallTable.lastID,
+    largeTable.lastID,
+  );
 
   // Both tables are available for the split-seating demo.
   const dinner = await queries.runAsync(
