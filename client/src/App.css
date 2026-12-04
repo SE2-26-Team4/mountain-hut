@@ -5549,3 +5549,35 @@ details > summary {
     width: 100%;
   }
 }
+
+/* ==========================================================================
+   StaffTableAllocationEditor — components/staff-booking/StaffTableAllocationEditor.jsx
+   ========================================================================== */
+
+.staff-table-allocation {
+  min-width: 0;
+}
+
+.staff-table-allocation-list {
+  margin-block: 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.staff-table-allocation-row {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-block-end: var(--mh-border-width) solid var(--mh-border);
+}
+
+.staff-table-allocation-name {
+  font-weight: var(--mh-weight-medium);
+}
+
+@media (min-width: 750.01px) {
+  .staff-table-allocation-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(8rem, 1fr);
+    align-items: start;
+  }
+}

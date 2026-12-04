@@ -23,12 +23,18 @@ function todayAtTheHut() {
 export default function useStaffReservations() {
   const [bookingDate, setBookingDate] = useState(todayAtTheHut);
   const [slotId, setSlotId] = useState("");
-  const [reservations, setReservations] = useState(/** @type {Reservation[]} */ ([]));
+  const [reservations, setReservations] = useState(
+    /** @type {Reservation[]} */ ([]),
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selectedHiker, setSelectedHiker] = useState(/** @type {Hiker | null} */ (null));
+  const [selectedHiker, setSelectedHiker] = useState(
+    /** @type {Hiker | null} */ (null),
+  );
   const [hikerSearch, setHikerSearch] = useState("");
-  const [searchResults, setSearchResults] = useState(/** @type {Hiker[]} */ ([]));
+  const [searchResults, setSearchResults] = useState(
+    /** @type {Hiker[]} */ ([]),
+  );
   const [isSearching, setIsSearching] = useState(false);
   const [searchMessage, setSearchMessage] = useState("");
 
@@ -47,7 +53,9 @@ export default function useStaffReservations() {
         if (active) setIsLoading(false);
       });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [bookingDate]);
 
   /** @param {string} nextDate */
@@ -76,7 +84,10 @@ export default function useStaffReservations() {
     try {
       const hikers = await BookingAPI.searchHikers(query);
       setSearchResults(hikers);
-      if (hikers.length === 0) setSearchMessage("No hikers found. Try a different name, email or phone number.");
+      if (hikers.length === 0)
+        setSearchMessage(
+          "No hikers found. Try a different name, email or phone number.",
+        );
     } catch {
       setSearchMessage("Could not search hikers. Please try again.");
     } finally {
@@ -84,12 +95,31 @@ export default function useStaffReservations() {
     }
   }
 
+  /** @param {import("../models/models.js").BookingDTO} savedBooking */
+  function applySavedReservation(savedBooking) {
+    setReservations((current) =>
+      current.map((booking) =>
+        booking.id === savedBooking.id
+          ? {
+              ...booking,
+              partySize: savedBooking.partySize,
+              status: savedBooking.status,
+            }
+          : booking,
+      ),
+    );
+  }
+
   const services = new Map(
-    reservations.map((booking) => [booking.slotId, formatMealSlot(booking) || booking.slotName]),
+    reservations.map((booking) => [
+      booking.slotId,
+      formatMealSlot(booking) || booking.slotName,
+    ]),
   );
-  const matchingReservations = reservations.filter((booking) =>
-    (!slotId || String(booking.slotId) === slotId) &&
-    (!selectedHiker || booking.hikerId === selectedHiker.id)
+  const matchingReservations = reservations.filter(
+    (booking) =>
+      (!slotId || String(booking.slotId) === slotId) &&
+      (!selectedHiker || booking.hikerId === selectedHiker.id),
   );
 
   return {
@@ -114,6 +144,12 @@ export default function useStaffReservations() {
         },
       },
     },
-    results: { bookingDate, isLoading, error, reservations: matchingReservations },
+    applySavedReservation,
+    results: {
+      bookingDate,
+      isLoading,
+      error,
+      reservations: matchingReservations,
+    },
   };
 }
