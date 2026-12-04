@@ -23,6 +23,7 @@ import {
   findHikers,
   getMealSlotAvailability,
   registerHikerByStaff,
+  updateBookingByStaff,
 } from "../services/booking-service.js";
 import {
   getHikerForInitialPasswordResend,
@@ -654,6 +655,26 @@ router.post(
   }),
 );
 
+router.put(
+  "/staff/bookings/:id",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const rawBookingId = req.params.id;
+    const bookingId = Number(rawBookingId);
+
+    if (
+      typeof rawBookingId !== "string" ||
+      !/^[1-9]\d*$/.test(rawBookingId) ||
+      !Number.isSafeInteger(bookingId)
+    ) {
+      throw new BookingError("INVALID_BOOKING", "A valid booking ID is required.");
+    }
+
+    const booking = await updateBookingByStaff(bookingId, req.body);
+    return res.status(200).json({ booking });
+  }),
+);
+
 /* ERROR HANDLING */
 
 /** @type {import('express').ErrorRequestHandler} */
@@ -672,6 +693,7 @@ const handleBookingError = (error, _req, res, next) => {
       case "INVALID_BOOKING":
       case "INVALID_PARTY_SIZE":
       case "INVALID_HIKER":
+      case "INVALID_TABLE_ASSIGNMENT":
         status = 400;
         break;
 

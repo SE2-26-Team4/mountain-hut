@@ -15,6 +15,16 @@
  */
 
 /**
+ * Complete staff update. Allergy flags are included in dietaryRequirements
+ * as a JSON list of { description, hasAllergies } entries.
+ *
+ * @typedef {Object} UpdateStaffBookingDetailsDTO
+ * @property {number} partySize
+ * @property {string} dietaryRequirements
+ * @property {BookingTableAllocationDTO[]} [allocations]
+ */
+
+/**
  * @typedef {Object} BookingDTO
  * @property {number} id
  * @property {number} hikerId
