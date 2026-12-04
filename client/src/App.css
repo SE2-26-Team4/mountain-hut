@@ -5355,6 +5355,12 @@ details > summary {
   --bs-gutter-y: 1rem;
 }
 
+@media (min-width: 750.01px) {
+  .staff-reservation-filters {
+    max-width: 34rem;
+  }
+}
+
 .staff-reservation-results {
   margin-block-start: 1.5rem;
   padding-block-start: 1rem;
