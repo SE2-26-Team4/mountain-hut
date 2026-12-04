@@ -146,6 +146,7 @@ it('serves production pages and assets without masking missing APIs or files', a
 
   expect(assetResponse.status).toBe(200);
   expect(assetResponse.text).toBe(stylesheet);
+  expect(assetResponse.headers['x-powered-by']).toBeUndefined();
   expect(sessionRequests).not.toHaveBeenCalled();
 
   const healthResponse = await request(app).get('/api/health');

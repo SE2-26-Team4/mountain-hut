@@ -15,6 +15,7 @@ import menuRoutes from "./routes/menu-routes.js";
 import passwordResetRoutes from "./routes/password-reset-routes.js";
 
 const app = express();
+app.disable("x-powered-by");
 
 /* JSON AND CORS */
 
