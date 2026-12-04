@@ -134,7 +134,7 @@ export default function ExistingHikerPicker({
           )}
 
           {searchMessage && (
-            <p className="staff-search-feedback" role="status">
+            <p className="staff-search-feedback my-3" role="status">
               {searchMessage}
             </p>
           )}
