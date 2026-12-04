@@ -4,6 +4,8 @@ import { Alert, Button, Modal } from "react-bootstrap";
 import BookingAPI, { BookingApiError } from "../../API/booking-api.js";
 import StaffEditBookingModal from "../staff-booking/StaffEditBookingModal.jsx";
 import { isBeforeMealSlotStart } from "../../utils/meal-slot-menu.js";
+import CapacityAPI from "../../API/capacity-api.js";
+import { getAllocationTables } from "../../utils/staff-table-allocation.js";
 
 /**
  * @param {{
@@ -18,6 +20,9 @@ export default function ReservationEditDialog({ bookingId, onClose, onSaved }) {
       null
     ),
   );
+  const [tables, setTables] = useState(
+    /** @type {import("../../utils/staff-table-allocation.js").AllocationTable[]} */ ([]),
+  );
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -27,7 +32,7 @@ export default function ReservationEditDialog({ bookingId, onClose, onSaved }) {
     let active = true;
 
     BookingAPI.getStaffReservation(bookingId)
-      .then((details) => {
+      .then(async (details) => {
         if (!active) return;
 
         if (details.status !== "confirmed") {
@@ -45,6 +50,17 @@ export default function ReservationEditDialog({ bookingId, onClose, onSaved }) {
           return;
         }
 
+        const occupancy = await CapacityAPI.getOccupancy(details.bookingDate);
+        if (!active) return;
+
+        const slot = occupancy.find(({ slotId }) => slotId === details.slotId);
+        if (!slot) {
+          setLoadError("Could not load tables for this meal service.");
+          return;
+        }
+
+        setTables(getAllocationTables(slot.tables, details.allocations));
+
         setBooking(details);
       })
       .catch(() => {
@@ -56,7 +72,7 @@ export default function ReservationEditDialog({ bookingId, onClose, onSaved }) {
     };
   }, [bookingId]);
 
-  /** @param {{ partySize: number, dietaryRequirements: string }} details */
+  /** @param {import("../../models/models.js").UpdateStaffBookingDetailsDTO} details */
   async function saveReservation(details) {
     if (savingRef.current) return;
 
@@ -86,6 +102,7 @@ export default function ReservationEditDialog({ bookingId, onClose, onSaved }) {
     return (
       <StaffEditBookingModal
         booking={booking}
+        tables={tables}
         onClose={onClose}
         onSubmit={saveReservation}
         saving={saving}
