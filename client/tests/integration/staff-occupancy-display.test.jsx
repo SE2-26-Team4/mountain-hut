@@ -100,6 +100,17 @@ it("distinguishes partial, full, unassigned and inactive occupancy and preserves
   expect(screen.queryByText("4 seats remaining")).toBeNull();
 });
 
+it("marks a slot fully booked only when it has configured seats to fill", () => {
+  renderSlots({
+    slots: [lunch],
+    occupancyBySlotId: new Map([[lunch.id, occupancy(lunch, 0, 0)]]),
+  });
+
+  expect(screen.getByText("0 seats remaining")).toBeTruthy();
+  expect(screen.getByText("Assigned")).toBeTruthy();
+  expect(screen.queryByText("Fully booked")).toBeNull();
+});
+
 it("opens the selected slot's table breakdown", async () => {
   renderSlots({
     slots: [lunch],
