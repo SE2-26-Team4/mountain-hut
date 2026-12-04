@@ -12,7 +12,7 @@ export default function StaffReservationsPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const handleSignOut = async () => {
     await handleLogout();
-    navigate("/", { replace: true });
+    await navigate("/", { replace: true });
   };
 
   if (isLoading) {
@@ -35,7 +35,11 @@ export default function StaffReservationsPage() {
         <StaffSidebar user={user} onLogout={handleSignOut} />
       </Col>
 
-      <Col as="main" className="cap-main" aria-labelledby="staff-reservations-title">
+      <Col
+        as="main"
+        className="cap-main"
+        aria-labelledby="staff-reservations-title"
+      >
         <div className="cap-navigation-toolbar">
           <button
             type="button"
