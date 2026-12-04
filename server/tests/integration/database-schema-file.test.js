@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { it } from 'vitest';
+import { expect, it } from 'vitest';
 
 // Allow child-process execution to be awaited.
 const execFileAsync = promisify(execFile);
@@ -64,28 +64,21 @@ it('rejects initialization when the SQL schema file is missing', async () => {
       'mountain-hut-schema.sql',
     );
 
-    // Create a script that checks the rejection and always closes the database.
+    // Create a script that reports initialization errors and closes the database.
     await writeFile(
       scriptPath,
       `
-        import assert from 'node:assert/strict';
-
         import database, {
           initializeDatabase,
         } from './db.js';
 
         try {
-          // Verify that initialization reports the missing schema's exact path.
-          await assert.rejects(
-            () => initializeDatabase(),
-            {
-              message: ${JSON.stringify(
-                `Database schema file not found: ${expectedSchemaPath}`,
-              )},
-            }
-          );
+          try {
+            await initializeDatabase();
+          } catch (error) {
+            process.stdout.write(error.message);
+          }
         } finally {
-          // Close the connection even if the assertion fails.
           await new Promise((resolve, reject) => {
             database.close((error) => {
               if (error) {
@@ -101,7 +94,7 @@ it('rejects initialization when the SQL schema file is missing', async () => {
     );
 
     // Run the check in a separate process with a dedicated test database.
-    await execFileAsync(process.execPath, [scriptPath], {
+    const { stdout } = await execFileAsync(process.execPath, [scriptPath], {
       env: {
         ...process.env,
         NODE_ENV: 'test',
@@ -110,6 +103,8 @@ it('rejects initialization when the SQL schema file is missing', async () => {
       },
       timeout: 10000,
     });
+
+    expect(stdout).toBe(`Database schema file not found: ${expectedSchemaPath}`);
   } finally {
     // Remove the temporary files and database even if the check fails.
     await rm(temporaryDirectory, {
@@ -137,7 +132,6 @@ it('defines the same menu table and constraints in the SQL schema file', async (
       VALUES ('2099-01-01', 'Lunch', '12:00', '13:00')`);
     await exec(`INSERT INTO meal_slot_menus (slot_id, content)
       VALUES (1, 'Soup')`);
-    const { expect } = await import('vitest');
     expect(await get('SELECT content FROM meal_slot_menus')).toEqual({ content: 'Soup' });
     await expect(exec('INSERT INTO meal_slot_menus (slot_id) VALUES (1)'))
       .rejects.toThrow();
