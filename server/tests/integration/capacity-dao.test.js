@@ -63,6 +63,52 @@ afterAll(async () => {
 });
 
 describe("meal-slot and dining-table data access", () => {
+  it("preserves a past slot and its menu when copying a weekly schedule", async () => {
+    const sourceWeekStart = "2020-01-06";
+    const destinationWeekStart = "2020-01-13";
+    const sourceName = `Copy source ${uniqueSuffix}`;
+    const destinationName = `Historical lunch ${uniqueSuffix}`;
+    const menuContent = "**Polenta**\n- Mountain cheese";
+
+    try {
+      await runAsync(
+        `INSERT INTO meal_slots (slot_date, name, start_time, end_time)
+         VALUES (?, ?, '12:00', '13:00')`,
+        [sourceWeekStart, sourceName],
+      );
+
+      const destination = await runAsync(
+        `INSERT INTO meal_slots (slot_date, name, start_time, end_time)
+         VALUES (?, ?, '12:00', '13:00')`,
+        [destinationWeekStart, destinationName],
+      );
+
+      await runAsync(
+        "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+        [destination.lastID, menuContent],
+      );
+
+      await expect(
+        copyWeeklySchedule({ sourceWeekStart, destinationWeekStart }),
+      ).rejects.toThrow(/contains a menu for a meal that has already started/);
+
+      expect(
+        await getAsync(
+          `SELECT s.name, m.content
+           FROM meal_slots AS s
+           JOIN meal_slot_menus AS m ON m.slot_id = s.id
+           WHERE s.id = ?`,
+          [destination.lastID],
+        ),
+      ).toEqual({ name: destinationName, content: menuContent });
+    } finally {
+      await runAsync("DELETE FROM meal_slots WHERE name IN (?, ?)", [
+        sourceName,
+        destinationName,
+      ]);
+    }
+  });
+
   it("copies a weekly schedule with new slots and table assignments", async () => {
     const suffix = `${Date.now()}-${Math.random()}`;
     const table = await createDiningTable({

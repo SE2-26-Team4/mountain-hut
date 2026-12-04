@@ -1,3 +1,4 @@
+import { getMealStartTimestamp } from "../services/booking-time.js";
 import { withTransaction } from "../db.js";
 
 /**
@@ -953,13 +954,34 @@ async function copyWeekWithinTransaction(
     throw error;
   }
 
+  /** @type {Array<{ id: number, slotDate: string, startTime: string, hasMenu: number }>} */
   const destinationSlots = await allAsync(
-    `SELECT id
-       FROM meal_slots
-       WHERE slot_date >= ?
-         AND slot_date < ?`,
+    `SELECT
+       s.id,
+       s.slot_date AS slotDate,
+       s.start_time AS startTime,
+       EXISTS (
+         SELECT 1 FROM meal_slot_menus AS m WHERE m.slot_id = s.id
+       ) AS hasMenu
+     FROM meal_slots AS s
+     WHERE s.slot_date >= ?
+       AND s.slot_date < ?`,
     [destinationWeekStart, destinationWeekEnd],
   );
+
+  const now = Date.now();
+  const hasHistoricalMenu = destinationSlots.some(
+    ({ slotDate, startTime, hasMenu }) =>
+      hasMenu && getMealStartTimestamp(slotDate, startTime) <= now,
+  );
+
+  if (hasHistoricalMenu) {
+    const error = new CapacityConflictError();
+    error.message =
+      `The week starting ${destinationWeekStart} contains a menu for a meal ` +
+      "that has already started and cannot be replaced.";
+    throw error;
+  }
 
   if (destinationSlots.length > 0) {
     const destinationIds = destinationSlots.map((slot) => slot.id);
