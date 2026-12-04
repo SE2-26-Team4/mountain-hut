@@ -23,6 +23,7 @@ function todayAtTheHut() {
 export default function useStaffReservations() {
   const [bookingDate, setBookingDate] = useState(todayAtTheHut);
   const [slotId, setSlotId] = useState("");
+  const [status, setStatus] = useState("");
   const [reservations, setReservations] = useState(
     /** @type {Reservation[]} */ ([]),
   );
@@ -119,8 +120,10 @@ export default function useStaffReservations() {
   const matchingReservations = reservations.filter(
     (booking) =>
       (!slotId || String(booking.slotId) === slotId) &&
-      (!selectedHiker || booking.hikerId === selectedHiker.id),
+      (!selectedHiker || booking.hikerId === selectedHiker.id) &&
+      (!status || booking.status === status),
   );
+
 
   return {
     filters: {
@@ -130,6 +133,8 @@ export default function useStaffReservations() {
       isLoading,
       onDateChange: changeDate,
       onServiceChange: setSlotId,
+      status,
+      onStatusChange: setStatus,
       hikerPicker: {
         selectedHiker,
         searchResults,
