@@ -12,12 +12,13 @@ const hutClock = new Intl.DateTimeFormat("en-GB", {
  * @param {Pick<import("../models/models.js").MealSlotDTO, "slotDate" | "startTime">} slot
  * @param {Date} [now]
  */
-export function canEditMenu(slot, now = new Date()) {
+export function isBeforeMealSlotStart(slot, now = new Date()) {
   const parts = Object.fromEntries(
     hutClock.formatToParts(now).map(({ type, value }) => [type, value]),
   );
   const currentTime = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 
-  // [REQUIREMENT] MH-10: Staff can edit a menu only before its meal slot starts.
   return `${slot.slotDate}T${slot.startTime}` > currentTime;
 }
+
+export { isBeforeMealSlotStart as canEditMenu };
