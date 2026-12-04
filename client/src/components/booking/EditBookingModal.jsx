@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Form, Modal } from "react-bootstrap";
+import { Form, Modal } from "react-bootstrap";
 
 import BookingAPI from "../../API/booking-api.js";
 import {
@@ -261,24 +261,24 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
           >
             {saveBlockedReason}
           </div>
-          <Button
+          <button
             type="button"
-            variant="outline-secondary"
+            className="cap-outline"
             onClick={onClose}
             disabled={saving}
           >
             Cancel
-          </Button>
-          <Button
+          </button>
+          <button
             type="submit"
-            variant="primary"
+            className="cap-primary booking-edit-save"
             disabled={cannotSave}
             aria-describedby={
               saveBlockedReason ? "edit-booking-save-help" : undefined
             }
           >
             {saving ? "Saving…" : "Save changes"}
-          </Button>
+          </button>
         </Modal.Footer>
       </Form>
     </Modal>

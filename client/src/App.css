@@ -1576,7 +1576,8 @@ button.mh-add-dietary-requirement:focus-visible {
 }
 
 .copy-calendar .cap-primary:disabled,
-.cap-reuse-controls > .cap-primary:disabled {
+.cap-reuse-controls > .cap-primary:disabled,
+.modal-footer > .booking-edit-save:disabled {
   background: var(--cap-orange);
   border-color: var(--cap-orange);
   color: var(--mh-white);
