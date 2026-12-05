@@ -69,6 +69,12 @@ export default function SlotOccupancyModal({ slot, occupancy, onHide }) {
                 <tr key={table.id}>
                   <th scope="row">
                     {table.name}
+                    {/* A removed table still seats its confirmed guests but offers no seats. */}
+                    {!table.isAssigned && (
+                      <small className="d-block text-body-secondary">
+                        No longer assigned
+                      </small>
+                    )}
                     {!table.isActive && (
                       <small className="d-block text-body-secondary">
                         Inactive

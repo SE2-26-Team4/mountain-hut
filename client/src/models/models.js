@@ -101,8 +101,11 @@
 
 /**
  * Table occupancy details for a specific slot.
+ * A table that is no longer assigned is listed while it still holds
+ * confirmed allocations; it has no configured or remaining seats.
  *
  * @typedef {DiningTableDTO & {
+ *   isAssigned: boolean,
  *   configuredSeats: number,
  *   bookedSeats: number,
  *   remainingSeats: number
@@ -117,7 +120,7 @@
  * @property {TableOccupancyDTO[]} tables
  * @property {number} totalConfiguredSeats - Total seats across assigned active tables.
  * @property {number} totalBookedSeats - Total seats reserved in confirmed bookings.
- * @property {number} totalRemainingSeats - totalConfiguredSeats - totalBookedSeats.
+ * @property {number} totalRemainingSeats - Sum of the tables' remaining seats.
  */
 
 /**

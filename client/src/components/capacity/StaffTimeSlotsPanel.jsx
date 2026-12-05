@@ -203,8 +203,13 @@ export default function StaffTimeSlotsPanel({
 
                     {occupancy.tables.length > 0 && (
                       <>
+                        {/* Tables no longer assigned are listed only for their confirmed guests. */}
                         <small className="text-body-secondary">
-                          {formatCount(occupancy.tables.length, "table")}
+                          {formatCount(
+                            occupancy.tables.filter((table) => table.isAssigned)
+                              .length,
+                            "table",
+                          )}
                         </small>
                         <button
                           type="button"

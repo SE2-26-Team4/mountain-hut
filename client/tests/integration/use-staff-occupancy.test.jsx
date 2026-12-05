@@ -27,6 +27,7 @@ function occupancy(date, booked, total = 6) {
       ? [
           {
             ...table,
+            isAssigned: true,
             configuredSeats: total,
             bookedSeats: booked,
             remainingSeats: total - booked,

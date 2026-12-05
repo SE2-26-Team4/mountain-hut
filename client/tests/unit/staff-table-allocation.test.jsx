@@ -10,12 +10,13 @@ const tableB = { id: 2, name: "Table B", availableSeats: 2 };
 const tableC = { id: 3, name: "Table C", availableSeats: 6 };
 
 describe("getAllocationTables", () => {
-  it("counts the booking's own seats and excludes inactive tables", () => {
+  it("counts the booking's own seats and excludes inactive or unassigned tables", () => {
     const tables = [
       {
         id: 1,
         name: "Table A",
         isActive: true,
+        isAssigned: true,
         configuredSeats: 4,
         bookedSeats: 3,
       },
@@ -23,6 +24,7 @@ describe("getAllocationTables", () => {
         id: 2,
         name: "Table B",
         isActive: true,
+        isAssigned: true,
         configuredSeats: 2,
         bookedSeats: 1,
       },
@@ -30,8 +32,18 @@ describe("getAllocationTables", () => {
         id: 3,
         name: "Table C",
         isActive: false,
+        isAssigned: true,
         configuredSeats: 6,
         bookedSeats: 0,
+      },
+      {
+        // Still listed for its confirmed guests after removal from the slot.
+        id: 4,
+        name: "Table D",
+        isActive: true,
+        isAssigned: false,
+        configuredSeats: 0,
+        bookedSeats: 2,
       },
     ];
 
@@ -49,6 +61,7 @@ describe("getAllocationTables", () => {
         id: 1,
         name: "Table A",
         isActive: true,
+        isAssigned: true,
         configuredSeats: 4,
         bookedSeats: 1,
       },
@@ -56,6 +69,7 @@ describe("getAllocationTables", () => {
         id: 2,
         name: "Table B",
         isActive: true,
+        isAssigned: true,
         configuredSeats: 2,
         bookedSeats: 3,
       },

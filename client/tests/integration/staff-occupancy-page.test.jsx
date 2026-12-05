@@ -121,12 +121,14 @@ it("loads occupancy for the selected date and shows inactive tables in the break
             tables: [
               {
                 ...activeTable,
+                isAssigned: true,
                 configuredSeats: 6,
                 bookedSeats: 2,
                 remainingSeats: 4,
               },
               {
                 ...inactiveTable,
+                isAssigned: true,
                 configuredSeats: 0,
                 bookedSeats: 0,
                 remainingSeats: 0,
