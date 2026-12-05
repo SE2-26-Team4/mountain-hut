@@ -430,6 +430,25 @@ describe('capacity changes preserve confirmed bookings', () => {
     ).rejects.toBeInstanceOf(CapacityConflictError);
   });
 
+  it('still protects bookings when changing the end time of a started slot with a menu', async () => {
+    slot = await updateMealSlot(slot.id, {
+      ...slot,
+      slotDate: '2030-01-02',
+    });
+    await addBooking(4, '2030-01-02');
+    await runAsync(
+      'INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)',
+      [slot.id, 'Original menu'],
+    );
+    vi.setSystemTime(new Date('2030-01-02T11:00:00Z'));
+
+    await expect(
+      updateMealSlot(slot.id, { ...slot, endTime: '14:00' }),
+    ).rejects.toBeInstanceOf(CapacityConflictError);
+    expect((await getMealSlots()).find((item) => item.id === slot.id))
+      .toMatchObject({ endTime: slot.endTime });
+  });
+
   // A service with confirmed bookings today cannot be deactivated.
   it('rejects deactivating a slot with bookings today', async () => {
     slot = await updateMealSlot(slot.id, {

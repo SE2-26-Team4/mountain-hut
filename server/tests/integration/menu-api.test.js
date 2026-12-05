@@ -10,6 +10,7 @@ import {
 } from "vitest";
 
 import app from "../../app.js";
+import { updateMealSlot } from "../../dao/capacity-dao.js";
 import * as MenuDAO from "../../dao/menu-dao.js";
 import { getMealSlotMenu, saveMealSlotMenu } from "../../dao/menu-dao.js";
 import { getAsync, initializeDatabase, runAsync } from "../../db.js";
@@ -363,6 +364,106 @@ describe("menu write API: slot state", () => {
     expect(await getMealSlotMenu(slotId)).toMatchObject({
       content: "Original menu",
     });
+  });
+
+  it.each([
+    ["date", { slotDate: "2091-10-13" }],
+    ["start time", { startTime: "20:00" }],
+  ])("prevents changing the %s of a started slot with a menu", async (_, changes) => {
+    const slotId = await insertSlot("2020-10-13", "Dinner", "19:00", "21:00");
+    const original = {
+      slotDate: "2020-10-13",
+      name: `Historical dinner ${uniqueSuffix}`,
+      startTime: "19:00",
+      endTime: "21:00",
+      isActive: true,
+    };
+    await runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slotId, "Original menu"],
+    );
+
+    const response = await employeeAgent
+      .put(`/api/capacity/meal-slots/${slotId}`)
+      .send({ ...original, ...changes });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toEqual({
+      code: "CAPACITY_CONFLICT",
+      message: "The date and start time of a started slot with a menu cannot be changed.",
+    });
+    expect(await getAsync(
+      "SELECT slot_date AS slotDate, start_time AS startTime, end_time AS endTime FROM meal_slots WHERE id = ?",
+      [slotId],
+    )).toEqual({
+      slotDate: original.slotDate,
+      startTime: original.startTime,
+      endTime: original.endTime,
+    });
+    expect(await getMealSlotMenu(slotId)).toMatchObject({ content: "Original menu" });
+    expect((await employeeAgent.put(menuPath(slotId)).send({ content: "Changed" })).status)
+      .toBe(409);
+    expect((await employeeAgent.delete(menuPath(slotId))).status).toBe(409);
+  });
+
+  it("allows rescheduling before the start, but protects the menu at the start", async () => {
+    const slotId = await insertSlot("2035-01-03", "Dinner", "19:00", "21:00");
+    const original = {
+      slotDate: "2035-01-03",
+      name: `Dinner ${uniqueSuffix}`,
+      startTime: "19:00",
+      endTime: "21:00",
+      isActive: true,
+    };
+    await runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slotId, "Original menu"],
+    );
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2035-01-03T17:59:59.999Z"));
+      await expect(
+        updateMealSlot(slotId, { ...original, startTime: "19:30" }),
+      ).resolves.toMatchObject({ startTime: "19:30" });
+
+      vi.setSystemTime(new Date("2035-01-03T18:30:00.000Z"));
+      await expect(
+        updateMealSlot(slotId, { ...original, startTime: "20:00" }),
+      ).rejects.toMatchObject({ code: "CAPACITY_CONFLICT" });
+
+      await expect(
+        updateMealSlot(slotId, {
+          ...original,
+          startTime: "19:30",
+          endTime: "22:00",
+          name: `${original.name} renamed`,
+        }),
+      ).resolves.toMatchObject({
+        name: `${original.name} renamed`,
+        startTime: "19:30",
+        endTime: "22:00",
+      });
+      expect(await getMealSlotMenu(slotId)).toMatchObject({ content: "Original menu" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("allows rescheduling a started slot without a menu", async () => {
+    const slotId = await insertSlot("2020-10-13", "Dinner", "19:00", "21:00");
+    const response = await employeeAgent
+      .put(`/api/capacity/meal-slots/${slotId}`)
+      .send({
+        slotDate: "2090-02-13",
+        name: `Dinner ${uniqueSuffix}`,
+        startTime: "19:00",
+        endTime: "21:00",
+        isActive: true,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.mealSlot.slotDate).toBe("2090-02-13");
   });
 
   it("returns a generic 500 error for unexpected failures", async () => {
