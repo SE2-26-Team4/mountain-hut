@@ -274,19 +274,13 @@ it.each([
   },
 );
 
-it.each([
-  ["Edit tables", "Modifying assigned tables will be available soon (MH-19)."],
-  ["Edit slot", "Editing time slots will be available soon (MH-19)."],
-])("explains the unavailable %s action", async (label, message) => {
+it("hides unavailable edit actions while keeping table assignment for unassigned slots", () => {
   const onAssign = vi.fn();
-  renderSlots({ slots: [lunch], onAssign });
+  renderSlots({ slots: [lunch, unassigned], onAssign });
 
-  const action = screen.getByRole("button", { name: label });
-  expect(action.getAttribute("aria-disabled")).toBe("true");
-  fireEvent.click(action);
+  expect(screen.queryByRole("button", { name: "Edit slot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit tables" })).toBeNull();
 
-  const tooltip = await screen.findByRole("tooltip");
-  expect(tooltip.textContent).toBe(message);
-  expect(action.getAttribute("aria-describedby")).toBe(tooltip.id);
-  expect(onAssign).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Assign tables" }));
+  expect(onAssign).toHaveBeenCalledExactlyOnceWith(unassigned);
 });

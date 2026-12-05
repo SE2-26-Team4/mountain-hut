@@ -4,10 +4,11 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import BookingAPI from "../../src/API/booking-api.js";
+import BookingAPI, { BookingApiError } from "../../src/API/booking-api.js";
 import CapacityAPI from "../../src/API/capacity-api.js";
 import ReservationEditDialog from "../../src/components/staff-reservations/ReservationEditDialog.jsx";
 
@@ -85,6 +86,25 @@ it.each([
   },
 );
 
+it("reports when the reservation cannot be loaded", async () => {
+  vi.spyOn(BookingAPI, "getStaffReservation").mockRejectedValueOnce(
+    new Error("Offline"),
+  );
+
+  render(
+    <ReservationEditDialog
+      bookingId={42}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+    />,
+  );
+
+  expect(
+    await screen.findByText("Could not load the reservation."),
+  ).toBeTruthy();
+  expect(screen.queryByText("Loading reservation…")).toBeNull();
+});
+
 it.each(["resolve", "reject"])(
   "ignores the first load if it finishes after switching reservations (%s)",
   async (finish) => {
@@ -134,6 +154,78 @@ it.each(["resolve", "reject"])(
   },
 );
 
+it("ignores stale table occupancy when switching reservations", async () => {
+  let resolveFirstOccupancy;
+  vi.spyOn(BookingAPI, "getStaffReservation")
+    .mockResolvedValueOnce({ ...future, id: 41 })
+    .mockResolvedValueOnce({ ...future, id: 42 });
+  vi.spyOn(CapacityAPI, "getOccupancy")
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirstOccupancy = resolve;
+        }),
+    )
+    .mockResolvedValueOnce([{ slotId: 7, tables: [] }]);
+
+  const onClose = vi.fn();
+  const onSaved = vi.fn();
+  const { rerender } = render(
+    <ReservationEditDialog
+      bookingId={41}
+      onClose={onClose}
+      onSaved={onSaved}
+    />,
+  );
+  await waitFor(() => {
+    expect(CapacityAPI.getOccupancy).toHaveBeenCalledTimes(1);
+  });
+  rerender(
+    <ReservationEditDialog
+      bookingId={42}
+      onClose={onClose}
+      onSaved={onSaved}
+    />,
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "Editing reservation 42" }),
+  ).toBeTruthy();
+
+  await act(async () => resolveFirstOccupancy([{ slotId: 7, tables: [] }]));
+
+  expect(
+    screen.getByRole("heading", { name: "Editing reservation 42" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("reports when occupancy has no matching meal slot", async () => {
+  vi.spyOn(BookingAPI, "getStaffReservation").mockResolvedValue({
+    ...future,
+    id: 42,
+    slotId: 8,
+  });
+  vi.spyOn(CapacityAPI, "getOccupancy").mockResolvedValue([
+    { slotId: 7, tables: [] },
+  ]);
+
+  render(
+    <ReservationEditDialog
+      bookingId={42}
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+    />,
+  );
+
+  expect(
+    await screen.findByText("Could not load tables for this meal service."),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole("heading", { name: /Editing reservation/ }),
+  ).toBeNull();
+});
+
 it("prevents duplicate saves and permits a retry after a network failure", async () => {
   vi.spyOn(BookingAPI, "getStaffReservation").mockResolvedValue({
     ...future,
@@ -173,4 +265,35 @@ it("prevents duplicate saves and permits a retry after a network failure", async
   expect(save).toHaveBeenCalledTimes(2);
   expect(onSaved).toHaveBeenCalledExactlyOnceWith(updated);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows the capacity error returned by the staff booking API", async () => {
+  vi.spyOn(BookingAPI, "getStaffReservation").mockResolvedValue({
+    ...future,
+    id: 42,
+  });
+  vi.spyOn(BookingAPI, "updateStaffBooking").mockRejectedValueOnce(
+    new BookingApiError(
+      "The selected tables do not have enough seats.",
+      409,
+      "NO_AVAILABILITY",
+    ),
+  );
+  const onSaved = vi.fn();
+
+  render(
+    <ReservationEditDialog
+      bookingId={42}
+      onClose={vi.fn()}
+      onSaved={onSaved}
+    />,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Submit twice" }));
+
+  expect(await screen.findByRole("alert")).toHaveProperty(
+    "textContent",
+    "The selected tables do not have enough seats.",
+  );
+  expect(onSaved).not.toHaveBeenCalled();
 });

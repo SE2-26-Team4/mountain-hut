@@ -258,6 +258,17 @@ export default function StaffTimeSlotsPanel({
               </Col>
 
               <Col className="cap-slot-column-actions cap-slot-actions">
+                {!hasTables && (
+                  <button
+                    type="button"
+                    className="cap-outline"
+                    onClick={() => onAssign(slot)}
+                  >
+                    Assign tables
+                  </button>
+                )}
+                {/* MH-19: Uncomment these controls when time-slot editing is implemented. */}
+                {/*
                 <button
                   id={`modify-time-slot-tables-${slot.id}`}
                   type="button"
@@ -280,7 +291,6 @@ export default function StaffTimeSlotsPanel({
                 >
                   {hasTables ? "Edit tables" : "Assign tables"}
                 </button>
-
                 <button
                   id={`edit-time-slot-${slot.id}`}
                   type="button"
@@ -295,6 +305,7 @@ export default function StaffTimeSlotsPanel({
                 >
                   Edit slot
                 </button>
+                */}
                 <button
                   id={`edit-menu-${slot.id}`}
                   type="button"
