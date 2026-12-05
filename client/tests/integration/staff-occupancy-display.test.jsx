@@ -100,6 +100,17 @@ it("distinguishes partial, full, unassigned and inactive occupancy and preserves
   expect(screen.queryByText("4 seats remaining")).toBeNull();
 });
 
+it("marks a slot fully booked only when it has configured seats to fill", () => {
+  renderSlots({
+    slots: [lunch],
+    occupancyBySlotId: new Map([[lunch.id, occupancy(lunch, 0, 0)]]),
+  });
+
+  expect(screen.getByText("0 seats remaining")).toBeTruthy();
+  expect(screen.getByText("Assigned")).toBeTruthy();
+  expect(screen.queryByText("Fully booked")).toBeNull();
+});
+
 it("opens the selected slot's table breakdown", async () => {
   renderSlots({
     slots: [lunch],
@@ -128,6 +139,125 @@ it("opens the selected slot's table breakdown", async () => {
   });
 });
 
+it.each(["slot", "occupancy"])(
+  "does not reopen the table breakdown after %s disappears and returns",
+  async (missing) => {
+    const props = {
+      slots: [lunch],
+      occupancyBySlotId: new Map([[lunch.id, occupancy(lunch, 2)]]),
+    };
+    const { rerender } = renderSlots(props);
+    fireEvent.click(
+      screen.getByRole("button", { name: "View table occupancy" }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Table occupancy" }),
+    ).toBeTruthy();
+
+    const panelProps = {
+      tables: [table],
+      onAdd: vi.fn(),
+      onCopyWeek: vi.fn(),
+      onAssign: vi.fn(),
+      onOpenMenu: vi.fn(),
+      hasMenu: () => false,
+    };
+    rerender(
+      <StaffTimeSlotsPanel
+        {...panelProps}
+        slots={missing === "slot" ? [] : [lunch]}
+        occupancyBySlotId={new Map()}
+      />,
+    );
+    rerender(<StaffTimeSlotsPanel {...panelProps} {...props} />);
+
+    expect(
+      screen.queryByRole("dialog", { name: "Table occupancy" }),
+    ).toBeNull();
+  },
+);
+
+it("updates the selected table breakdown after occupancy reloads", async () => {
+  const panelProps = {
+    slots: [lunch],
+    tables: [table],
+    onAdd: vi.fn(),
+    onCopyWeek: vi.fn(),
+    onAssign: vi.fn(),
+    onOpenMenu: vi.fn(),
+    hasMenu: () => false,
+  };
+  const { rerender } = render(
+    <StaffTimeSlotsPanel
+      {...panelProps}
+      occupancyBySlotId={new Map([[lunch.id, occupancy(lunch, 2)]])}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "View table occupancy" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Table occupancy" }),
+  ).toBeTruthy();
+
+  rerender(<StaffTimeSlotsPanel {...panelProps} isLoadingOccupancy />);
+  expect(screen.queryByRole("dialog", { name: "Table occupancy" })).toBeNull();
+  expect(screen.getByText("Loading…")).toBeTruthy();
+
+  rerender(
+    <StaffTimeSlotsPanel
+      {...panelProps}
+      occupancyBySlotId={new Map([[lunch.id, occupancy(lunch, 4)]])}
+    />,
+  );
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Table occupancy" }),
+  );
+  const row = within(dialog.getByRole("row", { name: /table a/i }));
+  expect(row.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+    "6",
+    "4",
+    "2",
+  ]);
+});
+
+it("keeps the table breakdown closed after a failed reload and later recovery", async () => {
+  const panelProps = {
+    slots: [lunch],
+    tables: [table],
+    onAdd: vi.fn(),
+    onCopyWeek: vi.fn(),
+    onAssign: vi.fn(),
+    onOpenMenu: vi.fn(),
+    hasMenu: () => false,
+  };
+  const currentOccupancy = new Map([[lunch.id, occupancy(lunch, 2)]]);
+  const { rerender } = render(
+    <StaffTimeSlotsPanel
+      {...panelProps}
+      occupancyBySlotId={currentOccupancy}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "View table occupancy" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Table occupancy" }),
+  ).toBeTruthy();
+
+  rerender(<StaffTimeSlotsPanel {...panelProps} isLoadingOccupancy />);
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  rerender(
+    <StaffTimeSlotsPanel {...panelProps} occupancyBySlotId={new Map()} />,
+  );
+  expect(screen.getByText("Occupancy unavailable")).toBeTruthy();
+  rerender(
+    <StaffTimeSlotsPanel
+      {...panelProps}
+      occupancyBySlotId={currentOccupancy}
+    />,
+  );
+
+  expect(screen.getByText("4 seats remaining")).toBeTruthy();
+  expect(screen.queryByRole("dialog", { name: "Table occupancy" })).toBeNull();
+});
+
 it.each([
   [true, "Loading…"],
   [false, "Occupancy unavailable"],
@@ -143,3 +273,20 @@ it.each([
     ).toBeNull();
   },
 );
+
+it.each([
+  ["Edit tables", "Modifying assigned tables will be available soon (MH-19)."],
+  ["Edit slot", "Editing time slots will be available soon (MH-19)."],
+])("explains the unavailable %s action", async (label, message) => {
+  const onAssign = vi.fn();
+  renderSlots({ slots: [lunch], onAssign });
+
+  const action = screen.getByRole("button", { name: label });
+  expect(action.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(action);
+
+  const tooltip = await screen.findByRole("tooltip");
+  expect(tooltip.textContent).toBe(message);
+  expect(action.getAttribute("aria-describedby")).toBe(tooltip.id);
+  expect(onAssign).not.toHaveBeenCalled();
+});

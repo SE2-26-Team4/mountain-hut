@@ -683,3 +683,27 @@ it("prevents duplicate saves and preserves a manual allocation after a capacity 
     false,
   );
 });
+
+it("closes a pending edit from the reservations list without saving", async () => {
+  BookingAPI.listStaffReservations.mockResolvedValue([lunchReservation]);
+  BookingAPI.getStaffReservation.mockReturnValue(new Promise(() => {}));
+  render(<StaffReservations />);
+  selectDate(bookingDate);
+
+  const editName = "Edit reservation for Anna Rossi, reservation 101";
+  fireEvent.click(await screen.findByRole("button", { name: editName }));
+
+  const modal = within(
+    await screen.findByRole("dialog", { name: "Edit reservation" }),
+  );
+  expect(modal.getByRole("status").textContent).toBe("Loading reservation…");
+  fireEvent.click(modal.getAllByRole("button", { name: "Close" }).at(-1));
+
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("dialog", { name: "Edit reservation" }),
+    ).toBeNull();
+  });
+  expect(screen.getByRole("button", { name: editName })).toBeTruthy();
+  expect(BookingAPI.updateStaffBooking).not.toHaveBeenCalled();
+});

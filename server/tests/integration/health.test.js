@@ -15,6 +15,7 @@ describe('GET /api/health', () => {
 
     // Verify the HTTP status and response content type.
     expect(res.status).toBe(200);
+    expect(res.headers['x-powered-by']).toBeUndefined();
 
     expect(
       res.headers['content-type'],
@@ -26,5 +27,12 @@ describe('GET /api/health', () => {
     expect(
       new Date(res.body.timestamp).toISOString(),
     ).toBe(res.body.timestamp);
+  });
+
+  it('does not disclose the framework on missing routes', async () => {
+    const res = await request(app).get('/api/nonexistent-test-endpoint');
+
+    expect(res.status).toBe(404);
+    expect(res.headers['x-powered-by']).toBeUndefined();
   });
 });

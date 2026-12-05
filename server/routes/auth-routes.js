@@ -7,6 +7,7 @@ import {
   registerHiker,
 } from "../dao/auth-dao.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { isValidEmailFormat } from "../services/email-validation.js";
 import {
   hashPassword,
   isAcceptableNewPassword,
@@ -108,7 +109,7 @@ router.post("/hikers", async (req, res, next) => {
       });
     }
 
-    if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+    if (address.length > 254 || !isValidEmailFormat(address)) {
       return res.status(400).json({
         error: {
           code: "INVALID_EMAIL",

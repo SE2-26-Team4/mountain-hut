@@ -42,6 +42,7 @@ beforeEach(() => {
 // Restore mocked paths, close the database, and remove temporary frontend files.
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.doUnmock('express-session');
 
   try {
     if (db) {
@@ -110,6 +111,21 @@ it('serves production pages and assets without masking missing APIs or files', a
     return originalResolve(...parts);
   });
 
+  const sessionRequests = vi.fn();
+  vi.doMock('express-session', async (importOriginal) => {
+    const original = await importOriginal();
+    return {
+      ...original,
+      default: (...args) => {
+        const middleware = original.default(...args);
+        return (req, res, next) => {
+          sessionRequests(req.path);
+          return middleware(req, res, next);
+        };
+      },
+    };
+  });
+
   // Import the application after configuring its environment and frontend path.
   db = await import('../../db.js');
 
@@ -125,10 +141,17 @@ it('serves production pages and assets without masking missing APIs or files', a
   }
 
   // Existing static assets must return their actual contents.
+  sessionRequests.mockClear();
   const assetResponse = await request(app).get('/style.css');
 
   expect(assetResponse.status).toBe(200);
   expect(assetResponse.text).toBe(stylesheet);
+  expect(assetResponse.headers['x-powered-by']).toBeUndefined();
+  expect(sessionRequests).not.toHaveBeenCalled();
+
+  const healthResponse = await request(app).get('/api/health');
+  expect(healthResponse.status).toBe(200);
+  expect(sessionRequests).toHaveBeenCalledWith('/api/health');
 
   // Missing API endpoints and files must not fall back to the frontend page.
   for (const url of [
