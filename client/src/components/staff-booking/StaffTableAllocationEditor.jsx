@@ -14,6 +14,7 @@ import { suggestTableAllocations } from "../../utils/staff-table-allocation.js";
  *   baseAllocations: Allocation[],
  *   allocations: Allocation[],
  *   partySize: number,
+ *   allocationRuleError?: boolean,
  *   onChange: (allocations: Allocation[]) => void,
  *   disabled?: boolean,
  * }} props
@@ -23,6 +24,7 @@ export default function StaffTableAllocationEditor({
   baseAllocations,
   allocations,
   partySize,
+  allocationRuleError = false,
   onChange,
   disabled = false,
 }) {
@@ -51,7 +53,10 @@ export default function StaffTableAllocationEditor({
       seatsReserved > (tableLimits.get(tableId) ?? 0),
   );
   const complete =
-    validPartySize && !hasInvalidAssignment && totalAssigned === partySize;
+    validPartySize &&
+    !hasInvalidAssignment &&
+    !allocationRuleError &&
+    totalAssigned === partySize;
   const suggestedAllocations = suggestTableAllocations(
     tables,
     baseAllocations,
@@ -96,6 +101,8 @@ export default function StaffTableAllocationEditor({
           {totalAssigned} of {partySize} guests assigned
           {hasInvalidAssignment &&
             ". Check the seat counts for the selected tables."}
+          {allocationRuleError &&
+            ". Use the fewest tables possible and fill all but one assigned table."}
         </Alert>
       )}
 

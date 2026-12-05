@@ -303,11 +303,11 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        or her phone number.
        - Open **View details** for **Anna Riva (Demo)** and expand
          **Previous table allocation**.
-       - Edit **Anna Rossi (Demo)**. Set **Guests** to 2, open
-         **Table allocation**, and manually move one guest from
-         **Demo table A** to **Demo table B**. With 3 guests, assign 2 to A
-         and 1 to B. Try 4 guests to see the capacity limit. Start each
-         example with the original allocation.
+       - Edit **Anna Rossi (Demo)**. Open **Table allocation** and move the
+         guest from **Demo table A** to **Demo table B**. With 3 guests, assign
+         2 to A and 1 to B. Try 4 guests to see the capacity limit. New
+         allocations use the fewest tables and fill all but one assigned table.
+         Start each example with the original allocation.
        - Edit **Anna Conti (Demo)** to change an existing allergy or
          **Anna Costa (Demo)** to add a dietary requirement.
 

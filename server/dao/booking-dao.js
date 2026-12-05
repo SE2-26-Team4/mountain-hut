@@ -357,6 +357,44 @@ async function saveBooking(
       }
       allocations.push(allocation);
     }
+
+    const unchangedAssignment =
+      originalBooking?.partySize === partySize &&
+      originalAllocations.length === requestedAllocations.length &&
+      originalAllocations.every((original) =>
+        requestedAllocations.some(
+          (allocation) =>
+            allocation.tableId === original.tableId &&
+            allocation.seatsReserved === original.seatsReserved,
+        ),
+      );
+
+    if (!unchangedAssignment) {
+      let seats = 0;
+      let minimumTableCount = 0;
+      for (const table of [...tables].sort(
+        (a, b) => b.availableSeats - a.availableSeats,
+      )) {
+        if (seats >= partySize) break;
+        seats += table.availableSeats;
+        minimumTableCount += 1;
+      }
+
+      const partiallyFilled = requestedAllocations.filter(
+        ({ tableId, seatsReserved }) =>
+          seatsReserved < (availableByTable.get(tableId) ?? 0),
+      ).length;
+
+      if (
+        requestedAllocations.length > minimumTableCount ||
+        partiallyFilled > 1
+      ) {
+        throw new BookingError(
+          "INVALID_TABLE_ASSIGNMENT",
+          "Use the fewest tables possible and fill all but one assigned table.",
+        );
+      }
+    }
   } else if (singleTable) {
     // Keep the whole party together without reserving unused seats.
     allocations.push({

@@ -45,6 +45,33 @@ export function getAllocationTables(tables, savedAllocations) {
 }
 
 /**
+ * @param {AllocationTable[]} tables
+ * @param {TableAllocation[]} allocations
+ * @param {number} partySize
+ * @returns {boolean}
+ */
+export function followsTableAllocationRules(tables, allocations, partySize) {
+  let seats = 0;
+  let minimumTableCount = 0;
+  for (const table of [...tables].sort(
+    (first, second) => second.availableSeats - first.availableSeats,
+  )) {
+    if (seats >= partySize) break;
+    seats += table.availableSeats;
+    minimumTableCount += 1;
+  }
+
+  const availableByTable = new Map(
+    tables.map(({ id, availableSeats }) => [id, availableSeats]),
+  );
+  const partiallyFilled = allocations.filter(
+    ({ tableId, seatsReserved }) =>
+      seatsReserved < (availableByTable.get(tableId) ?? 0),
+  ).length;
+  return allocations.length <= minimumTableCount && partiallyFilled <= 1;
+}
+
+/**
  * Preserves existing assignments before filling spare seats. If the total
  * capacity is insufficient, returns a partial allocation.
  *
@@ -102,8 +129,33 @@ export function suggestTableAllocations(tables, baseAllocations, partySize) {
     }
   }
 
-  return tables.flatMap(({ id }) => {
+  const result = tables.flatMap(({ id }) => {
     const seatsReserved = assigned.get(id);
+    return seatsReserved === undefined ? [] : [{ tableId: id, seatsReserved }];
+  });
+
+  if (remaining > 0 || followsTableAllocationRules(tables, result, partySize)) {
+    return result;
+  }
+
+  remaining = partySize;
+  const fallback = new Map();
+  for (const table of [...tables].sort(
+    (first, second) =>
+      second.availableSeats - first.availableSeats ||
+      Number(baseSeats.has(second.id)) - Number(baseSeats.has(first.id)) ||
+      first.id - second.id,
+  )) {
+    const seats = Math.min(table.availableSeats, remaining);
+    if (seats > 0) {
+      fallback.set(table.id, seats);
+      remaining -= seats;
+    }
+    if (remaining === 0) break;
+  }
+
+  return tables.flatMap(({ id }) => {
+    const seatsReserved = fallback.get(id);
     return seatsReserved === undefined ? [] : [{ tableId: id, seatsReserved }];
   });
 }
