@@ -1130,9 +1130,29 @@ export async function updateMealSlot(
 
     if (!existingSlot) return null;
 
-    // A slot with any confirmed booking cannot move to another date.
     const dateChanged = existingSlot.slotDate !== slotDate;
+    const timesChanged =
+      existingSlot.startTime !== startTime || existingSlot.endTime !== endTime;
 
+    if (dateChanged || existingSlot.startTime !== startTime) {
+      const menu = await getAsync(
+        "SELECT 1 FROM meal_slot_menus WHERE slot_id = ?",
+        [slotId],
+      );
+
+      if (
+        menu &&
+        getMealStartTimestamp(existingSlot.slotDate, existingSlot.startTime) <=
+          Date.now()
+      ) {
+        const error = new CapacityConflictError();
+        error.message =
+          "The date and start time of a started slot with a menu cannot be changed.";
+        throw error;
+      }
+    }
+
+    // A slot with any confirmed booking cannot move to another date.
     if (dateChanged) {
       const confirmedBooking = await getAsync(
         `SELECT id
@@ -1149,9 +1169,6 @@ export async function updateMealSlot(
     }
 
     // Detect changes that could disrupt current or future reservations.
-    const timesChanged =
-      existingSlot.startTime !== startTime || existingSlot.endTime !== endTime;
-
     const isBeingDeactivated = Boolean(existingSlot.isActive) && !isActive;
 
     // Protect confirmed bookings dated today or later.
