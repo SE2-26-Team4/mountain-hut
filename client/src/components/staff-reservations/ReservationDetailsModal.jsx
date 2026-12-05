@@ -1,20 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Alert, Modal } from "react-bootstrap";
 import StatusBadge from "../common/StatusBadge.jsx";
 import { readBookingRequests } from "../../utils/booking-requirements.js";
 
+import { isAccessDenied } from "../../API/api-request.js";
 import BookingAPI from "../../API/booking-api.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealSlot } from "../../utils/format-meal-slot.js";
 
-/** @param {{ bookingId: number, onClose: () => void }} props */
-export default function ReservationDetailsModal({ bookingId, onClose }) {
+/**
+ * @param {{
+ *   bookingId: number,
+ *   onClose: () => void,
+ *   onSessionExpired?: () => void,
+ * }} props
+ */
+export default function ReservationDetailsModal({
+  bookingId,
+  onClose,
+  onSessionExpired,
+}) {
   const [details, setDetails] = useState(
     /** @type {import("../../models/models.js").StaffReservationDetailsDTO | null} */ (
       null
     ),
   );
   const [error, setError] = useState("");
+  const endSession = useEffectEvent(() => onSessionExpired?.());
 
   useEffect(() => {
     let active = true;
@@ -22,8 +34,15 @@ export default function ReservationDetailsModal({ bookingId, onClose }) {
       .then((booking) => {
         if (active) setDetails(booking);
       })
-      .catch(() => {
-        if (active) setError("Could not load reservation details.");
+      .catch((loadError) => {
+        if (!active) return;
+
+        if (isAccessDenied(loadError)) {
+          endSession();
+          return;
+        }
+
+        setError("Could not load reservation details.");
       });
     return () => {
       active = false;

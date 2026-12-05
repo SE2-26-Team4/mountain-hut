@@ -9,7 +9,7 @@ vi.mock("../../src/contexts/auth-context.js", () => ({ useAuth: vi.fn() }));
 
 afterEach(cleanup);
 
-function openLogin(user, isLoading = false) {
+function openLogin(user, isLoading = false, state = null) {
   vi.mocked(useAuth).mockReturnValue({
     user,
     isLoading,
@@ -21,10 +21,15 @@ function openLogin(user, isLoading = false) {
   });
 
   render(
-    <MemoryRouter initialEntries={["/staff/login"]}>
+    <MemoryRouter initialEntries={[{ pathname: "/staff/login", state }]}>
       <Routes>
         <Route path="/staff/login" element={<StaffLoginPage />} />
         <Route path="/staff/capacity" element={<h1>Staff capacity</h1>} />
+        <Route
+          path="/staff/reservations"
+          element={<h1>Staff reservations</h1>}
+        />
+        <Route path="/my-bookings" element={<h1>My bookings</h1>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -47,3 +52,26 @@ it.each(["employee", "warden"])(
     ).toBeTruthy();
   },
 );
+
+it("returns staff to the page that asked them to sign in", async () => {
+  openLogin({ id: 11, role: "employee" }, false, {
+    from: "/staff/reservations",
+  });
+
+  expect(
+    await screen.findByRole("heading", { name: "Staff reservations" }),
+  ).toBeTruthy();
+});
+
+it.each([
+  [{ from: "/my-bookings" }],
+  [{ from: "/staff/login" }],
+  [{ from: 42 }],
+  [{}],
+])("opens capacity when the return page is not a staff page (%j)", async (state) => {
+  openLogin({ id: 11, role: "warden" }, false, state);
+
+  expect(
+    await screen.findByRole("heading", { name: "Staff capacity" }),
+  ).toBeTruthy();
+});

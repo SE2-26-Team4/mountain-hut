@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Col, Row } from "react-bootstrap";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import StaffSidebar from "../components/capacity/StaffSidebar.jsx";
 import { useAuth } from "../contexts/auth-context.js";
 import StaffReservations from "../components/staff-reservations/StaffReservations.jsx";
 
 export default function StaffReservationsPage() {
-  const { user, isLoading, handleLogout } = useAuth();
+  const { user, isLoading, handleLogout, handleSessionExpired } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const handleSignOut = async () => {
     await handleLogout();
@@ -19,8 +20,10 @@ export default function StaffReservationsPage() {
     return <main role="status">Loading Mountain Hut…</main>;
   }
 
+  // Bring staff back to the reservations after signing in, also when their
+  // session ended while the page was open.
   if (!user) {
-    return <Navigate to="/staff/login" replace />;
+    return <Navigate to="/staff/login" replace state={{ from: pathname }} />;
   }
 
   if (user.role !== "employee" && user.role !== "warden") {
@@ -63,7 +66,7 @@ export default function StaffReservationsPage() {
             <div className="cap-panel-heading">
               <h1 id="staff-reservations-title">Reservations</h1>
             </div>
-            <StaffReservations />
+            <StaffReservations onSessionExpired={handleSessionExpired} />
           </section>
         </div>
       </Col>

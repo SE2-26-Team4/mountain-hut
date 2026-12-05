@@ -13,6 +13,13 @@ import { ApiError, createRequest } from "./api-request.js";
  * @typedef {import('../models/models.js').UpdateStaffBookingDetailsDTO} UpdateStaffBookingDetailsDTO
  */
 
+/**
+ * Outcome of the email about a staff change. emailRecipient is null when the
+ * hiker has no email address, and missing when the server could not tell.
+ *
+ * @typedef {{ emailSent: boolean, emailRecipient?: string | null }} StaffChangeEmailDTO
+ */
+
 class BookingApiError extends ApiError {
   name = "BookingApiError";
 }
@@ -152,9 +159,11 @@ async function getStaffReservation(bookingId) {
 }
 
 /**
+ * Saves a staff change; the server then emails the hiker about it.
+ *
  * @param {number} bookingId
  * @param {UpdateStaffBookingDetailsDTO} details
- * @returns {Promise<{ booking: BookingDTO }>}
+ * @returns {Promise<{ booking: BookingDTO } & StaffChangeEmailDTO>}
  */
 function updateStaffBooking(bookingId, details) {
   return request(`/staff/bookings/${bookingId}`, {
