@@ -48,16 +48,16 @@ export function getAllocationTables(tables, savedAllocations) {
  * capacity is insufficient, returns a partial allocation.
  *
  * @param {AllocationTable[]} tables
- * @param {TableAllocation[]} savedAllocations
+ * @param {TableAllocation[]} baseAllocations - Saved or staff-arranged seats to keep.
  * @param {number} partySize
  * @returns {TableAllocation[]}
  */
-export function suggestTableAllocations(tables, savedAllocations, partySize) {
+export function suggestTableAllocations(tables, baseAllocations, partySize) {
   if (!Number.isSafeInteger(partySize) || partySize < 1) return [];
 
   const assigned = new Map();
-  const savedSeats = new Map(
-    savedAllocations.map(({ tableId, seatsReserved }) => [
+  const baseSeats = new Map(
+    baseAllocations.map(({ tableId, seatsReserved }) => [
       tableId,
       seatsReserved,
     ]),
@@ -66,7 +66,7 @@ export function suggestTableAllocations(tables, savedAllocations, partySize) {
 
   for (const table of tables) {
     const seats = Math.min(
-      savedSeats.get(table.id) ?? 0,
+      baseSeats.get(table.id) ?? 0,
       table.availableSeats,
       remaining,
     );

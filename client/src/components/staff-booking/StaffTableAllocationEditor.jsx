@@ -6,9 +6,12 @@ import { suggestTableAllocations } from "../../utils/staff-table-allocation.js";
 /** @typedef {import("../../utils/staff-table-allocation.js").TableAllocation} Allocation */
 
 /**
+ * `baseAllocations` are the seats the suggestion keeps before filling or
+ * trimming: the saved allocation, or the last one arranged by staff.
+ *
  * @param {{
  *   tables: import("../../utils/staff-table-allocation.js").AllocationTable[],
- *   savedAllocations: Allocation[],
+ *   baseAllocations: Allocation[],
  *   allocations: Allocation[],
  *   partySize: number,
  *   onChange: (allocations: Allocation[]) => void,
@@ -17,7 +20,7 @@ import { suggestTableAllocations } from "../../utils/staff-table-allocation.js";
  */
 export default function StaffTableAllocationEditor({
   tables,
-  savedAllocations,
+  baseAllocations,
   allocations,
   partySize,
   onChange,
@@ -51,7 +54,7 @@ export default function StaffTableAllocationEditor({
     validPartySize && !hasInvalidAssignment && totalAssigned === partySize;
   const suggestedAllocations = suggestTableAllocations(
     tables,
-    savedAllocations,
+    baseAllocations,
     partySize,
   );
   const suggestionAlreadyApplied =

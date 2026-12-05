@@ -306,6 +306,69 @@ describe("staff reservation edit form", () => {
   });
 });
 
+describe("table reassignment in the edit form", () => {
+  const twoTables = [
+    { id: 7, name: "Table A", availableSeats: 4 },
+    { id: 8, name: "Table B", availableSeats: 6 },
+  ];
+
+  function guestsAt(dialog, tableName) {
+    return dialog.getByRole("spinbutton", {
+      name: `Guests assigned to ${tableName}`,
+    });
+  }
+
+  function setGuestsAt(dialog, tableName, value) {
+    fireEvent.change(guestsAt(dialog, tableName), { target: { value } });
+  }
+
+  function moveToTableB(dialog, seats) {
+    setGuestsAt(dialog, "Table A", "");
+    setGuestsAt(dialog, "Table B", seats);
+  }
+
+  it("keeps guests moved by staff at their new table when the party grows", () => {
+    const { dialog, onSubmit } = renderEditor({ tables: twoTables });
+
+    moveToTableB(dialog, "2");
+    changeGuests(dialog, "3");
+
+    expect(guestsAt(dialog, "Table A").value).toBe("");
+    expect(guestsAt(dialog, "Table B").value).toBe("3");
+
+    fireEvent.click(saveButton(dialog));
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        partySize: 3,
+        allocations: [{ tableId: 8, seatsReserved: 3 }],
+      }),
+    );
+  });
+
+  it("restores the staff's arrangement after the guest count is retyped", () => {
+    const { dialog } = renderEditor({ tables: twoTables });
+
+    moveToTableB(dialog, "2");
+    changeGuests(dialog, "");
+    changeGuests(dialog, "2");
+
+    expect(guestsAt(dialog, "Table A").value).toBe("");
+    expect(guestsAt(dialog, "Table B").value).toBe("2");
+    expect(saveButton(dialog).disabled).toBe(false);
+  });
+
+  it("completes a partial move instead of returning guests to the saved table", () => {
+    const { dialog } = renderEditor({ tables: twoTables });
+
+    moveToTableB(dialog, "1");
+    fireEvent.click(dialog.getByRole("button", { name: "Suggest allocation" }));
+
+    expect(guestsAt(dialog, "Table A").value).toBe("");
+    expect(guestsAt(dialog, "Table B").value).toBe("2");
+  });
+});
+
 it("blocks saving when the saved table is no longer available", () => {
   const { dialog, onSubmit } = renderEditor({ tables: [] });
 

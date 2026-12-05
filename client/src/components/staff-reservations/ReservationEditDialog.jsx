@@ -7,6 +7,13 @@ import { isBeforeMealSlotStart } from "../../utils/meal-slot-menu.js";
 import CapacityAPI from "../../API/capacity-api.js";
 import { getAllocationTables } from "../../utils/staff-table-allocation.js";
 
+// Save errors caused by the seats or tables in the proposed allocation.
+/** @type {Set<string | undefined>} */
+const TABLE_ALLOCATION_ERRORS = new Set([
+  "NO_AVAILABILITY",
+  "INVALID_TABLE_ASSIGNMENT",
+]);
+
 /**
  * @param {{
  *   bookingId: number,
@@ -72,6 +79,31 @@ export default function ReservationEditDialog({ bookingId, onClose, onSaved }) {
     };
   }, [bookingId]);
 
+  /**
+   * Reloads the seats each table can take after the server rejected the
+   * allocation, so staff correct the draft against current capacity. The
+   * rejected save changed nothing, so the saved allocation still counts as
+   * the reservation's own seats. A table that is no longer eligible stays
+   * listed without seats, so guests still assigned to it can be moved.
+   *
+   * @param {import("../../models/models.js").StaffReservationDetailsDTO} reservation
+   */
+  async function reloadTables({ bookingDate, slotId, allocations }) {
+    const occupancy = await CapacityAPI.getOccupancy(bookingDate);
+    const slot = occupancy.find((entry) => entry.slotId === slotId);
+    if (!slot) return;
+
+    const eligibleTables = getAllocationTables(slot.tables, allocations);
+    const eligibleIds = new Set(eligibleTables.map(({ id }) => id));
+
+    setTables((previous) => [
+      ...eligibleTables,
+      ...previous
+        .filter(({ id }) => !eligibleIds.has(id))
+        .map((table) => ({ ...table, availableSeats: 0 })),
+    ]);
+  }
+
   /** @param {import("../../models/models.js").UpdateStaffBookingDetailsDTO} details */
   async function saveReservation(details) {
     if (savingRef.current) return;
@@ -92,6 +124,20 @@ export default function ReservationEditDialog({ bookingId, onClose, onSaved }) {
           ? error.message
           : "Could not save the reservation. Please try again.",
       );
+
+      // The form stays locked until the seat counts are current again.
+      if (
+        error instanceof BookingApiError &&
+        TABLE_ALLOCATION_ERRORS.has(error.code)
+      ) {
+        await reloadTables(
+          /** @type {import("../../models/models.js").StaffReservationDetailsDTO} */ (
+            booking
+          ),
+        ).catch(() => {
+          // Keep the loaded seat counts; the error above is already shown.
+        });
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);

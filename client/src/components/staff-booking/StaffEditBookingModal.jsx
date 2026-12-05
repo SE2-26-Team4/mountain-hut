@@ -38,12 +38,15 @@ export default function StaffEditBookingModal({
   const saveHelpId = `${id}-save-help`;
 
   const [partySize, setPartySize] = useState(String(booking.partySize));
-  const [allocations, setAllocations] = useState(() =>
+  // The allocation last set in the table editor, initially the saved one.
+  // A new party size adapts it, so guests moved by staff keep their tables.
+  const [arrangedAllocations, setArrangedAllocations] = useState(() =>
     booking.allocations.map(({ tableId, seatsReserved }) => ({
       tableId,
       seatsReserved,
     })),
   );
+  const [allocations, setAllocations] = useState(arrangedAllocations);
   const [requests, setRequests] = useState(() =>
     readBookingRequests(
       booking.specialRequests ?? "",
@@ -85,6 +88,12 @@ export default function StaffEditBookingModal({
       ? "View table allocation and assign all guests without exceeding table capacity."
       : "";
   const saveBlockedReason = guestError || dietaryError || allocationError;
+
+  /** @param {import("../../utils/staff-table-allocation.js").TableAllocation[]} next */
+  function arrangeTables(next) {
+    setArrangedAllocations(next);
+    setAllocations(next);
+  }
 
   /** @type {NonNullable<import("react").ComponentProps<typeof Form>["onSubmit"]>} */
   function handleSubmit(event) {
@@ -160,7 +169,7 @@ export default function StaffEditBookingModal({
                   setAllocations(
                     suggestTableAllocations(
                       tables,
-                      booking.allocations,
+                      arrangedAllocations,
                       Number(value),
                     ),
                   );
@@ -187,10 +196,10 @@ export default function StaffEditBookingModal({
 
               <StaffTableAllocationEditor
                 tables={tables}
-                savedAllocations={booking.allocations}
+                baseAllocations={arrangedAllocations}
                 allocations={allocations}
                 partySize={validGuestCount ? guestCount : 0}
-                onChange={setAllocations}
+                onChange={arrangeTables}
                 disabled={saving}
               />
             </details>

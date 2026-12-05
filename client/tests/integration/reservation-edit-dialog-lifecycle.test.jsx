@@ -6,17 +6,24 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import BookingAPI, { BookingApiError } from "../../src/API/booking-api.js";
 import CapacityAPI from "../../src/API/capacity-api.js";
 import ReservationEditDialog from "../../src/components/staff-reservations/ReservationEditDialog.jsx";
 
 vi.mock("../../src/components/staff-booking/StaffEditBookingModal.jsx", () => ({
-  default: ({ booking, onSubmit, saving, saveError }) => (
+  default: ({ booking, tables, onSubmit, saving, saveError }) => (
     <section>
       <h2>Editing reservation {booking.id}</h2>
       {saveError && <p role="alert">{saveError}</p>}
+      <ul aria-label="Tables">
+        {tables.map((table) => (
+          <li key={table.id}>
+            {table.name}: {table.availableSeats}
+          </li>
+        ))}
+      </ul>
       <button
         type="button"
         onClick={() => {
@@ -296,4 +303,157 @@ it("shows the capacity error returned by the staff booking API", async () => {
     "The selected tables do not have enough seats.",
   );
   expect(onSaved).not.toHaveBeenCalled();
+});
+
+describe("table availability after a rejected allocation", () => {
+  const table = { isActive: true, isAssigned: true };
+  const tableA = { ...table, id: 1, name: "Table A", configuredSeats: 4 };
+  const tableB = { ...table, id: 2, name: "Table B", configuredSeats: 6 };
+  const seatedAtTableA = {
+    ...future,
+    id: 42,
+    allocations: [{ tableId: 1, tableName: "Table A", seatsReserved: 2 }],
+  };
+  const openingOccupancy = [
+    {
+      slotId: 7,
+      tables: [
+        { ...tableA, bookedSeats: 2 },
+        { ...tableB, bookedSeats: 0 },
+      ],
+    },
+  ];
+
+  function listedTables() {
+    return screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+  }
+
+  async function submitRejected(error, reloadOccupancy) {
+    vi.spyOn(BookingAPI, "getStaffReservation").mockResolvedValue(
+      seatedAtTableA,
+    );
+    vi.spyOn(CapacityAPI, "getOccupancy")
+      .mockResolvedValueOnce(openingOccupancy)
+      .mockImplementationOnce(reloadOccupancy);
+    vi.spyOn(BookingAPI, "updateStaffBooking").mockRejectedValueOnce(error);
+    const onSaved = vi.fn();
+
+    render(
+      <ReservationEditDialog
+        bookingId={42}
+        onClose={vi.fn()}
+        onSaved={onSaved}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Submit twice" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      error.message,
+    );
+
+    return onSaved;
+  }
+
+  it("reloads the free seats after a capacity conflict and keeps the draft open", async () => {
+    let reload;
+    const onSaved = await submitRejected(
+      new BookingApiError(
+        "Table B has only 1 available seat.",
+        409,
+        "NO_AVAILABILITY",
+      ),
+      () =>
+        new Promise((resolve) => {
+          reload = resolve;
+        }),
+    );
+
+    // Staff cannot save again with the outdated seat counts.
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeTruthy();
+    expect(listedTables()).toEqual(["Table A: 4", "Table B: 6"]);
+
+    await act(async () =>
+      reload([
+        {
+          slotId: 7,
+          tables: [
+            { ...tableA, bookedSeats: 2 },
+            { ...tableB, bookedSeats: 5 },
+          ],
+        },
+      ]),
+    );
+
+    expect(listedTables()).toEqual(["Table A: 4", "Table B: 1"]);
+    expect(screen.getByRole("button", { name: "Submit twice" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Editing reservation 42" }),
+    ).toBeTruthy();
+    expect(CapacityAPI.getOccupancy).toHaveBeenNthCalledWith(2, "2092-12-02");
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("keeps a table that is no longer eligible listed without free seats", async () => {
+    await submitRejected(
+      new BookingApiError(
+        "Table 2 is not active or not assigned to this meal slot.",
+        400,
+        "INVALID_TABLE_ASSIGNMENT",
+      ),
+      async () => [
+        {
+          slotId: 7,
+          tables: [
+            { ...tableA, bookedSeats: 2 },
+            { ...tableB, isActive: false, configuredSeats: 0, bookedSeats: 0 },
+          ],
+        },
+      ],
+    );
+
+    await waitFor(() => {
+      expect(listedTables()).toEqual(["Table A: 4", "Table B: 0"]);
+    });
+  });
+
+  it.each([
+    ["the reload fails", async () => Promise.reject(new Error("Offline"))],
+    ["the meal service is missing", async () => []],
+  ])("keeps the loaded tables when %s", async (_case, reloadOccupancy) => {
+    await submitRejected(
+      new BookingApiError(
+        "Table B has only 1 available seat.",
+        409,
+        "NO_AVAILABILITY",
+      ),
+      reloadOccupancy,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Submit twice" }),
+    ).toBeTruthy();
+    expect(CapacityAPI.getOccupancy).toHaveBeenCalledTimes(2);
+    expect(listedTables()).toEqual(["Table A: 4", "Table B: 6"]);
+  });
+
+  it("does not reload tables after an error unrelated to them", async () => {
+    await submitRejected(
+      new BookingApiError(
+        "Staff changes close when the meal service starts.",
+        409,
+        "BOOKING_EDIT_TOO_LATE",
+      ),
+      async () => openingOccupancy,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Submit twice" }),
+    ).toBeTruthy();
+    expect(CapacityAPI.getOccupancy).toHaveBeenCalledTimes(1);
+  });
 });

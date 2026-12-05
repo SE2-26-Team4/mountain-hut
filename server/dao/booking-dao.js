@@ -335,6 +335,8 @@ async function saveBooking(
     )[0];
 
   if (requestedAllocations !== undefined) {
+    // [REQUIREMENT] MH-13: Staff can rearrange people across tables. The seats
+    // are checked again here, so a move fails if another booking took them.
     const availableByTable = new Map(
       tables.map((table) => [table.tableId, table.availableSeats]),
     );

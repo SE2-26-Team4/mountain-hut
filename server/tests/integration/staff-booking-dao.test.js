@@ -12,6 +12,7 @@ import {
 } from 'vitest';
 
 import { getUserByEmail } from '../../dao/auth-dao.js';
+import { getMealSlotOccupancy } from '../../dao/capacity-dao.js';
 import {
   createBooking,
   createStaffBooking,
@@ -678,6 +679,67 @@ describe('atomic staff table reassignment', () => {
 
     expect(updated.allocations).toEqual(allocations);
     expect(await getStaffReservationById(booking.id)).toMatchObject({ allocations });
+  });
+
+  it('moves the whole party to another table and frees the seats it left', async () => {
+    await assignSecondTable();
+    const booking = await createReservation({ partySize: 4 });
+    expect(booking.allocations).toEqual([
+      { tableId: fourSeatTableId, seatsReserved: 4 },
+    ]);
+    const allocations = [{ tableId: sixSeatTableId, seatsReserved: 4 }];
+
+    await updateStaffBookingDetails(booking.id, {
+      partySize: 4,
+      dietaryRequirements: 'Original',
+      allocations,
+    });
+
+    const { tables } = await getMealSlotOccupancy(bookingDate, slotId);
+    const bookedSeatsAt = (tableId) =>
+      tables.find((table) => table.id === tableId).bookedSeats;
+    expect(bookedSeatsAt(fourSeatTableId)).toBe(0);
+    expect(bookedSeatsAt(sixSeatTableId)).toBe(4);
+
+    // The table left free can now seat another party of four together.
+    const { booking: other } = await createStaffBooking(staffBooking(
+      { newHiker: temporaryHikerRecord() },
+      { partySize: 4 }
+    ));
+    expect(other.allocations).toEqual([
+      { tableId: fourSeatTableId, seatsReserved: 4 },
+    ]);
+  });
+
+  it('rejects a move onto seats held by another reservation and keeps both unchanged', async () => {
+    await assignSecondTable();
+    const booking = await createReservation({ partySize: 3 });
+    const { booking: other } = await createStaffBooking(staffBooking(
+      { newHiker: temporaryHikerRecord() },
+      { partySize: 5 }
+    ));
+    expect(other.allocations).toEqual([
+      { tableId: sixSeatTableId, seatsReserved: 5 },
+    ]);
+
+    await expect(updateStaffBookingDetails(booking.id, {
+      partySize: 3,
+      dietaryRequirements: 'Changed',
+      allocations: [
+        { tableId: fourSeatTableId, seatsReserved: 1 },
+        { tableId: sixSeatTableId, seatsReserved: 2 },
+      ],
+    })).rejects.toMatchObject({ code: 'NO_AVAILABILITY' });
+
+    expect(await getStaffReservationById(booking.id)).toMatchObject({
+      partySize: 3,
+      dietaryRequirements: 'Original',
+      allocations: booking.allocations,
+    });
+    expect(await getStaffReservationById(other.id)).toMatchObject({
+      partySize: 5,
+      allocations: other.allocations,
+    });
   });
 
   it.each([
