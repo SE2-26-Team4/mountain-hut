@@ -11,6 +11,7 @@
   --mh-text-lg: 1.2rem;
   --mh-text-xl: 1.5rem;
   --mh-text-3xl: 2.6rem;
+  --mh-table-heading-font-size: 0.875rem;
   --mh-weight-normal: 400;
   --mh-weight-medium: 500;
   --mh-weight-semibold: 600;
@@ -309,6 +310,7 @@
   --mh-cap-slot-status-unassigned-background: #fff0dc;
   --mh-cap-slot-status-unassigned-color: #8a4600;
   --mh-cap-slot-occupancy-button-max-width: 100%;
+  --mh-cap-occupancy-dialog-max-width: 30rem;
 
   /* AutoDismissAlert — components/common/AutoDismissAlert.jsx */
   --mh-floating-alert-transform: translateX(-50%);
@@ -487,6 +489,17 @@
   --mh-reservations-row-bg: var(--mh-white);
   --mh-reservations-alternate-row-bg: var(--mh-staff-hiker-option-selected-bg);
   --mh-reservations-table-max-height: 24rem;
+  --mh-reservations-label-font-size: 0.875rem;
+  --mh-reservations-filters-max-width: 34rem;
+  --mh-reservations-action-min-height: 2rem;
+  --mh-reservations-action-radius: 0.5rem;
+  --mh-reservations-compact-padding: 0.625rem;
+  --mh-reservations-cell-padding-block: 0.375rem;
+
+  /* StaffTableAllocationEditor */
+  --mh-table-allocation-input-min-width: 8rem;
+  --mh-reservation-allocation-table-max-width: 32rem;
+  --mh-reservation-details-table-max-width: 26rem;
 
   /* MenuEditorModal — components/menu/MenuEditorModal.jsx */
   --mh-staff-menu-modal-width: 74rem;

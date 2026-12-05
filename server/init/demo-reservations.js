@@ -42,20 +42,28 @@ export async function createStaffReservationsDemo(
   ];
 
   for (const [index, name] of names.entries()) {
-    const status = index < 6 ? "confirmed" : "cancelled";
-    const tableId = index % 6 < 2 ? smallTableId : largeTableId;
+    const status = [0, 2, 4, 7].includes(index) ? "confirmed" : "cancelled";
+    const tableId = index === 0 ? smallTableId : largeTableId;
+
+    const email = `${name.toLowerCase().replaceAll(" ", ".")}@example.com`;
+    const phone = index % 3 === 0 ? `+390000000${40 + index}` : null;
+    const dietaryRequirements =
+      name === "Anna Conti"
+        ? JSON.stringify([{ description: "Peanuts", hasAllergies: true }])
+        : "";
 
     const hiker = await queries.runAsync(
-      `INSERT INTO users (full_name, role, is_temporary)
-       VALUES (?, 'hiker', 1)`,
-      [`${name} (Demo)`],
+      `INSERT INTO users (full_name, email, phone, role, is_temporary)
+       VALUES (?, ?, ?, 'hiker', 1)`,
+      [`${name} (Demo)`, email, phone],
     );
 
     const booking = await queries.runAsync(
       `INSERT INTO bookings
-         (hiker_id, booking_date, slot_id, party_size, status, created_at)
-       VALUES (?, ?, ?, 1, ?, ?)`,
-      [hiker.lastID, date, slot.lastID, status, createdAt],
+         (hiker_id, booking_date, slot_id, party_size, status, created_at,
+          dietary_requirements)
+       VALUES (?, ?, ?, 1, ?, ?, ?)`,
+      [hiker.lastID, date, slot.lastID, status, createdAt, dietaryRequirements],
     );
 
     await queries.runAsync(

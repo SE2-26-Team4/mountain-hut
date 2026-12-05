@@ -121,6 +121,7 @@ describe("register a hiker during staff booking", () => {
     vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
     vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
       totalAvailableSeats: 4,
+      tables: [{ availableSeats: 4 }],
     });
     const createHiker = vi.spyOn(BookingAPI, "createHiker").mockResolvedValue({
       hiker,

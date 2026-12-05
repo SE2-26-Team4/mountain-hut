@@ -5,9 +5,10 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import BookingAPI from "../../src/API/booking-api.js";
+import CapacityAPI from "../../src/API/capacity-api.js";
 import ReservationEditDialog from "../../src/components/staff-reservations/ReservationEditDialog.jsx";
 
 vi.mock("../../src/components/staff-booking/StaffEditBookingModal.jsx", () => ({
@@ -35,10 +36,18 @@ afterEach(() => {
 });
 
 const future = {
+  slotId: 7,
+  allocations: [],
   status: "confirmed",
   bookingDate: "2092-12-02",
   slotStartTime: "12:00",
 };
+
+beforeEach(() => {
+  vi.spyOn(CapacityAPI, "getOccupancy").mockResolvedValue([
+    { slotId: 7, tables: [] },
+  ]);
+});
 
 it.each([
   [

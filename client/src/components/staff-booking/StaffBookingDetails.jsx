@@ -10,7 +10,7 @@ import BookingRequestFields from "../booking/BookingRequestFields.jsx";
  *   { status: "idle" } |
  *   { status: "loading" } |
  *   { status: "error" } |
- *   { status: "ready", seats: number }
+ *   { status: "ready", seats: number, freeSeatsByTable: number[] }
  * )} SeatAvailability
  */
 
@@ -57,9 +57,19 @@ function SeatAvailabilityText({ availability, partySize }) {
     );
   }
 
+  const { freeSeatsByTable } = availability;
+  const requiresMultipleTables =
+    freeSeatsByTable.length > 1 && partySize > freeSeatsByTable[0];
+
   return (
-    <Form.Text id="staff-booking-seats" role="status">
-      {formatCount(seats, "seat")} available.
+    <Form.Text id="staff-booking-seats" className="d-block" role="status">
+      {requiresMultipleTables ? (
+        <>
+          Split seating · <strong>{freeSeatsByTable.join(" + ")}</strong> seats
+        </>
+      ) : (
+        `${formatCount(seats, "seat")} available.`
+      )}
     </Form.Text>
   );
 }

@@ -106,7 +106,7 @@ it("keeps the current reservation visible if an older details request fails", as
   await act(async () => rejectOld(new Error("Old request failed")));
 
   expect(screen.getByText(/Anna Rossi/)).toBeTruthy();
-  expect(screen.getByText("No assigned tables")).toBeTruthy();
+  expect(screen.getByText("No table allocation recorded.")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 

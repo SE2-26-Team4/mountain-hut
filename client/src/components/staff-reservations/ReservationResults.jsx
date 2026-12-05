@@ -27,7 +27,11 @@ export default function ReservationResults({
       {bookingDate && !isLoading && !error && (
         <>
           <p
-            className="staff-search-feedback staff-reservation-count"
+            className={
+              reservations.length === 0
+                ? "staff-search-feedback"
+                : "staff-search-feedback staff-reservation-count"
+            }
             role="status"
           >
             {reservations.length === 0

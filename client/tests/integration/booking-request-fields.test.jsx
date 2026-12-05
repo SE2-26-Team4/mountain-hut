@@ -67,22 +67,22 @@ it("warns about extra entries and enables adding again after two entries are rem
     "Remove the extra entries to match the number of guests.",
   );
   const add = screen.getByRole("button", { name: "Add dietary requirement" });
-  expect(add.disabled).toBe(true);
+  expect(add.getAttribute("aria-disabled")).toBe("true");
 
   fireEvent.click(
     screen.getByRole("button", { name: "Remove dietary requirement 3" }),
   );
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(add.disabled).toBe(true);
+  expect(add.getAttribute("aria-disabled")).toBe("true");
 
   fireEvent.click(
     screen.getByRole("button", { name: "Remove dietary requirement 2" }),
   );
-  expect(add.disabled).toBe(false);
+  expect(add.hasAttribute("aria-disabled")).toBe(false);
 
   fireEvent.click(add);
   expect(screen.getByRole("group", { name: "Guest 2" })).toBeTruthy();
-  expect(add.disabled).toBe(true);
+  expect(add.getAttribute("aria-disabled")).toBe("true");
 });
 
 it.each([

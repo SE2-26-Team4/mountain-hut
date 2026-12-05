@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Alert, Button, Form, Modal } from "react-bootstrap";
+import { Alert, Form, Modal } from "react-bootstrap";
 
 import BookingRequestFields from "../booking/BookingRequestFields.jsx";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
@@ -10,18 +10,23 @@ import {
   readBookingRequests,
   toBookingRequestFields,
 } from "../../utils/booking-requirements.js";
+import StaffTableAllocationEditor from "./StaffTableAllocationEditor.jsx";
+import { suggestTableAllocations } from "../../utils/staff-table-allocation.js";
+import StatusBadge from "../common/StatusBadge.jsx";
 
 /**
  * @param {{
  *   booking: import("../../models/models.js").StaffReservationDetailsDTO,
+ *   tables: import("../../utils/staff-table-allocation.js").AllocationTable[],
  *   onClose: () => void,
- *   onSubmit: (details: { partySize: number, dietaryRequirements: string }) => void,
+ *   onSubmit: (details: import("../../models/models.js").UpdateStaffBookingDetailsDTO) => void,
  *   saving?: boolean,
  *   saveError?: string,
  * }} props
  */
 export default function StaffEditBookingModal({
   booking,
+  tables,
   onClose,
   onSubmit,
   saving = false,
@@ -33,6 +38,12 @@ export default function StaffEditBookingModal({
   const saveHelpId = `${id}-save-help`;
 
   const [partySize, setPartySize] = useState(String(booking.partySize));
+  const [allocations, setAllocations] = useState(() =>
+    booking.allocations.map(({ tableId, seatsReserved }) => ({
+      tableId,
+      seatsReserved,
+    })),
+  );
   const [requests, setRequests] = useState(() =>
     readBookingRequests(
       booking.specialRequests ?? "",
@@ -47,22 +58,41 @@ export default function StaffEditBookingModal({
   // The staff update payload contains dietary requirements, not special requests.
   const editableRequests = { ...requests, special: "" };
 
-  let saveBlockedReason = "";
-  if (!validGuestCount) {
-    saveBlockedReason = "Enter a whole number of guests greater than zero.";
-  } else if (bookingRequestsTooLong(editableRequests)) {
-    saveBlockedReason = "Shorten the dietary requirement descriptions.";
-  } else if (dietaryRequirementsIncomplete(editableRequests, guestCount)) {
-    saveBlockedReason = "Complete the dietary requirements before saving.";
-  }
+  const seatLimits = new Map(
+    tables.map(({ id, availableSeats }) => [id, availableSeats]),
+  );
+  const totalAssigned = allocations.reduce(
+    (total, { seatsReserved }) => total + seatsReserved,
+    0,
+  );
+  const invalidAllocation = allocations.some(
+    ({ tableId, seatsReserved }) =>
+      !Number.isSafeInteger(seatsReserved) ||
+      seatsReserved < 1 ||
+      seatsReserved > (seatLimits.get(tableId) ?? 0),
+  );
 
-  /** @param {import("react").FormEvent<HTMLFormElement>} event */
+  const guestError = validGuestCount
+    ? ""
+    : "Enter a whole number of guests greater than zero.";
+  const dietaryError = bookingRequestsTooLong(editableRequests)
+    ? "Shorten the dietary requirement descriptions."
+    : dietaryRequirementsIncomplete(editableRequests, guestCount)
+      ? "Complete the dietary requirements before saving."
+      : "";
+  const allocationError =
+    invalidAllocation || totalAssigned !== guestCount
+      ? "View table allocation and assign all guests without exceeding table capacity."
+      : "";
+  const saveBlockedReason = guestError || dietaryError || allocationError;
+
+  /** @type {NonNullable<import("react").ComponentProps<typeof Form>["onSubmit"]>} */
   function handleSubmit(event) {
     event.preventDefault();
     if (saving || saveBlockedReason) return;
 
     const { dietaryRequirements } = toBookingRequestFields(editableRequests);
-    onSubmit({ partySize: guestCount, dietaryRequirements });
+    onSubmit({ partySize: guestCount, dietaryRequirements, allocations });
   }
 
   return (
@@ -70,6 +100,7 @@ export default function StaffEditBookingModal({
       show
       centered
       scrollable
+      size="lg"
       onHide={saving ? undefined : onClose}
       aria-labelledby={titleId}
     >
@@ -81,68 +112,121 @@ export default function StaffEditBookingModal({
         {saveError && <Alert variant="danger">{saveError}</Alert>}
 
         <div className="staff-reservation-summary">
-          <div className="staff-reservation-summary-value">
-            {booking.hikerName}
+          <div className="staff-reservation-summary-heading">
+            <div className="staff-reservation-summary-value">
+              {booking.hikerName}
+            </div>
+            <span className="cap-slot-status staff-reservation-status">
+              <StatusBadge variant="success">
+                <i className="bi bi-check-circle-fill" aria-hidden="true" />
+                Confirmed
+              </StatusBadge>
+            </span>
           </div>
-          <div className="staff-reservation-summary-label">
-            {formatBookingDate(booking.bookingDate)}
-            {mealService && ` · ${mealService}`}
-          </div>
+
+          <dl className="staff-reservation-summary-facts">
+            <div>
+              <dt className="staff-reservation-summary-label">Date</dt>
+              <dd>{formatBookingDate(booking.bookingDate)}</dd>
+            </div>
+            {mealService && (
+              <div>
+                <dt className="staff-reservation-summary-label">
+                  Meal service
+                </dt>
+                <dd>{mealService}</dd>
+              </div>
+            )}
+          </dl>
         </div>
 
         <Form id={formId} onSubmit={handleSubmit}>
-          <Form.Group controlId={`${id}-guests`} className="mb-3">
-            <Form.Label>Guests</Form.Label>
-            <Form.Control
-              type="number"
-              min={1}
-              step={1}
-              required
-              value={partySize}
-              disabled={saving}
-              onChange={(event) => setPartySize(event.target.value)}
-            />
-          </Form.Group>
+          <div>
+            <h3 className="staff-edit-reservation-section-title">
+              Reservation details
+            </h3>
+            <Form.Group controlId={`${id}-guests`} className="mb-3">
+              <Form.Label>Guests</Form.Label>
+              <Form.Control
+                type="number"
+                min={1}
+                step={1}
+                required
+                value={partySize}
+                disabled={saving}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setPartySize(value);
+                  setAllocations(
+                    suggestTableAllocations(
+                      tables,
+                      booking.allocations,
+                      Number(value),
+                    ),
+                  );
+                }}
+              />
+              {(guestError || allocationError) && (
+                <Form.Control.Feedback
+                  id={saveHelpId}
+                  type="invalid"
+                  className="d-block"
+                  role="status"
+                >
+                  {guestError || allocationError}
+                </Form.Control.Feedback>
+              )}
+            </Form.Group>
 
-          <BookingRequestFields
-            staff
-            requests={requests}
-            onChange={setRequests}
-            partySize={validGuestCount ? guestCount : 0}
-            specialRequestsReadOnly
-            disabled={saving}
-          />
+            <details className="staff-edit-reservation-allocation">
+              <summary>
+                Table allocation
+                {validGuestCount &&
+                  ` · ${totalAssigned} of ${guestCount} guests assigned`}
+              </summary>
+
+              <StaffTableAllocationEditor
+                tables={tables}
+                savedAllocations={booking.allocations}
+                allocations={allocations}
+                partySize={validGuestCount ? guestCount : 0}
+                onChange={setAllocations}
+                disabled={saving}
+              />
+            </details>
+
+            <BookingRequestFields
+              staff
+              requests={requests}
+              onChange={setRequests}
+              partySize={validGuestCount ? guestCount : 0}
+              specialRequestsReadOnly
+              disabled={saving}
+              dietaryError={guestError ? "" : dietaryError}
+              dietaryErrorId={saveHelpId}
+            />
+          </div>
         </Form>
       </Modal.Body>
 
       <Modal.Footer>
-        {saveBlockedReason && (
-          <div
-            id={saveHelpId}
-            className="w-100 small text-secondary"
-            role="status"
-          >
-            {saveBlockedReason}
-          </div>
-        )}
-
-        <Button
+        <button
           type="button"
-          variant="outline-secondary"
+          className="cap-outline"
           onClick={onClose}
           disabled={saving}
         >
           Cancel
-        </Button>
-        <Button
+        </button>
+        <button
           type="submit"
           form={formId}
-          variant="primary"
+          className="cap-primary booking-edit-save"
           disabled={saving || Boolean(saveBlockedReason)}
           aria-describedby={saveBlockedReason ? saveHelpId : undefined}
         >
           {saving ? "Saving…" : "Save changes"}
-        </Button>
+        </button>
       </Modal.Footer>
     </Modal>
   );

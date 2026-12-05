@@ -9,8 +9,15 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import BookingAPI from "../../src/API/booking-api.js";
+import { useState } from "react";
+import BookingAPI, { BookingApiError } from "../../src/API/booking-api.js";
+import ReservationEditDialog from "../../src/components/staff-reservations/ReservationEditDialog.jsx";
 import StaffReservations from "../../src/components/staff-reservations/StaffReservations.jsx";
+import CapacityAPI from "../../src/API/capacity-api.js";
+
+vi.mock("../../src/API/capacity-api.js", () => ({
+  default: { getOccupancy: vi.fn() },
+}));
 
 vi.mock("../../src/API/booking-api.js", async (importOriginal) => {
   const actual = await importOriginal();
@@ -146,6 +153,53 @@ it("filters reservations by date and meal service without an hiker", async () =>
   expect(screen.queryByRole("table", { name: "Reservations" })).toBeNull();
 });
 
+it("combines the reservation status and meal service filters", async () => {
+  const table = await renderDemoReservations();
+  selectLunch();
+
+  const status = screen.getByLabelText("Status");
+
+  fireEvent.change(status, { target: { value: "cancelled" } });
+
+  expect(within(table).getByText("Anna Bianchi")).toBeTruthy();
+  expect(within(table).queryByText("Anna Rossi")).toBeNull();
+  expect(within(table).queryByText("Marco Riva")).toBeNull();
+
+  fireEvent.change(status, { target: { value: "confirmed" } });
+
+  expect(within(table).getByText("Anna Rossi")).toBeTruthy();
+  expect(within(table).queryByText("Anna Bianchi")).toBeNull();
+  expect(within(table).queryByText("Marco Riva")).toBeNull();
+
+  fireEvent.change(status, { target: { value: "" } });
+
+  expect(within(table).getByText("Anna Rossi")).toBeTruthy();
+  expect(within(table).getByText("Anna Bianchi")).toBeTruthy();
+  expect(within(table).queryByText("Marco Riva")).toBeNull();
+});
+
+it("sorts reservations by hiker name or status and restores meal order", async () => {
+  const table = await renderDemoReservations();
+  const sortBy = screen.getByLabelText("Sort by");
+
+  function hikerNames() {
+    return within(table)
+      .getAllByRole("rowheader")
+      .map((header) => header.firstChild.textContent.trim());
+  }
+
+  expect(hikerNames()).toEqual(["Anna Rossi", "Anna Bianchi", "Marco Riva"]);
+
+  fireEvent.change(sortBy, { target: { value: "hiker" } });
+  expect(hikerNames()).toEqual(["Anna Bianchi", "Anna Rossi", "Marco Riva"]);
+
+  fireEvent.change(sortBy, { target: { value: "status" } });
+  expect(hikerNames()).toEqual(["Anna Rossi", "Marco Riva", "Anna Bianchi"]);
+
+  fireEvent.change(sortBy, { target: { value: "meal-time" } });
+  expect(hikerNames()).toEqual(["Anna Rossi", "Anna Bianchi", "Marco Riva"]);
+});
+
 it("keeps hiker search visible and lets staff replace or remove the filter", async () => {
   const table = await renderDemoReservations();
   selectLunch();
@@ -211,7 +265,22 @@ it("loads and closes the details for the selected reservation", async () => {
   );
   expect(await modal.findByText("No peanuts")).toBeTruthy();
   expect(modal.getByText("Arriving ten minutes late")).toBeTruthy();
-  expect(modal.getByText("Demo table A · 2 reserved")).toBeTruthy();
+  expect(modal.getByText("Cancelled")).toBeTruthy();
+
+  const summary = modal.getByText("Previous table allocation");
+  const disclosure = summary.closest("details");
+
+  expect(disclosure.open).toBe(false);
+  fireEvent.click(summary);
+  expect(disclosure.open).toBe(true);
+
+  const allocation = within(
+    modal.getByRole("table", { name: "Previous table allocation" }),
+  );
+  expect(
+    allocation.getByRole("rowheader", { name: "Demo table A" }),
+  ).toBeTruthy();
+  expect(allocation.getByRole("cell", { name: "2" })).toBeTruthy();
   expect(BookingAPI.getStaffReservation).toHaveBeenCalledWith(102);
 
   fireEvent.click(modal.getByText("Close", { selector: "button" }));
@@ -276,8 +345,30 @@ async function openReservationEditor() {
     ...lunchReservation,
     dietaryRequirements: null,
     specialRequests: null,
-    allocations: [],
+    allocations: [{ tableId: 7, tableName: "Table A", seatsReserved: 2 }],
   });
+
+  CapacityAPI.getOccupancy.mockResolvedValue([
+    {
+      slotId: lunchReservation.slotId,
+      tables: [
+        {
+          id: 7,
+          name: "Table A",
+          isActive: true,
+          configuredSeats: 4,
+          bookedSeats: 2,
+        },
+        {
+          id: 8,
+          name: "Table B",
+          isActive: true,
+          configuredSeats: 4,
+          bookedSeats: 0,
+        },
+      ],
+    },
+  ]);
 
   fireEvent.click(
     screen.getByRole("button", {
@@ -304,11 +395,34 @@ it("saves the selected reservation and updates its row", async () => {
 
   const { dialog, guests } = await openReservationEditor();
   fireEvent.change(guests, { target: { value: "3" } });
+
+  fireEvent.click(dialog.getByText(/^Table allocation ·/));
+
+  const tableA = dialog.getByRole("spinbutton", {
+    name: "Guests assigned to Table A",
+  });
+  const tableB = dialog.getByRole("spinbutton", {
+    name: "Guests assigned to Table B",
+  });
+
+  expect(tableA.value).toBe("3");
+
+  fireEvent.change(tableA, { target: { value: "2" } });
+
+  expect(dialog.getByRole("button", { name: "Save changes" }).disabled).toBe(
+    true,
+  );
+
+  fireEvent.change(tableB, { target: { value: "1" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
 
   expect(BookingAPI.updateStaffBooking).toHaveBeenCalledExactlyOnceWith(101, {
     partySize: 3,
     dietaryRequirements: "",
+    allocations: [
+      { tableId: 7, seatsReserved: 2 },
+      { tableId: 8, seatsReserved: 1 },
+    ],
   });
 
   await waitFor(() => {
@@ -377,6 +491,47 @@ it("shows a load error when the reservation cannot be opened for editing", async
   expect(BookingAPI.updateStaffBooking).not.toHaveBeenCalled();
 });
 
+it.each([
+  {
+    scenario: "the occupancy request fails",
+    loadOccupancy: () => Promise.reject(new Error("Occupancy unavailable")),
+    message: "Could not load the reservation.",
+  },
+  {
+    scenario: "occupancy only contains another meal slot",
+    loadOccupancy: () =>
+      Promise.resolve([{ slotId: dinnerReservation.slotId, tables: [] }]),
+    message: "Could not load tables for this meal service.",
+  },
+])("blocks editing when $scenario", async ({ loadOccupancy, message }) => {
+  await renderDemoReservations();
+
+  BookingAPI.getStaffReservation.mockResolvedValue({
+    ...lunchReservation,
+    dietaryRequirements: null,
+    specialRequests: null,
+    allocations: [{ tableId: 7, tableName: "Table A", seatsReserved: 2 }],
+  });
+  CapacityAPI.getOccupancy.mockImplementationOnce(loadOccupancy);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Edit reservation for Anna Rossi, reservation 101",
+    }),
+  );
+
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Edit reservation" }),
+  );
+
+  expect((await dialog.findByRole("alert")).textContent).toContain(message);
+  expect(CapacityAPI.getOccupancy).toHaveBeenCalledWith(
+    lunchReservation.bookingDate,
+  );
+  expect(dialog.queryByRole("button", { name: "Save changes" })).toBeNull();
+  expect(BookingAPI.updateStaffBooking).not.toHaveBeenCalled();
+});
+
 it("offers details instead of editing once the meal service starts in Rome", async () => {
   vi.setSystemTime(new Date("2026-12-05T11:00:00Z"));
 
@@ -397,6 +552,136 @@ it("offers details instead of editing once the meal service starts in Rome", asy
       name: "Edit reservation for Marco Riva, reservation 103",
     }),
   ).toBeTruthy();
+});
+
+it.each([
+  [
+    "cancelled",
+    { status: "cancelled" },
+    "This reservation can no longer be edited.",
+  ],
+  [
+    "started",
+    { slotStartTime: "00:00", bookingDate: "2026-12-04" },
+    "Staff changes close when the meal service starts.",
+  ],
+])(
+  "rejects a reservation that is already %s when its details load",
+  async (_, changes, message) => {
+    BookingAPI.getStaffReservation.mockResolvedValue({
+      ...lunchReservation,
+      ...changes,
+    });
+
+    render(
+      <ReservationEditDialog
+        bookingId={101}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
+    expect(CapacityAPI.getOccupancy).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  },
+);
+
+it.each(["details", "occupancy", "failed occupancy"])(
+  "ignores %s that settle after the editor closes",
+  async (stage) => {
+    let finish;
+    const pending = new Promise((resolve, reject) => {
+      finish =
+        stage === "failed occupancy"
+          ? () => reject(new Error("Occupancy unavailable"))
+          : () => resolve(stage === "details" ? lunchReservation : []);
+    });
+
+    BookingAPI.getStaffReservation.mockResolvedValue(
+      stage === "details" ? pending : lunchReservation,
+    );
+    CapacityAPI.getOccupancy.mockReturnValue(pending);
+    const onSaved = vi.fn();
+
+    function Editor() {
+      const [open, setOpen] = useState(true);
+
+      return open ? (
+        <ReservationEditDialog
+          bookingId={101}
+          onClose={() => setOpen(false)}
+          onSaved={onSaved}
+        />
+      ) : null;
+    }
+
+    render(<Editor />);
+
+    if (stage !== "details") {
+      await waitFor(() => expect(CapacityAPI.getOccupancy).toHaveBeenCalled());
+    }
+
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Edit reservation" }),
+    );
+    fireEvent.click(dialog.getAllByRole("button", { name: "Close" }).at(-1));
+
+    await act(async () => finish());
+
+    expect(
+      screen.queryByRole("dialog", { name: "Edit reservation" }),
+    ).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    if (stage === "details") {
+      expect(CapacityAPI.getOccupancy).not.toHaveBeenCalled();
+    }
+    expect(onSaved).not.toHaveBeenCalled();
+  },
+);
+
+it("prevents duplicate saves and preserves a manual allocation after a capacity conflict", async () => {
+  const message = "Table B has only 1 available seat.";
+  let rejectSave;
+  const pending = new Promise((_, reject) => {
+    rejectSave = reject;
+  });
+
+  BookingAPI.updateStaffBooking.mockReturnValueOnce(pending);
+  await renderDemoReservations();
+
+  const { dialog, guests } = await openReservationEditor();
+  fireEvent.click(dialog.getByText(/^Table allocation ·/));
+
+  const tableA = dialog.getByRole("spinbutton", {
+    name: "Guests assigned to Table A",
+  });
+  const tableB = dialog.getByRole("spinbutton", {
+    name: "Guests assigned to Table B",
+  });
+
+  fireEvent.change(guests, { target: { value: "3" } });
+  fireEvent.change(tableA, { target: { value: "1" } });
+  fireEvent.change(tableB, { target: { value: "2" } });
+
+  const form = guests.closest("form");
+  act(() => {
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+  });
+
+  expect(BookingAPI.updateStaffBooking).toHaveBeenCalledTimes(1);
+
+  await act(async () =>
+    rejectSave(new BookingApiError(message, 409, "NO_AVAILABILITY")),
+  );
+
+  expect((await dialog.findByRole("alert")).textContent).toContain(message);
+  expect(tableA.value).toBe("1");
+  expect(tableB.value).toBe("2");
+  expect(dialog.getByRole("button", { name: "Save changes" }).disabled).toBe(
+    false,
+  );
 });
 
 it("closes a pending edit from the reservations list without saving", async () => {

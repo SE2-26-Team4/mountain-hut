@@ -180,6 +180,7 @@ describe("staff booking recovery paths", () => {
     vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
     vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
       totalAvailableSeats: 4,
+      tables: [{ availableSeats: 4 }],
     });
     vi.spyOn(BookingAPI, "createStaffBooking").mockRejectedValue(
       new BookingApiError(
