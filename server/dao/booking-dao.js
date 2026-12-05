@@ -341,6 +341,7 @@ async function saveBooking(
       tables.map((table) => [table.tableId, table.availableSeats]),
     );
 
+    let partiallyFilled = 0;
     for (const allocation of requestedAllocations) {
       const availableSeats = availableByTable.get(allocation.tableId);
       if (availableSeats === undefined) {
@@ -354,6 +355,9 @@ async function saveBooking(
           "NO_AVAILABILITY",
           "There are not enough available seats at the selected table.",
         );
+      }
+      if (allocation.seatsReserved < availableSeats) {
+        partiallyFilled += 1;
       }
       allocations.push(allocation);
     }
@@ -379,11 +383,6 @@ async function saveBooking(
         seats += table.availableSeats;
         minimumTableCount += 1;
       }
-
-      const partiallyFilled = requestedAllocations.filter(
-        ({ tableId, seatsReserved }) =>
-          seatsReserved < (availableByTable.get(tableId) ?? 0),
-      ).length;
 
       if (
         requestedAllocations.length > minimumTableCount ||
