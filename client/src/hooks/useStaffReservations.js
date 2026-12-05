@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
+import { isAccessDenied } from "../API/api-request.js";
 import BookingAPI from "../API/booking-api.js";
 import { formatMealSlot } from "../utils/format-meal-slot.js";
 
@@ -20,7 +21,11 @@ function todayAtTheHut() {
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
-export default function useStaffReservations() {
+/**
+ * @param {{ onSessionExpired?: () => void }} [options] - onSessionExpired
+ *   runs when the server no longer accepts the staff session.
+ */
+export default function useStaffReservations({ onSessionExpired } = {}) {
   const [bookingDate, setBookingDate] = useState(todayAtTheHut);
   const [slotId, setSlotId] = useState("");
   const [status, setStatus] = useState("");
@@ -40,6 +45,9 @@ export default function useStaffReservations() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchMessage, setSearchMessage] = useState("");
 
+  // Read the latest callback without reloading the list when it changes.
+  const endSession = useEffectEvent(() => onSessionExpired?.());
+
   useEffect(() => {
     if (!bookingDate) return;
     let active = true;
@@ -48,8 +56,17 @@ export default function useStaffReservations() {
       .then((bookings) => {
         if (active) setReservations(bookings);
       })
-      .catch(() => {
-        if (active) setError("Could not load reservations for this date.");
+      .catch((error) => {
+        if (!active) return;
+
+        // A signed-out or non-staff session cannot load reservations, so
+        // ask staff to sign in again instead of showing a load error.
+        if (isAccessDenied(error)) {
+          endSession();
+          return;
+        }
+
+        setError("Could not load reservations for this date.");
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -90,7 +107,12 @@ export default function useStaffReservations() {
         setSearchMessage(
           "No hikers found. Try a different name, email or phone number.",
         );
-    } catch {
+    } catch (error) {
+      if (isAccessDenied(error)) {
+        onSessionExpired?.();
+        return;
+      }
+
       setSearchMessage("Could not search hikers. Please try again.");
     } finally {
       setIsSearching(false);

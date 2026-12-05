@@ -1,8 +1,25 @@
 import { Col, Row } from 'react-bootstrap';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../contexts/auth-context.js';
 import LoginForm from '../components/auth/LoginForm.jsx';
+
+/**
+ * Returns the staff page that sent the user to sign in, or the capacity page.
+ *
+ * @param {{ from?: unknown } | null} state - Router state set by the page
+ *   that redirected here.
+ * @returns {string}
+ */
+function staffDestination(state) {
+  const from = state?.from;
+
+  return typeof from === 'string' &&
+    from.startsWith('/staff/') &&
+    from !== '/staff/login'
+    ? from
+    : '/staff/capacity';
+}
 
 function StaffLoginPage() {
   const {
@@ -16,6 +33,7 @@ function StaffLoginPage() {
   } = useAuth();
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSignOut = async () => {
     await handleLogout();
@@ -28,7 +46,7 @@ function StaffLoginPage() {
   }
 
   if (user?.role === 'employee' || user?.role === 'warden') {
-    return <Navigate to="/staff/capacity" replace />;
+    return <Navigate to={staffDestination(location.state)} replace />;
   }
 
   return (

@@ -28,6 +28,7 @@ import {
 } from "../services/booking-service.js";
 import {
   getHikerForInitialPasswordResend,
+  getUserById,
   replaceInitialPasswordAfterResend,
 } from "../dao/auth-dao.js";
 import { generateInitialPassword, hashPassword } from "../services/password.js";
@@ -167,6 +168,34 @@ async function sendBookingConfirmation(
 
     return false;
   }
+}
+
+/**
+ * Emails the hiker about a reservation change that staff have saved.
+ * The change stays saved when the hiker cannot be read or the email fails.
+ *
+ * @param {BookingDTO} booking
+ * @returns {Promise<{ emailSent: boolean, emailRecipient?: string | null }>}
+ *   emailRecipient is null when the hiker has no email address, and missing
+ *   when the hiker could not be read.
+ */
+async function sendStaffChangeEmail(booking) {
+  const hiker = await getUserById(booking.hikerId).catch((error) => {
+    console.error(
+      "Booking saved, but the hiker could not be read for the update email:",
+      error,
+    );
+  });
+
+  if (!hiker) {
+    return { emailSent: false };
+  }
+
+  const emailSent = await sendBookingConfirmation(hiker, booking, {
+    isEdit: true,
+  });
+
+  return { emailSent, emailRecipient: hiker.email };
 }
 
 /**
@@ -409,6 +438,8 @@ router.delete(
 
 // Staff can inspect confirmed and cancelled reservations. Both filters are
 // optional and, when provided, are applied together.
+// [REQUIREMENT] MH-13: As an employee I want to modify the details of a reservation,
+// so that I can manage last minute issues. Only staff can list and select reservations.
 router.get(
   "/staff/bookings",
   requireStaff,
@@ -443,6 +474,8 @@ router.get(
   }),
 );
 
+// Read a reservation with its table allocations to prefill the staff editor.
+// [REQUIREMENT] MH-13: Staff see the current tables before rearranging people across them.
 router.get(
   "/staff/bookings/:id",
   requireStaff,
@@ -656,6 +689,10 @@ router.post(
   }),
 );
 
+// Save the party size, dietary requirements and table allocations together,
+// then email the hiker about the change.
+// [REQUIREMENT] MH-13: It should be possible to rearrange people across tables,
+// add new people to a party and change or add dietary restrictions or allergies.
 router.put(
   "/staff/bookings/:id",
   requireStaff,
@@ -672,7 +709,12 @@ router.put(
     }
 
     const booking = await updateBookingByStaff(bookingId, req.body);
-    return res.status(200).json({ booking });
+
+    // [REQUIREMENT] MH-13: Any modification should be notified by email,
+    // also when staff make it (clarification in the course repository, issue #60).
+    const { emailSent, emailRecipient } = await sendStaffChangeEmail(booking);
+
+    return res.status(200).json({ booking, emailSent, emailRecipient });
   }),
 );
 

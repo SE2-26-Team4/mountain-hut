@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { useAuth } from "../../src/contexts/auth-context.js";
@@ -14,27 +14,48 @@ vi.mock("../../src/components/capacity/StaffSidebar.jsx", () => ({
 vi.mock(
   "../../src/components/staff-reservations/StaffReservations.jsx",
   () => ({
-    default: () => null,
+    default: ({ onSessionExpired }) => (
+      <button type="button" onClick={onSessionExpired}>
+        Refuse staff session
+      </button>
+    ),
   }),
 );
 
 afterEach(cleanup);
 
+function StaffLogin() {
+  const { state } = useLocation();
+
+  return (
+    <>
+      <h1>Staff login</h1>
+      <p>Return to {state?.from ?? "capacity"}</p>
+    </>
+  );
+}
+
 function openPage(user, isLoading = false) {
   const handleLogout = vi.fn().mockResolvedValue(undefined);
-  vi.mocked(useAuth).mockReturnValue({ user, isLoading, handleLogout });
+  const handleSessionExpired = vi.fn();
+  vi.mocked(useAuth).mockReturnValue({
+    user,
+    isLoading,
+    handleLogout,
+    handleSessionExpired,
+  });
 
   render(
     <MemoryRouter initialEntries={["/staff/reservations"]}>
       <Routes>
         <Route path="/staff/reservations" element={<StaffReservationsPage />} />
-        <Route path="/staff/login" element={<h1>Staff login</h1>} />
+        <Route path="/staff/login" element={<StaffLogin />} />
         <Route path="/" element={<h1>Home</h1>} />
       </Routes>
     </MemoryRouter>,
   );
 
-  return handleLogout;
+  return { handleLogout, handleSessionExpired };
 }
 
 it("waits for the session before redirecting", () => {
@@ -59,7 +80,7 @@ it.each([
 );
 
 it("allows a warden to collapse the sidebar and sign out", async () => {
-  const logout = openPage({ role: "warden" });
+  const { handleLogout } = openPage({ role: "warden" });
   expect(screen.getByRole("heading", { name: "Reservations" })).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Close navigation" }));
@@ -72,5 +93,24 @@ it("allows a warden to collapse the sidebar and sign out", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
   expect(await screen.findByRole("heading", { name: "Home" })).toBeTruthy();
-  expect(logout).toHaveBeenCalledTimes(1);
+  expect(handleLogout).toHaveBeenCalledTimes(1);
+});
+
+it("remembers the reservations page when staff must sign in", async () => {
+  openPage(null);
+
+  expect(
+    await screen.findByRole("heading", { name: "Staff login" }),
+  ).toBeTruthy();
+  expect(screen.getByText("Return to /staff/reservations")).toBeTruthy();
+});
+
+it("lets the auth state end a session that the reservations API refuses", () => {
+  const { handleSessionExpired } = openPage({ role: "employee" });
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Refuse staff session" }),
+  );
+
+  expect(handleSessionExpired).toHaveBeenCalledTimes(1);
 });

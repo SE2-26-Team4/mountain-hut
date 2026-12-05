@@ -336,6 +336,7 @@ describe("PUT /api/staff/bookings/:id", () => {
           ],
         });
         const agent = role === "employee" ? employeeAgent : wardenAgent;
+        emailMocks.send.mockClear();
         const response = await agent.put(`/api/staff/bookings/${booking.id}`).send(proposed);
 
         expect(response.status).toBe(200);
@@ -345,6 +346,21 @@ describe("PUT /api/staff/bookings/:id", () => {
           dietaryRequirements: proposed.dietaryRequirements,
           allocations: proposed.allocations,
         });
+        expect(response.body).toMatchObject({
+          emailSent: true,
+          emailRecipient: existingHiker.email,
+        });
+        expect(emailMocks.send).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            to: existingHiker.email,
+            subject: expect.stringContaining(`Booking updated #${booking.id}`),
+            text: expect.stringMatching(
+              new RegExp(
+                `Party size: 3[\\s\\S]*Staff API second table ${uniqueSuffix}: 2 seats`,
+              ),
+            ),
+          }),
+        );
         const rows = await getAsync(
           "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
           [booking.id],
@@ -375,10 +391,12 @@ describe("PUT /api/staff/bookings/:id", () => {
     ["unassigned table", () => details({ allocations: [{ tableId: secondTableId, seatsReserved: 2 }] }), "INVALID_TABLE_ASSIGNMENT"],
   ])("rejects %s without changing the booking", async (_label, input, code) => {
     const booking = await createExistingBooking();
+    emailMocks.send.mockClear();
     const response = await employeeAgent.put(`/api/staff/bookings/${booking.id}`).send(input());
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe(code);
+    expect(emailMocks.send).not.toHaveBeenCalled();
     const saved = await getAsync(
       "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
       [booking.id],
@@ -392,12 +410,14 @@ describe("PUT /api/staff/bookings/:id", () => {
       staffBooking(temporaryHikerInput(), { partySize: 1 }),
     );
     expect(other.status).toBe(201);
+    emailMocks.send.mockClear();
 
     const response = await employeeAgent.put(`/api/staff/bookings/${booking.id}`).send(
       details({ partySize: 4, allocations: [{ tableId, seatsReserved: 4 }] }),
     );
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("NO_AVAILABILITY");
+    expect(emailMocks.send).not.toHaveBeenCalled();
     expect(await getAsync("SELECT party_size AS partySize FROM bookings WHERE id = ?", [booking.id]))
       .toEqual({ partySize: 2 });
   });
@@ -419,6 +439,78 @@ describe("PUT /api/staff/bookings/:id", () => {
       .send(details());
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("BOOKING_EDIT_TOO_LATE");
+  });
+
+  it("saves a temporary hiker's change without an email address", async () => {
+    const created = await employeeAgent
+      .post("/api/staff/bookings")
+      .send(staffBooking(temporaryHikerInput()));
+    expect(created.status).toBe(201);
+    emailMocks.send.mockClear();
+
+    const response = await employeeAgent
+      .put(`/api/staff/bookings/${created.body.booking.id}`)
+      .send(details({ partySize: 3, allocations: [{ tableId, seatsReserved: 3 }] }));
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      booking: { partySize: 3 },
+      emailSent: false,
+      emailRecipient: null,
+    });
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
+  it("notifies a temporary hiker at the email saved with the booking", async () => {
+    const email = `staff-api-update-${uniqueSuffix}@example.com`;
+    const created = await employeeAgent.post("/api/staff/bookings").send(
+      staffBooking(temporaryHikerInput(), { confirmationEmail: email }),
+    );
+    expect(created.status).toBe(201);
+    emailMocks.send.mockClear();
+
+    const response = await employeeAgent
+      .put(`/api/staff/bookings/${created.body.booking.id}`)
+      .send(details());
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ emailSent: true, emailRecipient: email });
+    expect(emailMocks.send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        to: email,
+        text: expect.stringContaining("[FOOD ALLERGY] Peanuts"),
+      }),
+    );
+  });
+
+  it("keeps the change when the update email cannot be sent", async () => {
+    const booking = await createExistingBooking();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    emailMocks.send.mockRejectedValue(new Error("Email provider down"));
+
+    try {
+      const response = await employeeAgent
+        .put(`/api/staff/bookings/${booking.id}`)
+        .send(details({ partySize: 3, allocations: [{ tableId, seatsReserved: 3 }] }));
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        booking: { partySize: 3 },
+        emailSent: false,
+        emailRecipient: existingHiker.email,
+      });
+      expect(
+        await getAsync("SELECT party_size AS partySize FROM bookings WHERE id = ?", [
+          booking.id,
+        ]),
+      ).toEqual({ partySize: 3 });
+      expect(consoleError).toHaveBeenCalledWith(
+        "Booking saved, but confirmation email could not be sent:",
+        expect.any(Error),
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it("rejects invalid IDs, missing bookings and missing bodies", async () => {
@@ -1303,5 +1395,66 @@ describe("GET /api/staff/bookings and /api/staff/bookings/:id", () => {
   ])("rejects invalid filters: %s", async (url) => {
     const response = await employeeAgent.get(url);
     expect(response.status).toBe(400);
+  });
+});
+
+describe("staff reservation access after the session changes", () => {
+  // The reservations page sends these requests with the browser's cookie.
+  async function reservationRequests(agent, bookingId) {
+    return [
+      await agent.get(`/api/staff/bookings?bookingDate=${bookingDate}`),
+      await agent.get(`/api/staff/bookings/${bookingId}`),
+      await agent.put(`/api/staff/bookings/${bookingId}`).send({
+        partySize: 3,
+        dietaryRequirements: "",
+        allocations: [{ tableId, seatsReserved: 3 }],
+      }),
+    ];
+  }
+
+  async function createReservation() {
+    const response = await employeeAgent
+      .post("/api/staff/bookings")
+      .send(staffBooking({ type: "existing", hikerId: existingHikerId }));
+    expect(response.status).toBe(201);
+    return response.body.booking.id;
+  }
+
+  it("refuses a staff cookie once staff have signed out", async () => {
+    const bookingId = await createReservation();
+    const agent = await loginAgent(employeeEmail, employeePassword, "staff");
+    expect((await agent.get("/api/staff/bookings")).status).toBe(200);
+
+    expect((await agent.delete("/api/sessions/current")).status).toBe(204);
+
+    for (const response of await reservationRequests(agent, bookingId)) {
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe("UNAUTHENTICATED");
+    }
+    expect(
+      await getAsync("SELECT party_size AS partySize FROM bookings WHERE id = ?", [
+        bookingId,
+      ]),
+    ).toEqual({ partySize: 2 });
+  });
+
+  it("refuses the same browser once a hiker signs in", async () => {
+    const bookingId = await createReservation();
+    const agent = await loginAgent(wardenEmail, wardenPassword, "staff");
+
+    const hikerLogin = await agent
+      .post("/api/sessions")
+      .send({ email: hikerEmail, password: hikerPassword });
+    expect(hikerLogin.status).toBe(201);
+
+    for (const response of await reservationRequests(agent, bookingId)) {
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe("FORBIDDEN");
+    }
+    expect(
+      await getAsync("SELECT party_size AS partySize FROM bookings WHERE id = ?", [
+        bookingId,
+      ]),
+    ).toEqual({ partySize: 2 });
   });
 });

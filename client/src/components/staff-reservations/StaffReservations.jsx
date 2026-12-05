@@ -7,19 +7,61 @@ import ReservationFilters from "./ReservationFilters.jsx";
 import ReservationResults from "./ReservationResults.jsx";
 import AutoDismissAlert from "../common/AutoDismissAlert.jsx";
 
-export default function StaffReservations() {
-  const { filters, results, applySavedReservation } = useStaffReservations();
+/**
+ * Tells staff whether the hiker was emailed about the saved change.
+ *
+ * @param {import("../../API/booking-api.js").StaffChangeEmailDTO} email
+ * @returns {{ variant: "success" | "warning", message: string }}
+ */
+function describeChangeEmail({ emailSent, emailRecipient }) {
+  if (emailSent) {
+    return {
+      variant: "success",
+      message: `The hiker was notified at ${emailRecipient}.`,
+    };
+  }
+
+  if (emailRecipient === null) {
+    return {
+      variant: "success",
+      message: "The hiker has no email address, so no notification was sent.",
+    };
+  }
+
+  return {
+    variant: "warning",
+    message:
+      "The notification email could not be sent. Please inform the hiker of the change.",
+  };
+}
+
+/**
+ * @param {{ onSessionExpired?: () => void }} props - onSessionExpired runs
+ *   when the server no longer accepts the staff session.
+ */
+export default function StaffReservations({ onSessionExpired }) {
+  const { filters, results, applySavedReservation } = useStaffReservations({
+    onSessionExpired,
+  });
   const [detailsId, setDetailsId] = useState(
     /** @type {number | null} */ (null),
   );
   const [editId, setEditId] = useState(/** @type {number | null} */ (null));
   const [saveCount, setSaveCount] = useState(0);
+  const [saveNotice, setSaveNotice] = useState(
+    /** @type {ReturnType<typeof describeChangeEmail> | null} */ (null),
+  );
 
   return (
     <>
-      {saveCount > 0 && (
-        <AutoDismissAlert key={saveCount} variant="success" role="status">
+      {saveNotice && (
+        <AutoDismissAlert
+          key={saveCount}
+          variant={saveNotice.variant}
+          role="status"
+        >
           Reservation updated successfully.
+          <span className="d-block">{saveNotice.message}</span>
         </AutoDismissAlert>
       )}
       <ReservationFilters {...filters} />
@@ -34,6 +76,7 @@ export default function StaffReservations() {
           key={detailsId}
           bookingId={detailsId}
           onClose={() => setDetailsId(null)}
+          onSessionExpired={onSessionExpired}
         />
       )}
 
@@ -42,10 +85,13 @@ export default function StaffReservations() {
           key={editId}
           bookingId={editId}
           onClose={() => setEditId(null)}
-          onSaved={(booking) => {
+          onSessionExpired={onSessionExpired}
+          onSaved={(booking, email) => {
             applySavedReservation(booking);
             setEditId(null);
             setSaveCount((count) => count + 1);
+            // [REQUIREMENT] MH-13: Any modification should be notified by email.
+            setSaveNotice(describeChangeEmail(email));
           }}
         />
       )}
