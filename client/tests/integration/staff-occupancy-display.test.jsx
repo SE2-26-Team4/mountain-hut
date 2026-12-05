@@ -42,6 +42,7 @@ function occupancy(slot, booked, total = 6) {
       ? [
           {
             ...table,
+            isAssigned: true,
             configuredSeats: total,
             bookedSeats: booked,
             remainingSeats: total - booked,
@@ -137,6 +138,69 @@ it("opens the selected slot's table breakdown", async () => {
       screen.queryByRole("dialog", { name: "Table occupancy" }),
     ).toBeNull();
   });
+});
+
+it("counts only assigned tables and labels the ones no longer assigned", async () => {
+  const inactiveTable = { id: 8, name: "Table B", seatCount: 4, isActive: false };
+  const removedTable = { id: 9, name: "Table C", seatCount: 4, isActive: true };
+
+  renderSlots({
+    slots: [lunch],
+    occupancyBySlotId: new Map([
+      [
+        lunch.id,
+        {
+          ...occupancy(lunch, 2),
+          totalBookedSeats: 6,
+          tables: [
+            {
+              ...table,
+              isAssigned: true,
+              configuredSeats: 6,
+              bookedSeats: 2,
+              remainingSeats: 4,
+            },
+            {
+              ...inactiveTable,
+              isAssigned: true,
+              configuredSeats: 0,
+              bookedSeats: 0,
+              remainingSeats: 0,
+            },
+            {
+              // Removed from a past service while still holding four guests.
+              ...removedTable,
+              isAssigned: false,
+              configuredSeats: 0,
+              bookedSeats: 4,
+              remainingSeats: 0,
+            },
+          ],
+        },
+      ],
+    ]),
+  });
+
+  expect(screen.getByText("2 tables")).toBeTruthy();
+  expect(screen.getByText("4 seats remaining")).toBeTruthy();
+  expect(screen.getByText("6 booked · 6 total")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "View table occupancy" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Table occupancy" }),
+  );
+  const rowHeader = (name) =>
+    within(dialog.getByRole("row", { name })).getByRole("rowheader")
+      .textContent;
+
+  expect(rowHeader(/table a/i)).toBe("Table A");
+  expect(rowHeader(/table b/i)).toBe("Table BInactive");
+  expect(rowHeader(/table c/i)).toBe("Table CNo longer assigned");
+  expect(
+    within(dialog.getByRole("row", { name: /table c/i }))
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent),
+  ).toEqual(["0", "4", "0"]);
 });
 
 it.each(["slot", "occupancy"])(

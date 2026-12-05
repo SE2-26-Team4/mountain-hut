@@ -13,6 +13,7 @@
 
 /**
  * Calculates the seats this booking can use, including its own current seats.
+ * Only active tables assigned to the slot can take guests, as on the server.
  *
  * @param {import("../models/models.js").TableOccupancyDTO[]} tables
  * @param {TableAllocation[]} savedAllocations
@@ -27,7 +28,7 @@ export function getAllocationTables(tables, savedAllocations) {
   );
 
   return tables
-    .filter((table) => table.isActive)
+    .filter((table) => table.isAssigned && table.isActive)
     .map((table) => ({
       id: table.id,
       name: table.name,

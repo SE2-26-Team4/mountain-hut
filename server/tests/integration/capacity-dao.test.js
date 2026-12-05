@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 
 import {
   createDiningTable,
@@ -11,6 +19,7 @@ import {
   WeeklyScheduleConflictError,
   getMealSlotCapacity,
   getMealSlotOccupancy,
+  getMealSlotOccupancyByDate,
   getMealSlots,
   setMealSlotTables,
   updateDiningTable,
@@ -1158,6 +1167,13 @@ describe("meal slot occupancy monitoring", () => {
     expect(occupancy).toBeNull();
   });
 
+  it("returns null when the slot is not scheduled on the requested date", async () => {
+    // Bookings always use their slot's date, so another date has no seats to offer.
+    const occupancy = await getMealSlotOccupancy("2099-11-21", occupancySlotId);
+
+    expect(occupancy).toBeNull();
+  });
+
   it("returns empty occupancy for a slot with no bookings", async () => {
     const occupancy = await getMealSlotOccupancy(
       occupancyDate,
@@ -1179,6 +1195,7 @@ describe("meal slot occupancy monitoring", () => {
     expect(table1).toMatchObject({
       seatCount: 4,
       isActive: true,
+      isAssigned: true,
       configuredSeats: 4,
       bookedSeats: 0,
       remainingSeats: 4,
@@ -1199,6 +1216,7 @@ describe("meal slot occupancy monitoring", () => {
     expect(table3).toMatchObject({
       seatCount: 2,
       isActive: false,
+      isAssigned: true,
       configuredSeats: 0,
       bookedSeats: 0,
       remainingSeats: 0,
@@ -1593,5 +1611,190 @@ describe("meal slot occupancy monitoring", () => {
     } finally {
       await runAsync("DELETE FROM meal_slots WHERE id = ?", [noTablesSlot.id]);
     }
+  });
+});
+
+// [REQUIREMENT] MH-12: Booked and remaining capacity match the stored confirmed allocations.
+describe("meal slot occupancy after staff changes to a past service", () => {
+  // Table changes are blocked only for bookings dated today or later, so a
+  // past service can keep allocations that its current tables no longer match.
+  const pastDate = "2020-03-10";
+
+  let pastSlot;
+  let bookedTable;
+  let freeTable;
+  let hikerId;
+
+  beforeEach(async () => {
+    const suffix = `${Date.now()}-${Math.random()}`;
+
+    pastSlot = await createMealSlot({
+      slotDate: pastDate,
+      name: `Past occupancy slot ${suffix}`,
+      startTime: "12:00",
+      endTime: "14:00",
+    });
+
+    bookedTable = await createDiningTable({
+      name: `Past booked table ${suffix}`,
+      seatCount: 4,
+    });
+
+    freeTable = await createDiningTable({
+      name: `Past free table ${suffix}`,
+      seatCount: 4,
+    });
+
+    await setMealSlotTables(pastSlot.id, [bookedTable.id, freeTable.id]);
+
+    hikerId = (
+      await runAsync(
+        "INSERT INTO users (full_name, role, is_temporary) VALUES (?, ?, ?)",
+        [`Past Service Hiker ${suffix}`, "hiker", 1],
+      )
+    ).lastID;
+
+    // A party of four fills the booked table; the other table stays free.
+    const bookingId = (
+      await runAsync(
+        `INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status)
+         VALUES (?, ?, ?, ?, 'confirmed')`,
+        [hikerId, pastDate, pastSlot.id, 4],
+      )
+    ).lastID;
+
+    await runAsync(
+      `INSERT INTO booking_table_allocations (booking_id, table_id, seats_reserved)
+       VALUES (?, ?, ?)`,
+      [bookingId, bookedTable.id, 4],
+    );
+  });
+
+  afterEach(async () => {
+    // Allocations are removed together with their bookings.
+    await runAsync("DELETE FROM bookings WHERE hiker_id = ?", [hikerId]);
+    await runAsync("DELETE FROM users WHERE id = ?", [hikerId]);
+    await runAsync("DELETE FROM slot_tables WHERE slot_id = ?", [pastSlot.id]);
+    await runAsync("DELETE FROM meal_slots WHERE id = ?", [pastSlot.id]);
+    await runAsync("DELETE FROM dining_tables WHERE id IN (?, ?)", [
+      bookedTable.id,
+      freeTable.id,
+    ]);
+  });
+
+  it("keeps the free seats of active tables after a booked table is deactivated", async () => {
+    await updateDiningTable(bookedTable.id, {
+      name: bookedTable.name,
+      seatCount: 4,
+      isActive: false,
+    });
+
+    const occupancy = await getMealSlotOccupancy(pastDate, pastSlot.id);
+
+    // The inactive table adds no capacity, but its guests are still booked.
+    expect(occupancy).toMatchObject({
+      totalConfiguredSeats: 4,
+      totalBookedSeats: 4,
+      totalRemainingSeats: 4,
+    });
+    expect(occupancy.tables).toEqual([
+      expect.objectContaining({
+        id: bookedTable.id,
+        isActive: false,
+        isAssigned: true,
+        configuredSeats: 0,
+        bookedSeats: 4,
+        remainingSeats: 0,
+      }),
+      expect.objectContaining({
+        id: freeTable.id,
+        isActive: true,
+        isAssigned: true,
+        configuredSeats: 4,
+        bookedSeats: 0,
+        remainingSeats: 4,
+      }),
+    ]);
+  });
+
+  it("does not offset an overbooked table against free seats elsewhere", async () => {
+    await updateDiningTable(bookedTable.id, {
+      name: bookedTable.name,
+      seatCount: 2,
+      isActive: true,
+    });
+
+    const occupancy = await getMealSlotOccupancy(pastDate, pastSlot.id);
+
+    // The two guests over the reduced table do not take the free table's seats.
+    expect(occupancy).toMatchObject({
+      totalConfiguredSeats: 6,
+      totalBookedSeats: 4,
+      totalRemainingSeats: 4,
+    });
+    expect(occupancy.tables).toEqual([
+      expect.objectContaining({
+        id: bookedTable.id,
+        configuredSeats: 2,
+        bookedSeats: 4,
+        remainingSeats: 0,
+      }),
+      expect.objectContaining({
+        id: freeTable.id,
+        configuredSeats: 4,
+        bookedSeats: 0,
+        remainingSeats: 4,
+      }),
+    ]);
+  });
+
+  it("still counts the guests at a table removed from the slot", async () => {
+    await setMealSlotTables(pastSlot.id, [freeTable.id]);
+
+    const occupancy = (await getMealSlotOccupancyByDate(pastDate)).find(
+      (slot) => slot.slotId === pastSlot.id,
+    );
+
+    // The removed table is listed with its guests but offers no capacity.
+    expect(occupancy).toMatchObject({
+      totalConfiguredSeats: 4,
+      totalBookedSeats: 4,
+      totalRemainingSeats: 4,
+    });
+    expect(occupancy.tables).toEqual([
+      expect.objectContaining({
+        id: bookedTable.id,
+        isActive: true,
+        isAssigned: false,
+        configuredSeats: 0,
+        bookedSeats: 4,
+        remainingSeats: 0,
+      }),
+      expect.objectContaining({
+        id: freeTable.id,
+        isAssigned: true,
+        configuredSeats: 4,
+        bookedSeats: 0,
+        remainingSeats: 4,
+      }),
+    ]);
+  });
+
+  it("drops a removed table once its booking is cancelled", async () => {
+    await setMealSlotTables(pastSlot.id, [freeTable.id]);
+    await runAsync(
+      "UPDATE bookings SET status = 'cancelled' WHERE hiker_id = ?",
+      [hikerId],
+    );
+
+    const occupancy = await getMealSlotOccupancy(pastDate, pastSlot.id);
+
+    // The cancellation releases the seats, so only the assigned table is left.
+    expect(occupancy).toMatchObject({
+      totalConfiguredSeats: 4,
+      totalBookedSeats: 0,
+      totalRemainingSeats: 4,
+    });
+    expect(occupancy.tables.map((table) => table.id)).toEqual([freeTable.id]);
   });
 });
