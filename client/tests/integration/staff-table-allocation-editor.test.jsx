@@ -4,9 +4,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import StaffTableAllocationEditor from "../../src/components/staff-booking/StaffTableAllocationEditor.jsx";
 
@@ -16,7 +17,7 @@ const tables = [
   { id: 3, name: "Table C", availableSeats: 0 },
 ];
 
-const savedAllocations = [{ tableId: 1, seatsReserved: 2 }];
+const baseAllocations = [{ tableId: 1, seatsReserved: 2 }];
 
 afterEach(cleanup);
 
@@ -25,13 +26,13 @@ function renderEditor(overrides = {}) {
 
   function Fixture() {
     const [allocations, setAllocations] = useState(
-      overrides.allocations ?? savedAllocations,
+      overrides.allocations ?? baseAllocations,
     );
 
     return (
       <StaffTableAllocationEditor
         tables={tables}
-        savedAllocations={savedAllocations}
+        baseAllocations={baseAllocations}
         partySize={2}
         {...overrides}
         allocations={allocations}
@@ -162,6 +163,46 @@ it("disables the suggestion when the party size is invalid", () => {
   expect(button.disabled).toBe(true);
   fireEvent.click(button);
   expect(onChange).not.toHaveBeenCalled();
+});
+
+describe("when the suggestion matches the staff's arrangement", () => {
+  async function showAppliedNotice() {
+    const onChange = renderEditor({
+      baseAllocations: [{ tableId: 2, seatsReserved: 2 }],
+      allocations: [{ tableId: 2, seatsReserved: 2 }],
+    });
+    const button = screen.getByRole("button", { name: "Suggest allocation" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+
+    fireEvent.click(button);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip.textContent).toBe(
+      "The suggested allocation is already applied.",
+    );
+    expect(button.getAttribute("aria-describedby")).toBe(tooltip.id);
+    await waitFor(() => expect(tooltip.classList.contains("show")).toBe(true));
+
+    return { button, tooltip, onChange };
+  }
+
+  it("keeps the arrangement and hides the notice when the button loses focus", async () => {
+    const { button, tooltip, onChange } = await showAppliedNotice();
+
+    fireEvent.blur(button);
+
+    await waitFor(() => expect(tooltip.classList.contains("show")).toBe(false));
+    expect(button.getAttribute("aria-describedby")).toBeFalsy();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("hides the notice when staff press Escape", async () => {
+    const { tooltip, onChange } = await showAppliedNotice();
+
+    fireEvent.keyUp(document, { key: "Escape", code: "Escape", keyCode: 27 });
+
+    await waitFor(() => expect(tooltip.classList.contains("show")).toBe(false));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
 
 it("locks the seat controls and suggestion when the editor is disabled", () => {
