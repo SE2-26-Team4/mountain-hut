@@ -409,22 +409,19 @@ it("saves the selected reservation and updates its row", async () => {
 
   expect(tableA.value).toBe("3");
 
-  fireEvent.change(tableA, { target: { value: "2" } });
+  fireEvent.change(tableA, { target: { value: "" } });
 
   expect(dialog.getByRole("button", { name: "Save changes" }).disabled).toBe(
     true,
   );
 
-  fireEvent.change(tableB, { target: { value: "1" } });
+  fireEvent.change(tableB, { target: { value: "3" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
 
   expect(BookingAPI.updateStaffBooking).toHaveBeenCalledExactlyOnceWith(101, {
     partySize: 3,
     dietaryRequirements: "",
-    allocations: [
-      { tableId: 7, seatsReserved: 2 },
-      { tableId: 8, seatsReserved: 1 },
-    ],
+    allocations: [{ tableId: 8, seatsReserved: 3 }],
   });
 
   await waitFor(() => {
@@ -663,8 +660,8 @@ it("prevents duplicate saves and preserves a manual allocation after a capacity 
   });
 
   fireEvent.change(guests, { target: { value: "3" } });
-  fireEvent.change(tableA, { target: { value: "1" } });
-  fireEvent.change(tableB, { target: { value: "2" } });
+  fireEvent.change(tableA, { target: { value: "" } });
+  fireEvent.change(tableB, { target: { value: "3" } });
 
   const form = guests.closest("form");
   act(() => {
@@ -679,8 +676,8 @@ it("prevents duplicate saves and preserves a manual allocation after a capacity 
   );
 
   expect((await dialog.findByRole("alert")).textContent).toContain(message);
-  expect(tableA.value).toBe("1");
-  expect(tableB.value).toBe("2");
+  expect(tableA.value).toBe("");
+  expect(tableB.value).toBe("3");
   expect(dialog.getByRole("button", { name: "Save changes" }).disabled).toBe(
     false,
   );

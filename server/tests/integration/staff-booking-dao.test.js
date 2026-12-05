@@ -641,23 +641,23 @@ describe('atomic staff table reassignment', () => {
     await assignSecondTable();
     const booking = await createReservation();
     const allocations = [
-      { tableId: fourSeatTableId, seatsReserved: 2 },
+      { tableId: fourSeatTableId, seatsReserved: 4 },
       { tableId: sixSeatTableId, seatsReserved: 3 },
     ];
 
     const updated = await updateStaffBookingDetails(booking.id, {
-      partySize: 5,
+      partySize: 7,
       dietaryRequirements: 'Allergy',
       allocations,
     });
 
     expect(updated).toMatchObject({
-      partySize: 5,
+      partySize: 7,
       dietaryRequirements: 'Allergy',
       allocations,
     });
     expect(await getStaffReservationById(booking.id)).toMatchObject({
-      partySize: 5,
+      partySize: 7,
       dietaryRequirements: 'Allergy',
       allocations,
     });
@@ -665,20 +665,72 @@ describe('atomic staff table reassignment', () => {
 
   it('moves a party without changing its size and excludes its own occupied seats', async () => {
     await assignSecondTable();
-    const booking = await createReservation({ partySize: 4 });
+    const booking = await createReservation({ partySize: 7 });
     const allocations = [
-      { tableId: fourSeatTableId, seatsReserved: 3 },
-      { tableId: sixSeatTableId, seatsReserved: 1 },
+      { tableId: fourSeatTableId, seatsReserved: 4 },
+      { tableId: sixSeatTableId, seatsReserved: 3 },
     ];
 
     const updated = await updateStaffBookingDetails(booking.id, {
-      partySize: 4,
+      partySize: 7,
       dietaryRequirements: 'Changed',
       allocations,
     });
 
     expect(updated.allocations).toEqual(allocations);
     expect(await getStaffReservationById(booking.id)).toMatchObject({ allocations });
+  });
+
+  it.each([
+    ['unnecessary split', 6, 4, 2],
+    ['two partially filled tables', 7, 3, 4],
+  ])('rejects an %s and keeps the booking unchanged', async (_label, size, first, second) => {
+    await assignSecondTable();
+    const booking = await createReservation();
+
+    await expect(updateStaffBookingDetails(booking.id, {
+      partySize: size,
+      dietaryRequirements: 'Changed',
+      allocations: [
+        { tableId: fourSeatTableId, seatsReserved: first },
+        { tableId: sixSeatTableId, seatsReserved: second },
+      ],
+    })).rejects.toMatchObject({ code: 'INVALID_TABLE_ASSIGNMENT' });
+    expect(await getStaffReservationById(booking.id)).toMatchObject({
+      partySize: 3,
+      dietaryRequirements: 'Original',
+      allocations: booking.allocations,
+    });
+  });
+
+  it('keeps an existing split when only dietary details change', async () => {
+    await assignSecondTable();
+    const booking = await createReservation();
+    await runAsync(
+      'UPDATE booking_table_allocations SET seats_reserved = 1 WHERE booking_id = ?',
+      [booking.id],
+    );
+    await runAsync(
+      'INSERT INTO booking_table_allocations (booking_id, table_id, seats_reserved) VALUES (?, ?, ?)',
+      [booking.id, sixSeatTableId, 2],
+    );
+    const allocations = [
+      { tableId: fourSeatTableId, seatsReserved: 1 },
+      { tableId: sixSeatTableId, seatsReserved: 2 },
+    ];
+
+    const updated = await updateStaffBookingDetails(booking.id, {
+      partySize: 3,
+      dietaryRequirements: 'Changed',
+      allocations: [...allocations].reverse(),
+    });
+    expect(updated).toMatchObject({ dietaryRequirements: 'Changed' });
+    expect(updated.allocations).toHaveLength(2);
+    expect(updated.allocations).toEqual(expect.arrayContaining(allocations));
+    expect(await getStaffReservationById(booking.id)).toMatchObject({
+      dietaryRequirements: 'Changed',
+      allocations,
+    });
   });
 
   it('moves the whole party to another table and frees the seats it left', async () => {
@@ -851,10 +903,10 @@ describe('atomic staff table reassignment', () => {
     );
     try {
       await expect(updateStaffBookingDetails(booking.id, {
-        partySize: 5,
+        partySize: 7,
         dietaryRequirements: 'Changed',
         allocations: [
-          { tableId: fourSeatTableId, seatsReserved: 2 },
+          { tableId: fourSeatTableId, seatsReserved: 4 },
           { tableId: sixSeatTableId, seatsReserved: 3 },
         ],
       })).rejects.toThrow('test allocation failure');

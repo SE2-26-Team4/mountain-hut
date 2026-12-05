@@ -367,6 +367,55 @@ describe("table reassignment in the edit form", () => {
     expect(guestsAt(dialog, "Table A").value).toBe("");
     expect(guestsAt(dialog, "Table B").value).toBe("2");
   });
+
+  it("blocks an unnecessary split and accepts a valid reassignment", () => {
+    const { dialog, onSubmit } = renderEditor({ tables: twoTables });
+
+    setGuestsAt(dialog, "Table A", "1");
+    setGuestsAt(dialog, "Table B", "1");
+    expect(saveButton(dialog).disabled).toBe(true);
+    expect(dialog.getByText(
+      "Use the fewest tables possible and fill all but one assigned table.",
+    )).toBeTruthy();
+    fireEvent.click(saveButton(dialog));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    setGuestsAt(dialog, "Table A", "");
+    setGuestsAt(dialog, "Table B", "2");
+    expect(saveButton(dialog).disabled).toBe(false);
+    fireEvent.click(saveButton(dialog));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allocations: [{ tableId: 8, seatsReserved: 2 }],
+      }),
+    );
+  });
+
+  it("allows dietary edits without changing a previously saved split", () => {
+    const { dialog, onSubmit } = renderEditor({
+      tables: twoTables,
+      booking: {
+        allocations: [
+          { tableId: 7, tableName: "Table A", seatsReserved: 1 },
+          { tableId: 8, tableName: "Table B", seatsReserved: 1 },
+        ],
+      },
+    });
+
+    fireEvent.change(dialog.getAllByLabelText("Description")[0], {
+      target: { value: "Updated allergy" },
+    });
+    expect(saveButton(dialog).disabled).toBe(false);
+    fireEvent.click(saveButton(dialog));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allocations: [
+          { tableId: 7, seatsReserved: 1 },
+          { tableId: 8, seatsReserved: 1 },
+        ],
+      }),
+    );
+  });
 });
 
 it("blocks saving when the saved table is no longer available", () => {
