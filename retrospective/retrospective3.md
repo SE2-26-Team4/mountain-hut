@@ -123,8 +123,8 @@ The frontend test suite passed on a second run after one test failed on the firs
 
   1. **Coordinate work within the two-story limit.** During Sprint Planning, identify task dependencies and work that can be done while two stories are in progress. At each Daily Scrum, check for bottlenecks and agree on how to redistribute work.
 
-  2. **Check requirements and clarifications earlier.** Before implementing a story, review its requirements and relevant clarifications in the official repository. Discuss uncertainties with the team and track any questions or changes before starting the affected work.
+  2. **Reduce the wait for reviews.** Feature branches cannot be merged until their reviews are complete. When a feature is ready for review, notify the assigned reviewer and prioritize the review so the feature can be merged sooner.
 
 - One thing you are proud of as a Team
 
-  We are proud that we reorganized after the bottleneck and completed the tasks we had planned within the available time. The team worked together to keep the sprint on track and address code quality findings.
+  We are proud that we improved the quality of our code and addressed technical debt during the sprint. Reviewing SonarQube Cloud findings helped us identify and fix issues in both the frontend and the backend.
