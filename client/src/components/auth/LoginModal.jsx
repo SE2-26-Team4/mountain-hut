@@ -37,13 +37,14 @@ function LoginModal({
   };
 
   return (
-    <div className="mh-login-overlay">
-      <button
-        className="mh-login-backdrop"
-        type="button"
-        aria-label="Dismiss dialog"
-        onClick={onClose}
-      />
+    <div
+      className="mh-login-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <section
         className={
           view === "sign-up"

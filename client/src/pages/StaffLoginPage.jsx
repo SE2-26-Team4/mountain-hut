@@ -38,7 +38,7 @@ function StaffLoginPage() {
   const handleSignOut = async () => {
     await handleLogout();
 
-    void navigate('/', { replace: true });
+    navigate('/', { replace: true });
   };
 
   if (isLoading) {
