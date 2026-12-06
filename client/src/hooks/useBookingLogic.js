@@ -219,7 +219,7 @@ export default function useBookingLogic({
   const deadlineValue =
     selectedMealSlot?.bookingClosesAt ?? availability?.bookingClosesAt;
 
-  const bookingDeadline = deadlineValue ? Date.parse(deadlineValue) : NaN;
+  const bookingDeadline = deadlineValue ? Date.parse(deadlineValue) : Number.NaN;
 
   // Determine whether bookings are closed or will close within five minutes.
   const isBookingWindowClosed =

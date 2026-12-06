@@ -91,6 +91,8 @@ function validate(values) {
   const phone = values.phone.trim();
   const normalizedPhone = phone.replace(/[\s().-]/g, "");
   const passwordLength = Array.from(values.password).length;
+  const atIndex = email.indexOf("@");
+  const lastDotIndex = email.lastIndexOf(".");
 
   if (!firstName) {
     errors.firstName = "Enter your first name.";
@@ -106,7 +108,14 @@ function validate(values) {
 
   if (!email) {
     errors.email = "Enter your email address.";
-  } else if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  } else if (
+    email.length > 254 ||
+    /\s/.test(email) ||
+    atIndex <= 0 ||
+    email.indexOf("@", atIndex + 1) !== -1 ||
+    lastDotIndex <= atIndex + 1 ||
+    lastDotIndex === email.length - 1
+  ) {
     errors.email = "Enter a valid email address.";
   }
 

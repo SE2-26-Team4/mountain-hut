@@ -12,7 +12,7 @@ export default function StaffBookingPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const handleSignOut = async () => {
     await handleLogout();
-    navigate("/", { replace: true });
+    void navigate("/", { replace: true });
   };
 
   if (isLoading) {

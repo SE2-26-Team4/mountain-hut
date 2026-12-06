@@ -40,6 +40,8 @@ function validateDraft(draft) {
   const lastName = draft.lastName.trim();
   const email = draft.email.trim();
   const phone = draft.phone.trim();
+  const atIndex = email.indexOf("@");
+  const lastDotIndex = email.lastIndexOf(".");
 
   if (!firstName) errors.firstName = "Enter the hiker's first name.";
   if (!lastName) errors.lastName = "Enter the hiker's last name.";
@@ -50,7 +52,14 @@ function validateDraft(draft) {
 
   if (!email) {
     errors.email = "Enter the hiker's email address.";
-  } else if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  } else if (
+    email.length > 254 ||
+    /\s/.test(email) ||
+    atIndex <= 0 ||
+    email.indexOf("@", atIndex + 1) !== -1 ||
+    lastDotIndex <= atIndex + 1 ||
+    lastDotIndex === email.length - 1
+  ) {
     errors.email = "Enter a valid email address.";
   }
 

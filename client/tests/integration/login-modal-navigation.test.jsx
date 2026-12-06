@@ -59,14 +59,14 @@ it("returns to sign in from both secondary views", () => {
   expect(screen.getByRole("dialog", { name: /sign in to/i })).toBeTruthy();
 });
 
-it("only closes on mouse down outside the dialog or on the close button", () => {
+it("only closes when the backdrop or close button is activated", () => {
   const { onClose } = openLogin();
   const dialog = screen.getByRole("dialog");
 
   fireEvent.mouseDown(dialog);
   expect(onClose).not.toHaveBeenCalled();
 
-  fireEvent.mouseDown(dialog.parentElement);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss dialog" }));
   expect(onClose).toHaveBeenCalledTimes(1);
 
   click("Close dialog");
