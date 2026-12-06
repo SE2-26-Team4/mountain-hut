@@ -1,6 +1,6 @@
 # Technical Debt Management Strategy
 
-This document records how Team 4 manages Technical Debt (TD) in the Mountain Hut project, including [how code quality checks are part of every sprint](#1-code-quality-checks-within-the-sprint-activities), [how we pay back debt](#2-technical-debt-repayment), and [how we decide what to do with each issue](#3-technical-debt-decisions).
+This document describes Team 4’s approach to technical debt (TD) in the Mountain Hut project. It covers [code quality checks during each sprint](#1-code-quality-checks-within-the-sprint-activities), [how technical debt is repaid](#2-technical-debt-repayment), and [how decisions on individual issues are made and documented](#3-technical-debt-decisions).
 
 ## Table of contents
 
