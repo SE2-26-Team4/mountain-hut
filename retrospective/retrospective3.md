@@ -73,23 +73,27 @@ A story is done ONLY if it fits the Definition of Done:
 ## QUALITY MEASURES
 
 - Unit Testing:
-  - Total hours estimated
-  - Total hours spent
-  - Nr of automated unit test cases 
-  - Coverage (if available)
+  - Total hours estimated: Not tracked separately. Testing was included in the corresponding development tasks.
+  - Total hours spent: Not tracked separately. Testing was included in the corresponding development tasks.
+  - Nr of automated unit test cases: 419 (344 backend and 75 frontend).
+  - Coverage:
+    - Backend: unit tests alone cover 34.92% of statements, 37.59% of branches, 31.69% of functions, and 35.43% of lines. Unit and integration tests combined cover 100% of statements, branches, functions, and lines.
+    - Frontend: unit tests alone cover 6.88% of statements, 6.42% of branches, 6.11% of functions, and 6.83% of lines. Unit and integration tests combined cover 98.88% of statements, 93.95% of branches, 99.34% of functions, and 99.32% of lines.
 - Integration testing:
-  - Total hours estimated
-  - Total hours spent
+  - Total hours estimated: Not tracked separately. Testing was included in the corresponding development tasks.
+  - Total hours spent: Not tracked separately. Testing was included in the corresponding development tasks.
 - E2E testing:
-  - Total hours estimated
-  - Total hours spent
-- Code review: 
-  - Total hours estimated 
-  - Total hours spent
+  - Total hours estimated: 4h
+  - Total hours spent: 3h 45m
+- Code review:
+  - Total hours estimated: 16h 45m
+  - Total hours spent: 17h 22m
 - Technical Debt management:
-  - Strategy adopted (summary)
-  - Total hours estimated estimated at sprint planning
-  - Total hours spent
+  - Strategy adopted (summary): Review SonarQube Cloud findings and prioritize them by effort and impact. Fix issues within the scope of the current task and track deferred work. The final backend and frontend reviews included fixes for the corresponding findings; the team intends to address the remaining Dockerfile issues in the next sprint before the release.
+  - Total hours estimated at sprint planning: 2h 30m for the Technical Debt Strategy and Tracking task. A separate estimate for the fixes included in the final reviews is not available.
+  - Total hours spent: 2h 10m for the strategy and tracking task, plus 30m on backend fixes and 1h on frontend fixes during the final reviews, for 3h 40m of identified work. The 1h 30m for fixes is already included in the code review total above.
+
+The frontend test suite passed on a second run after one test failed on the first run.
   
 
 
