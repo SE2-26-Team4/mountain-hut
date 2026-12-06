@@ -100,15 +100,31 @@ The frontend test suite passed on a second run after one test failed on the firs
 ## ASSESSMENT
 
 - What caused your errors in estimation (if any)?
+  - **Final reviews.** The final frontend review took 1h 30m instead of the estimated 2h. The frontend needed no major changes apart from addressing SonarQube Cloud findings. The final backend review took 2h 25m instead of 2h, as some changes were needed to address issues identified during the review.
+  - **Individual task differences.** Some tasks took more or less time than estimated. For example, frontend table reassignment integration took 1h 30m instead of 1h, while the public meal details end-to-end test took 40m instead of 1h.
+  - **Total hours spent.** We estimated 80h and spent 79h 12m, finishing 48m under the estimate. The differences between individual tasks partly balanced each other out.
 
 - What lessons did you learn (both positive and negative) in this sprint?
+  - **Positive:**
+    - We completed all the tasks we had planned and addressed frontend and backend SonarQube Cloud findings during the final reviews. This helped us improve code quality while keeping the work within the sprint.
+    - When work slowed down, we reorganized as a team and completed the planned tasks within the available time.
+  - **Negative:**
+    - Keeping at most two user stories in progress at the same time created a bottleneck. We did not coordinate the available work as well as we could have, and this slowed us down. We learned that limiting work in progress also requires planning how team members can contribute while those stories are being completed.
 
 - Which improvement goals set in the previous retrospective were you able to achieve? 
-  
+  1. **Agree on important changes before starting work — achieved.** We discussed important changes as a team and agreed on how to proceed before implementing them.
+  2. **Follow the sprint calendar more closely — partially achieved.** We reorganized and finished the planned work on time, but the limit of two user stories in progress caused a bottleneck and made coordination more difficult.
+
 - Which ones you were not able to achieve? Why?
+
+  We did not fully achieve the calendar goal. When two user stories were already in progress, we were unsure how to distribute the remaining work without exceeding the limit. After reorganizing, we were able to continue and finish the planned tasks.
 
 - Improvement goals for the next sprint and how to achieve them (technical tasks, team coordination, etc.)
 
-> Propose one or two
+  1. **Coordinate work within the two-story limit.** During Sprint Planning, identify task dependencies and work that can be done while two stories are in progress. At each Daily Scrum, check for bottlenecks and agree on how to redistribute work.
 
-- One thing you are proud of as a Team!!
+  2. **Check requirements and clarifications earlier.** Before implementing a story, review its requirements and relevant clarifications in the official repository. Discuss uncertainties with the team and track any questions or changes before starting the affected work.
+
+- One thing you are proud of as a Team
+
+  We are proud that we reorganized after the bottleneck and completed the tasks we had planned within the available time. The team worked together to keep the sprint on track and address code quality findings.
