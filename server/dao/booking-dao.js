@@ -128,9 +128,9 @@ function allocateTables(tables, partySize) {
   );
   combinations[0].set(0, []);
 
-  /** @type {typeof candidates | null} */
-  let bestCombination = null;
-  let bestCapacity = Infinity;
+  // The largest minimumTableCount tables already form a feasible combination.
+  let bestCombination = candidates.slice(0, minimumTableCount);
+  let bestCapacity = maximumSeats;
 
   for (const table of candidates) {
     for (let count = minimumTableCount - 1; count >= 0; count -= 1) {
@@ -151,10 +151,6 @@ function allocateTables(tables, partySize) {
         }
       }
     }
-  }
-
-  if (!bestCombination) {
-    throw new Error("Unable to find an available table combination.");
   }
 
   /** @type {BookingTableAllocationDTO[]} */
@@ -453,10 +449,11 @@ async function saveBooking(
     if (!unchangedAssignment) {
       const optimalAllocations = allocateTables(tables, partySize);
       const capacity = (/** @type {BookingTableAllocationDTO[]} */ selected) =>
-        selected.reduce(
-          (sum, { tableId }) => sum + (availableByTable.get(tableId) ?? 0),
-          0,
-        );
+        tables
+          .filter(({ tableId }) =>
+            selected.some((allocation) => allocation.tableId === tableId),
+          )
+          .reduce((sum, table) => sum + table.availableSeats, 0);
 
       if (
         requestedAllocations.length !== optimalAllocations.length ||
