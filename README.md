@@ -43,14 +43,19 @@ Mountain Hut follows a client–server architecture consisting of three main com
 
 ```text
 mountain-hut/
-├── client/                # React/Vite frontend
-├── server/                # Express API, SQLite schema, services, and tests
-├── retrospective/         # Team retrospective materials
-├── .env.example           # Environment configuration template
-├── Dockerfile             # Instructions for building the application image
-├── docker-compose.yml     # App configuration and persistent SQLite volume
-├── LICENSE
-└── README.md
+├── .github/                  # GitHub workflows and configuration
+├── client/                   # React/Vite frontend and tests
+├── retrospective/            # Team retrospective materials
+├── server/                   # Express API, SQLite schema, services, and tests
+├── .dockerignore              # Files excluded from the Docker build context
+├── .env.example               # Environment configuration template
+├── .gitignore                 # Files excluded from Git
+├── Dockerfile                 # Instructions for building the application image
+├── docker-compose.yml         # App configuration and persistent SQLite volume
+├── LICENSE                    # GPL-3.0 license
+├── README.md                  # Project documentation
+├── TD_strategy.md             # Technical debt management strategy
+└── sonar-project.properties   # SonarCloud analysis configuration
 ```
 
 ## Installation and startup
