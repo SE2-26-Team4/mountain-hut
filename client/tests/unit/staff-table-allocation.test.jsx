@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  followsTableAllocationRules,
   getAllocationTables,
   suggestTableAllocations,
 } from "../../src/utils/staff-table-allocation.js";
@@ -85,6 +86,33 @@ describe("getAllocationTables", () => {
 });
 
 describe("suggestTableAllocations", () => {
+  it("chooses the smallest total available capacity among minimum-size combinations", () => {
+    const anotherSix = { id: 4, name: "Table D", availableSeats: 6 };
+    const tables = [tableA, tableC, anotherSix];
+    const larger = [
+      { tableId: 3, seatsReserved: 6 },
+      { tableId: 4, seatsReserved: 2 },
+    ];
+    const equivalent = [
+      { tableId: 1, seatsReserved: 4 },
+      { tableId: 4, seatsReserved: 4 },
+    ];
+
+    expect(followsTableAllocationRules(tables, larger, 8)).toBe(false);
+    expect(followsTableAllocationRules(tables, equivalent, 8)).toBe(true);
+    expect(suggestTableAllocations(tables, larger, 8)).toEqual([
+      { tableId: 1, seatsReserved: 2 },
+      { tableId: 3, seatsReserved: 6 },
+    ]);
+  });
+
+  it("uses free seats rather than configured capacity when choosing a table", () => {
+    const occupiedLargeTable = { ...tableC, availableSeats: 3 };
+    expect(
+      suggestTableAllocations([tableA, occupiedLargeTable], [], 3),
+    ).toEqual([{ tableId: 3, seatsReserved: 3 }]);
+  });
+
   it.each([0, -1, 1.5, Number.NaN])(
     "rejects an invalid party size of %s",
     (size) => {
@@ -101,7 +129,7 @@ describe("suggestTableAllocations", () => {
     expect(saved).toEqual([{ tableId: 1, seatsReserved: 2 }]);
   });
 
-  it("preserves assigned seats and adds guests at the largest available new table", () => {
+  it("reassigns saved seats when a smaller combination is available", () => {
     expect(
       suggestTableAllocations(
         [tableA, tableB, tableC],
@@ -109,8 +137,8 @@ describe("suggestTableAllocations", () => {
         7,
       ),
     ).toEqual([
-      { tableId: 1, seatsReserved: 4 },
-      { tableId: 3, seatsReserved: 3 },
+      { tableId: 2, seatsReserved: 1 },
+      { tableId: 3, seatsReserved: 6 },
     ]);
   });
 

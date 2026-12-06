@@ -375,6 +375,31 @@ describe("PUT /api/staff/bookings/:id", () => {
     },
   );
 
+  it("rejects moving to a larger table without saving or sending an email", async () => {
+    const booking = await createExistingBooking();
+    await runAsync("UPDATE dining_tables SET seat_count = 6 WHERE id = ?", [secondTableId]);
+    await runAsync(
+      "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)",
+      [slotId, secondTableId],
+    );
+    try {
+      emailMocks.send.mockClear();
+      const response = await employeeAgent
+        .put(`/api/staff/bookings/${booking.id}`)
+        .send(details({ allocations: [{ tableId: secondTableId, seatsReserved: 2 }] }));
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe("INVALID_TABLE_ASSIGNMENT");
+      expect(emailMocks.send).not.toHaveBeenCalled();
+      expect(await allAsync(
+        "SELECT table_id AS tableId, seats_reserved AS seatsReserved FROM booking_table_allocations WHERE booking_id = ?",
+        [booking.id],
+      )).toEqual([{ tableId, seatsReserved: 2 }]);
+    } finally {
+      await runAsync("DELETE FROM slot_tables WHERE slot_id = ? AND table_id = ?", [slotId, secondTableId]);
+      await runAsync("UPDATE dining_tables SET seat_count = 4 WHERE id = ?", [secondTableId]);
+    }
+  });
+
   it("rejects an unnecessary split without saving or sending an email", async () => {
     const booking = await createExistingBooking();
     await runAsync(

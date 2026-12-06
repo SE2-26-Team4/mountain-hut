@@ -106,7 +106,7 @@ export default function StaffEditBookingModal({
     invalidAllocation || totalAssigned !== guestCount
       ? "View table allocation and assign all guests without exceeding table capacity."
       : allocationRuleError
-        ? "Use the fewest tables possible and fill all but one assigned table."
+        ? "Use the fewest tables and smallest available capacity, and fill all but one assigned table."
         : "";
   const saveBlockedReason = guestError || dietaryError || allocationError;
 

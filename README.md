@@ -311,7 +311,8 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        - Edit **Anna Rossi (Demo)**. Open **Table allocation** and move the
          guest from **Demo table A** to **Demo table B**. With 3 guests, assign
          2 to A and 1 to B. Try 4 guests to see the capacity limit. New
-         allocations use the fewest tables and fill all but one assigned table.
+         allocations use the fewest tables with the smallest total available
+         capacity and fill all but one assigned table.
          Start each example with the original allocation.
        - Edit **Anna Conti (Demo)** to change an existing allergy or
          **Anna Costa (Demo)** to add a dietary requirement.
@@ -372,7 +373,7 @@ These workflows cover staff menu management, the public meal menu page, staff oc
 
 1. Sign in as staff and open **Reservations** (`/staff/reservations`). Select a date and meal service, then filter, sort, or search for the relevant hiker or booking.
 2. Use **View details** to inspect the reservation and its table allocation. Choose **Edit** on a confirmed reservation before its meal service begins.
-3. Update the guest count and/or dietary requirements. Expand **Table allocation** to distribute the guests across available tables. The assigned total must equal the guest count and respect table capacity. New allocations use the fewest tables possible and fill all but at most one assigned table. When only dietary requirements change, an existing allocation may remain unchanged, provided its tables and seats are still available.
+3. Update the guest count and/or dietary requirements. Expand **Table allocation** to distribute the guests across available tables. The assigned total must equal the guest count and respect table capacity. New allocations use the fewest tables possible and, among those combinations, the smallest total available capacity; they fill all but at most one assigned table. When only dietary requirements change, an existing allocation may remain unchanged, provided its tables and seats are still available.
 4. Select **Save changes**. The update is validated and persisted together with its table assignments; unavailable or conflicting allocations are rejected rather than partially applied. The application attempts to email the hiker about the change and reports the result. The update remains saved if the email cannot be sent or the hiker has no email address.
 5. Return to **Tables & Slots** (`/staff/capacity`) for the same date and open **Table occupancy**. Confirm that the saved reassignment is reflected in the per-table booked and remaining seats.
 
