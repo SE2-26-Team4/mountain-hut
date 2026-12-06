@@ -16,6 +16,11 @@ The project is developed as part of the Software Engineering II course at Polite
       - [Docker Hub release deployment](#docker-hub-release-deployment)
     - [Option B: Local development](#option-b-local-development)
   - [First booking and demo accounts](#first-booking-and-demo-accounts)
+- [Sprint 3 workflows](#sprint-3-workflows)
+  - [Staff menu management (MH-10)](#staff-menu-management-mh-10)
+  - [Public meal menus (MH-11)](#public-meal-menus-mh-11)
+  - [Staff occupancy (MH-12)](#staff-occupancy-mh-12)
+  - [Staff reservation changes (MH-13)](#staff-reservation-changes-mh-13)
 - [Environment configuration](#environment-configuration)
 - [Tests and code checks](#tests-and-code-checks)
 - [Project specifications](#project-specifications)
@@ -337,6 +342,40 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        reservation to change its party size, table allocation, or dietary
        requirements.
 
+## Sprint 3 workflows
+
+These workflows cover staff menu management, the public meal menu page, staff occupancy, and staff reservation changes. Start the application using the [Docker Compose](#docker-compose) or [local development](#option-b-local-development) instructions above. For ready-made examples, enable both `SEED_DEMO_ACCOUNTS=true` and `SEED_DEMO_DATA=true` **before the first startup of a fresh database**, then use the [demo accounts and relative dates](#first-booking-and-demo-accounts). The examples below also work with meal slots and bookings created manually.
+
+### Staff menu management (MH-10)
+
+1. Sign in as an employee or warden and open **Tables & Slots** (`/staff/capacity`). Select the date containing the meal slot to manage.
+2. Select **Add menu** for a slot without a menu, or **Edit menu** for one that already has one. Each menu belongs to a specific meal slot and date.
+3. Choose **Set menu** or **À la carte**, enter dishes and ingredients, optionally add allergens and dish photos, and use **Menu notes** for formatted text (including bold, italic, lists, and nested lists).
+4. Check **Public preview** before selecting **Save menu**. Reopen the same slot to edit or delete its saved menu.
+5. To reuse an earlier menu, open the destination slot, expand **Previous menu**, choose a matching previous slot and select **Reuse menu**. Review and save the copied draft. Changes to the destination menu do not change the source menu.
+
+### Public meal menus (MH-11)
+
+1. Open **Menu** (`/menu`) without signing in.
+2. Select **By date** to search for menus on a selected date and meal service, or **By dish** to search by dish name or text. Optional exclusion filters allow visitors to exclude ingredients or allergens.
+3. Select **Show menus** to view the matching meal services, times, dishes, ingredients, photos, and menu notes. Use **Edit search** to change the criteria.
+4. Menus are associated with their respective meal slots and dates. The public page requests meal slot data with menu content using `GET /api/meal-slots?includeMenu=true`; inactive slots are excluded from public results.
+
+### Staff occupancy (MH-12)
+
+1. Sign in as staff and open **Tables & Slots** (`/staff/capacity`). Select the date to inspect.
+2. Open **Table occupancy** for a configured meal slot. Compare each assigned table's total seats, booked seats, and remaining seats. Across the slot, the remaining seats equal the total minus confirmed booked seats.
+3. To verify changes, make or cancel a reservation for that slot and reload the staff view. The booked and remaining seat counts update to reflect the active bookings; cancelling a booking releases its occupied seats.
+4. Select another date to inspect that day's configured meal slots and occupancy. A slot with no confirmed bookings should show zero booked seats and all assigned seats remaining; a fully booked slot should show zero remaining seats.
+
+### Staff reservation changes (MH-13)
+
+1. Sign in as staff and open **Reservations** (`/staff/reservations`). Select a date and meal service, then filter, sort, or search for the relevant hiker or booking.
+2. Use **View details** to inspect the reservation and its table allocation. Choose **Edit** on a confirmed reservation before its meal service begins.
+3. Update the guest count and/or dietary requirements. Expand **Table allocation** to distribute the guests across the available tables; the assigned guest total must equal the booking's guest count and must respect table capacity.
+4. Select **Save changes**. The update is validated and persisted together with its table assignments; unavailable or conflicting allocations are rejected rather than partially applied.
+5. Return to **Tables & Slots** (`/staff/capacity`) for the same date and open **Table occupancy**. Confirm that the saved reassignment is reflected in the per-table booked and remaining seats.
+
 ## Environment configuration
 
 1. **Prepare the configuration.** If you received a configured `.env` file, use it as provided. Otherwise, copy [`.env.example`](.env.example) to `.env` and replace the placeholder values. Keep `.env` private. Never commit it or include it in a Docker image.
@@ -370,10 +409,13 @@ To generate the backend test coverage report, run `npm --prefix server run test:
 **Frontend**
 
 ```bash
+npm --prefix client test
 npm --prefix client run lint
 npm --prefix client run typecheck
 npm --prefix client run build
 ```
+
+To generate the frontend test coverage report, run `npm --prefix client run test:coverage`. Frontend unit and integration tests are in `client/tests/unit/` and `client/tests/integration/`.
 
 ## Project specifications
 
