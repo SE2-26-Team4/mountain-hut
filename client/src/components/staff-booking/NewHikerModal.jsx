@@ -4,6 +4,7 @@ import { Form, Modal, Spinner } from "react-bootstrap";
 import SuccessCheck from "../common/SuccessCheck.jsx";
 import BookingAPI, { BookingApiError } from "../../API/booking-api.js";
 import { readEmergencyContact } from "../../utils/emergency-contact.js";
+import { validateHikerProfile } from "../../utils/hiker-profile-validation.js";
 import EmergencyContactFields from "../common/EmergencyContactFields.jsx";
 import ModalActionError from "../common/ModalActionError.jsx";
 
@@ -20,60 +21,19 @@ const emptyDraft = {
   contactPhone: "",
 };
 
-/**
- * Checks a mobile number as the API does: 6-15 digits, optional leading +,
- * ignoring spaces, dashes, dots and brackets.
- *
- * @param {string} phone
- */
-function isValidPhone(phone) {
-  return /^\+?\d{6,15}$/.test(phone.replace(/[\s\-().]/g, ""));
-}
-
 /** @typedef {keyof typeof emptyDraft} HikerField */
 
 /** @param {typeof emptyDraft} draft */
 function validateDraft(draft) {
-  /** @type {Partial<Record<HikerField, string>>} */
-  const errors = {};
-  const firstName = draft.firstName.trim();
-  const lastName = draft.lastName.trim();
-  const email = draft.email.trim();
-  const phone = draft.phone.trim();
-  const atIndex = email.indexOf("@");
-  const lastDotIndex = email.lastIndexOf(".");
-
-  if (!firstName) errors.firstName = "Enter the hiker's first name.";
-  if (!lastName) errors.lastName = "Enter the hiker's last name.";
-
-  if (firstName && lastName && `${firstName} ${lastName}`.length > 100) {
-    errors.lastName = "Use 100 characters or fewer for the hiker's full name.";
-  }
-
-  if (!email) {
-    errors.email = "Enter the hiker's email address.";
-  } else if (
-    email.length > 254 ||
-    /\s/.test(email) ||
-    atIndex <= 0 ||
-    email.indexOf("@", atIndex + 1) !== -1 ||
-    lastDotIndex <= atIndex + 1 ||
-    lastDotIndex === email.length - 1
-  ) {
-    errors.email = "Enter a valid email address.";
-  }
-
-  if (!phone) {
-    errors.phone = "Enter the hiker's mobile number.";
-  } else if (phone.length > 30 || !isValidPhone(phone)) {
-    errors.phone = "Enter 6 to 15 digits, optionally starting with +.";
-  }
-
-  if (draft.notes.trim().length > MAX_TEXT_LENGTH) {
-    errors.notes = "Use 500 characters or fewer.";
-  }
-
-  return Object.assign(errors, readEmergencyContact(draft).errors);
+  return validateHikerProfile(draft, {
+    firstNameRequired: "Enter the hiker's first name.",
+    lastNameRequired: "Enter the hiker's last name.",
+    fullNameTooLong: "Use 100 characters or fewer for the hiker's full name.",
+    emailRequired: "Enter the hiker's email address.",
+    emailInvalid: "Enter a valid email address.",
+    phoneRequired: "Enter the hiker's mobile number.",
+    phoneInvalid: "Enter 6 to 15 digits, optionally starting with +.",
+  });
 }
 
 /**
