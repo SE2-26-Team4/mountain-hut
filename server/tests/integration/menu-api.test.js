@@ -222,6 +222,20 @@ describe("menu write API: staff access", () => {
     expect(await getMealSlotMenu(slotId)).toBeNull();
   });
 
+  it("rejects unauthorized menu deletion and preserves the menu", async () => {
+    const slotId = await insertSlot("2091-10-02", "Dinner", "19:00", "21:00");
+    await saveMealSlotMenu(slotId, "Soup");
+
+    const anonymous = await request(app).delete(menuPath(slotId));
+    const hiker = await hikerAgent.delete(menuPath(slotId));
+
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body.error.code).toBe("UNAUTHENTICATED");
+    expect(hiker.status).toBe(403);
+    expect(hiker.body.error.code).toBe("FORBIDDEN");
+    expect(await getMealSlotMenu(slotId)).toMatchObject({ content: "Soup" });
+  });
+
   it("lets an employee create a slot's menu, keeping the text as written", async () => {
     const slotId = await insertSlot("2091-10-03", "Dinner", "19:00", "21:00");
     const content = "**Soups**\n- Barley soup\n  - *with speck*\n";
@@ -665,6 +679,46 @@ describe("staff menu image library", () => {
   it("requires a staff session to list images", async () => {
     expect((await request(app).get(libraryPath)).status).toBe(401);
     expect((await hikerAgent.get(libraryPath)).status).toBe(403);
+  });
+
+  it("rejects unauthorized image uploads and deletion without changing the library", async () => {
+    const uploaded = await uploadImage(jpeg, "image/jpeg");
+    expect(uploaded.status).toBe(201);
+    const imageId = uploaded.body.image.id;
+    createdImageIds.push(imageId);
+
+    const imageCountBefore = await getAsync(
+      "SELECT COUNT(*) AS count FROM menu_images",
+    );
+    const anonymousUpload = await request(app)
+      .post(libraryPath)
+      .set("Content-Type", "image/jpeg")
+      .set("X-Image-Name", "unauthorized.jpg")
+      .send(jpeg);
+    const hikerUpload = await hikerAgent
+      .post(libraryPath)
+      .set("Content-Type", "image/jpeg")
+      .set("X-Image-Name", "unauthorized.jpg")
+      .send(jpeg);
+    const anonymousDelete = await request(app).delete(
+      `${libraryPath}/${imageId}`,
+    );
+    const hikerDelete = await hikerAgent.delete(`${libraryPath}/${imageId}`);
+
+    expect(anonymousUpload.status).toBe(401);
+    expect(anonymousUpload.body.error.code).toBe("UNAUTHENTICATED");
+    expect(hikerUpload.status).toBe(403);
+    expect(hikerUpload.body.error.code).toBe("FORBIDDEN");
+    expect(anonymousDelete.status).toBe(401);
+    expect(anonymousDelete.body.error.code).toBe("UNAUTHENTICATED");
+    expect(hikerDelete.status).toBe(403);
+    expect(hikerDelete.body.error.code).toBe("FORBIDDEN");
+    expect(await getAsync("SELECT COUNT(*) AS count FROM menu_images")).toEqual(
+      imageCountBefore,
+    );
+    expect((await employeeAgent.get(`${libraryPath}/${imageId}`)).status).toBe(
+      200,
+    );
   });
 
   it.each([

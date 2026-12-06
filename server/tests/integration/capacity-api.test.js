@@ -161,7 +161,7 @@ afterAll(async () => {
 
   // Preserve seeded accounts and remove only the additional warden.
   await runAsync("DELETE FROM users WHERE email = ?", [wardenEmail]);
-});
+}, 30000);
 
 describe("meal-slot and capacity API", () => {
   it("rejects an empty source week and preserves the destination and copy history", async () => {
