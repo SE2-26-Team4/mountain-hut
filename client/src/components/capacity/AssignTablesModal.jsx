@@ -278,7 +278,6 @@ export default function AssignTablesModal({
                   <ul
                     className="cap-reuse-skipped-list list-unstyled mb-0 mt-2"
                     aria-label="Skipped tables"
-                    tabIndex={0}
                   >
                     {skippedTables.map(({ id, name, reason }) => (
                       <li key={id}>

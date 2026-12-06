@@ -3,6 +3,7 @@ import { Alert, Button, Col, Form, Row } from "react-bootstrap";
 
 import API, { SessionApiError } from "../../API/session-api.js";
 import { readEmergencyContact } from "../../utils/emergency-contact.js";
+import { validateHikerProfile } from "../../utils/hiker-profile-validation.js";
 import EmergencyContactFields from "../common/EmergencyContactFields.jsx";
 import MountainLogo from "../common/MountainLogo.jsx";
 import PasswordField from "./PasswordField.jsx";
@@ -19,63 +20,54 @@ const INITIAL_VALUES = {
   confirmPassword: "",
 };
 
-const MAX_PROFILE_TEXT_LENGTH = 500;
-
 /** @typedef {keyof typeof INITIAL_VALUES} FieldName */
 /** @typedef {Partial<Record<FieldName, string>>} FieldErrors */
 
 const PROFILE_FIELDS = /** @type {const} */ ([
-  {
-    name: "firstName",
-    label: "First name",
-    placeholder: "E.g. Alex",
-    type: "text",
-    autoComplete: "given-name",
-    icon: "",
-    hint: "",
-    required: true,
-  },
-  {
-    name: "lastName",
-    label: "Last name",
-    placeholder: "E.g. Rossi",
-    type: "text",
-    autoComplete: "family-name",
-    icon: "",
-    hint: "",
-    required: true,
-  },
-  {
-    name: "email",
-    label: "Email address",
-    placeholder: "name@example.com",
-    type: "email",
-    autoComplete: "email",
-    icon: "bi-envelope",
-    hint: "",
-    required: true,
-  },
-  {
-    name: "phone",
-    label: "Mobile number",
-    placeholder: "E.g. 333 123 4567",
-    type: "tel",
-    autoComplete: "tel",
-    icon: "bi-telephone",
-    hint: "Country code, spaces and hyphens are optional.",
-    required: true,
-  },
-  {
-    name: "notes",
-    label: "Notes (optional)",
-    placeholder: "E.g. registered mountain guide",
-    type: "textarea",
-    autoComplete: "off",
-    icon: "",
-    hint: "",
-    required: false,
-  },
-]);
+  ["firstName", "First name", "E.g. Alex", "text", "given-name", "", "", true],
+  ["lastName", "Last name", "E.g. Rossi", "text", "family-name", "", "", true],
+  [
+    "email",
+    "Email address",
+    "name@example.com",
+    "email",
+    "email",
+    "bi-envelope",
+    "",
+    true,
+  ],
+  [
+    "phone",
+    "Mobile number",
+    "E.g. 333 123 4567",
+    "tel",
+    "tel",
+    "bi-telephone",
+    "Country code, spaces and hyphens are optional.",
+    true,
+  ],
+  [
+    "notes",
+    "Notes (optional)",
+    "E.g. registered mountain guide",
+    "textarea",
+    "off",
+    "",
+    "",
+    false,
+  ],
+]).map(
+  ([name, label, placeholder, type, autoComplete, icon, hint, required]) => ({
+    name,
+    label,
+    placeholder,
+    type,
+    autoComplete,
+    icon,
+    hint,
+    required,
+  }),
+);
 
 /**
  * @param {typeof INITIAL_VALUES} values
@@ -83,44 +75,16 @@ const PROFILE_FIELDS = /** @type {const} */ ([
  */
 function validate(values) {
   /** @type {FieldErrors} */
-  const errors = {};
-
-  const firstName = values.firstName.trim();
-  const lastName = values.lastName.trim();
-  const email = values.email.trim();
-  const phone = values.phone.trim();
-  const normalizedPhone = phone.replace(/[\s().-]/g, "");
+  const errors = validateHikerProfile(values, {
+    firstNameRequired: "Enter your first name.",
+    lastNameRequired: "Enter your last name.",
+    fullNameTooLong: "Use 100 characters or fewer for your full name.",
+    emailRequired: "Enter your email address.",
+    emailInvalid: "Enter a valid email address.",
+    phoneRequired: "Enter your mobile number.",
+    phoneInvalid: "Enter 6 to 15 digits, optionally starting with +.",
+  });
   const passwordLength = Array.from(values.password).length;
-
-  if (!firstName) {
-    errors.firstName = "Enter your first name.";
-  }
-
-  if (!lastName) {
-    errors.lastName = "Enter your last name.";
-  }
-
-  if (firstName && lastName && `${firstName} ${lastName}`.length > 100) {
-    errors.lastName = "Use 100 characters or fewer for your full name.";
-  }
-
-  if (!email) {
-    errors.email = "Enter your email address.";
-  } else if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.email = "Enter a valid email address.";
-  }
-
-  if (!phone) {
-    errors.phone = "Enter your mobile number.";
-  } else if (phone.length > 30 || !/^\+?\d{6,15}$/.test(normalizedPhone)) {
-    errors.phone = "Enter 6 to 15 digits, optionally starting with +.";
-  }
-
-  Object.assign(errors, readEmergencyContact(values).errors);
-
-  if (values.notes.trim().length > MAX_PROFILE_TEXT_LENGTH) {
-    errors.notes = "Use 500 characters or fewer.";
-  }
 
   if (passwordLength === 0) {
     errors.password = "Enter a password.";
