@@ -1,7 +1,6 @@
-TEMPLATE FOR RETROSPECTIVE (Team ##)
-=====================================
+# RETROSPECTIVE (Team 4)
 
-The retrospective should include _at least_ the following
+The retrospective includes the following
 sections:
 
 - [process measures](#process-measures)
@@ -12,18 +11,21 @@ sections:
 
 ### Macro statistics
 
-- Number of stories committed vs done :
-- Total points committed vs done :
-- Nr of hours planned vs spent (as a team) :
+- Number of stories committed vs done : 4 vs 4
+- Total points committed vs done : 33 vs 33
+- Nr of hours planned vs spent (as a team) : 80h vs 79h 12m
 
-**Remember**  a story is done ONLY if it fits the Definition of Done:
- 
+**Definition of Done**
+
+A story is done ONLY if it fits the Definition of Done:
+
 - Unit Tests passing
-- Code review completed
-- Code present on VCS
-- End-to-End tests performed
-
-> Please refine your DoD 
+- Integration tests passing
+- End-to-End tests performed and passing
+- Code review completed by another team member
+- Code committed to the version control system (Git) and pushed to the shared repository (GitHub)
+- The relevant documentation is up to date
+- The story meets its acceptance criteria
 
 ### Detailed statistics
 
