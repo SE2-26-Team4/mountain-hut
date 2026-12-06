@@ -16,11 +16,6 @@ The project is developed as part of the Software Engineering II course at Polite
       - [Docker Hub release deployment](#docker-hub-release-deployment)
     - [Option B: Local development](#option-b-local-development)
   - [First booking and demo accounts](#first-booking-and-demo-accounts)
-- [Sprint 3 workflows](#sprint-3-workflows)
-  - [Staff menu management (MH-10)](#staff-menu-management-mh-10)
-  - [Public meal menus (MH-11)](#public-meal-menus-mh-11)
-  - [Staff occupancy (MH-12)](#staff-occupancy-mh-12)
-  - [Staff reservation changes (MH-13)](#staff-reservation-changes-mh-13)
 - [Environment configuration](#environment-configuration)
 - [Tests and code checks](#tests-and-code-checks)
 - [Project specifications](#project-specifications)
@@ -308,11 +303,12 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        or her phone number.
        - Open **View details** for **Anna Riva (Demo)** and expand
          **Previous table allocation**.
-       - Edit **Anna Rossi (Demo)**. Open **Table allocation** and move the
-         guest from **Demo table A** to **Demo table B**. With 3 guests, assign
-         2 to A and 1 to B. Try 4 guests to see the capacity limit. New
-         allocations use the fewest tables and fill all but one assigned table.
-         Start each example with the original allocation.
+       - Edit **Anna Rossi (Demo)**. Start with 1 guest at **Demo table A**.
+         To move the guest, open **Table allocation** and assign them to
+         **Demo table B**. To increase the party, set **Guests** to 2 and
+         assign both guests to A, or set it to 3 and manually assign 2 to A
+         and 1 to B. Try 4 guests to see the capacity limit. Start each
+         example with the original allocation.
        - Edit **Anna Conti (Demo)** to change an existing allergy or
          **Anna Costa (Demo)** to add a dietary requirement.
 
@@ -341,40 +337,6 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        view booking details. Before the meal starts, edit a confirmed
        reservation to change its party size, table allocation, or dietary
        requirements.
-
-## Sprint 3 workflows
-
-These workflows cover staff menu management, the public meal menu page, staff occupancy, and staff reservation changes. Start the application using the [Docker Compose](#docker-compose) or [local development](#option-b-local-development) instructions above. For ready-made examples, enable both `SEED_DEMO_ACCOUNTS=true` and `SEED_DEMO_DATA=true` **before the first startup of a fresh database**, then use the [demo accounts and relative dates](#first-booking-and-demo-accounts). The examples below also work with meal slots and bookings created manually.
-
-### Staff menu management (MH-10)
-
-1. Sign in as an employee or warden and open **Tables & Slots** (`/staff/capacity`). Select the date containing the meal slot to manage.
-2. Select **Add menu** for a slot without a menu, or **Edit menu** for one that already has one. Each menu belongs to a specific meal slot and date.
-3. Choose **Set menu** or **À la carte**, enter dishes and ingredients, optionally add allergens and dish photos, and use **Menu notes** for formatted text (including bold, italic, lists, and nested lists).
-4. Check **Public preview** before selecting **Save menu**. Reopen the same slot to edit or delete its saved menu before the meal service starts.
-5. To reuse an earlier menu, open the destination slot, expand **Previous menu**, choose a matching previous slot and select **Reuse menu**. Review and save the copied draft. Changes to the destination menu do not change the source menu.
-
-### Public meal menus (MH-11)
-
-1. Open **Menu** (`/menu`) without signing in.
-2. Select **By date** to search for menus on a selected date and meal service, or **By dish** to search by dish name or text. Optional exclusion filters allow visitors to exclude ingredients or allergens.
-3. Select **Show menus** to view the matching meal services, times, dishes, ingredients, photos, and menu notes. Use **Edit search** to change the criteria.
-4. Menus are associated with their respective meal slots and dates. The public page requests meal slot data with menu content using `GET /api/meal-slots?includeMenu=true`; inactive slots are excluded from public results.
-
-### Staff occupancy (MH-12)
-
-1. Sign in as staff and open **Tables & Slots** (`/staff/capacity`). Select the date to inspect.
-2. Open **Table occupancy** for a configured meal slot. Compare each assigned table's total seats, booked seats, and remaining seats. Across the slot, the remaining seats equal the total minus confirmed booked seats.
-3. To verify changes, make or cancel a reservation for that slot and reload the staff view. The booked and remaining seat counts update to reflect the active bookings; cancelling a booking releases its occupied seats.
-4. Select another date to inspect that day's configured meal slots and occupancy. A slot with no confirmed bookings should show zero booked seats and all assigned seats remaining; a fully booked slot should show zero remaining seats.
-
-### Staff reservation changes (MH-13)
-
-1. Sign in as staff and open **Reservations** (`/staff/reservations`). Select a date and meal service, then filter, sort, or search for the relevant hiker or booking.
-2. Use **View details** to inspect the reservation and its table allocation. Choose **Edit** on a confirmed reservation before its meal service begins.
-3. Update the guest count and/or dietary requirements. Expand **Table allocation** to distribute the guests across available tables. The assigned total must equal the guest count and respect table capacity. New allocations use the fewest tables possible and fill all but at most one assigned table. When only dietary requirements change, an existing allocation may remain unchanged, provided its tables and seats are still available.
-4. Select **Save changes**. The update is validated and persisted together with its table assignments; unavailable or conflicting allocations are rejected rather than partially applied. The application attempts to email the hiker about the change and reports the result. The update remains saved if the email cannot be sent or the hiker has no email address.
-5. Return to **Tables & Slots** (`/staff/capacity`) for the same date and open **Table occupancy**. Confirm that the saved reassignment is reflected in the per-table booked and remaining seats.
 
 ## Environment configuration
 
