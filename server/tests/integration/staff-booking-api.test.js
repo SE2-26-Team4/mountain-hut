@@ -330,10 +330,7 @@ describe("PUT /api/staff/bookings/:id", () => {
       try {
         const proposed = details({
           partySize: 3,
-          allocations: [
-            { tableId, seatsReserved: 1 },
-            { tableId: secondTableId, seatsReserved: 2 },
-          ],
+          allocations: [{ tableId: secondTableId, seatsReserved: 3 }],
         });
         const agent = role === "employee" ? employeeAgent : wardenAgent;
         emailMocks.send.mockClear();
@@ -356,7 +353,7 @@ describe("PUT /api/staff/bookings/:id", () => {
             subject: expect.stringContaining(`Booking updated #${booking.id}`),
             text: expect.stringMatching(
               new RegExp(
-                `Party size: 3[\\s\\S]*Staff API second table ${uniqueSuffix}: 2 seats`,
+                `Party size: 3[\\s\\S]*Staff API second table ${uniqueSuffix}: 3 seats`,
               ),
             ),
           }),
@@ -380,6 +377,36 @@ describe("PUT /api/staff/bookings/:id", () => {
       }
     },
   );
+
+  it("rejects an unnecessary split without saving or sending an email", async () => {
+    const booking = await createExistingBooking();
+    await runAsync("INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)", [
+      slotId,
+      secondTableId,
+    ]);
+    try {
+      emailMocks.send.mockClear();
+      const response = await employeeAgent.put(`/api/staff/bookings/${booking.id}`).send(
+        details({
+          partySize: 3,
+          allocations: [
+            { tableId, seatsReserved: 1 },
+            { tableId: secondTableId, seatsReserved: 2 },
+          ],
+        }),
+      );
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe("INVALID_TABLE_ASSIGNMENT");
+      expect(emailMocks.send).not.toHaveBeenCalled();
+      expect(await getAsync("SELECT party_size AS partySize FROM bookings WHERE id = ?", [booking.id]))
+        .toEqual({ partySize: 2 });
+    } finally {
+      await runAsync("DELETE FROM slot_tables WHERE slot_id = ? AND table_id = ?", [
+        slotId,
+        secondTableId,
+      ]);
+    }
+  });
 
   it.each([
     ["invalid party size", () => details({ partySize: 0 }), "INVALID_PARTY_SIZE"],

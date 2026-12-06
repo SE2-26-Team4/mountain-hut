@@ -308,11 +308,11 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        or her phone number.
        - Open **View details** for **Anna Riva (Demo)** and expand
          **Previous table allocation**.
-       - Edit **Anna Rossi (Demo)**. Set **Guests** to 2, open
-         **Table allocation**, and manually move one guest from
-         **Demo table A** to **Demo table B**. With 3 guests, assign 2 to A
-         and 1 to B. Try 4 guests to see the capacity limit. Start each
-         example with the original allocation.
+       - Edit **Anna Rossi (Demo)**. Open **Table allocation** and move the
+         guest from **Demo table A** to **Demo table B**. With 3 guests, assign
+         2 to A and 1 to B. Try 4 guests to see the capacity limit. New
+         allocations use the fewest tables and fill all but one assigned table.
+         Start each example with the original allocation.
        - Edit **Anna Conti (Demo)** to change an existing allergy or
          **Anna Costa (Demo)** to add a dietary requirement.
 
@@ -351,7 +351,7 @@ These workflows cover staff menu management, the public meal menu page, staff oc
 1. Sign in as an employee or warden and open **Tables & Slots** (`/staff/capacity`). Select the date containing the meal slot to manage.
 2. Select **Add menu** for a slot without a menu, or **Edit menu** for one that already has one. Each menu belongs to a specific meal slot and date.
 3. Choose **Set menu** or **À la carte**, enter dishes and ingredients, optionally add allergens and dish photos, and use **Menu notes** for formatted text (including bold, italic, lists, and nested lists).
-4. Check **Public preview** before selecting **Save menu**. Reopen the same slot to edit or delete its saved menu.
+4. Check **Public preview** before selecting **Save menu**. Reopen the same slot to edit or delete its saved menu before the meal service starts.
 5. To reuse an earlier menu, open the destination slot, expand **Previous menu**, choose a matching previous slot and select **Reuse menu**. Review and save the copied draft. Changes to the destination menu do not change the source menu.
 
 ### Public meal menus (MH-11)
@@ -372,8 +372,8 @@ These workflows cover staff menu management, the public meal menu page, staff oc
 
 1. Sign in as staff and open **Reservations** (`/staff/reservations`). Select a date and meal service, then filter, sort, or search for the relevant hiker or booking.
 2. Use **View details** to inspect the reservation and its table allocation. Choose **Edit** on a confirmed reservation before its meal service begins.
-3. Update the guest count and/or dietary requirements. Expand **Table allocation** to distribute the guests across the available tables; the assigned guest total must equal the booking's guest count and must respect table capacity.
-4. Select **Save changes**. The update is validated and persisted together with its table assignments; unavailable or conflicting allocations are rejected rather than partially applied.
+3. Update the guest count and/or dietary requirements. Expand **Table allocation** to distribute the guests across available tables. The assigned total must equal the guest count and respect table capacity. New allocations use the fewest tables possible and fill all but at most one assigned table. When only dietary requirements change, an existing allocation may remain unchanged, provided its tables and seats are still available.
+4. Select **Save changes**. The update is validated and persisted together with its table assignments; unavailable or conflicting allocations are rejected rather than partially applied. The application attempts to email the hiker about the change and reports the result. The update remains saved if the email cannot be sent or the hiker has no email address.
 5. Return to **Tables & Slots** (`/staff/capacity`) for the same date and open **Table occupancy**. Confirm that the saved reassignment is reflected in the per-table booked and remaining seats.
 
 ## Environment configuration
@@ -405,6 +405,8 @@ npm --prefix server run typecheck
 ```
 
 To generate the backend test coverage report, run `npm --prefix server run test:coverage`. Unit and integration tests are in `server/tests/unit/` and `server/tests/integration/`.
+
+Backend test runs in the same checkout share a test database. Do not run them concurrently, including coverage runs, as they can interfere with each other.
 
 **Frontend**
 

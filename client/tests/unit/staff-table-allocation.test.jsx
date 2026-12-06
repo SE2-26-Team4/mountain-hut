@@ -114,6 +114,32 @@ describe("suggestTableAllocations", () => {
     ]);
   });
 
+  it("moves the party to one table when preserving its seats would split it unnecessarily", () => {
+    expect(
+      suggestTableAllocations(
+        [tableA, tableC],
+        [{ tableId: 1, seatsReserved: 4 }],
+        5,
+      ),
+    ).toEqual([{ tableId: 3, seatsReserved: 5 }]);
+  });
+
+  it("fills a table when a preserved split would leave two tables partially filled", () => {
+    expect(
+      suggestTableAllocations(
+        [tableA, tableC],
+        [
+          { tableId: 1, seatsReserved: 3 },
+          { tableId: 3, seatsReserved: 4 },
+        ],
+        7,
+      ),
+    ).toEqual([
+      { tableId: 1, seatsReserved: 1 },
+      { tableId: 3, seatsReserved: 6 },
+    ]);
+  });
+
   it("reduces the assignment when the party shrinks", () => {
     expect(
       suggestTableAllocations(
