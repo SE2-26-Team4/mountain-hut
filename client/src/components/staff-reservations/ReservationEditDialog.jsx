@@ -19,10 +19,7 @@ const TABLE_ALLOCATION_ERRORS = new Set([
  * @param {{
  *   bookingId: number,
  *   onClose: () => void,
- *   onSaved: (
- *     booking: import("../../models/models.js").BookingDTO,
- *     email: import("../../API/booking-api.js").StaffChangeEmailDTO,
- *   ) => void,
+ *   onSaved: (booking: import("../../models/models.js").BookingDTO) => void,
  *   onSessionExpired?: () => void,
  * }} props
  */
@@ -132,12 +129,11 @@ export default function ReservationEditDialog({
     setSaveError("");
 
     try {
-      const {
-        booking: updatedBooking,
-        emailSent,
-        emailRecipient,
-      } = await BookingAPI.updateStaffBooking(bookingId, details);
-      onSaved(updatedBooking, { emailSent, emailRecipient });
+      const { booking: updatedBooking } = await BookingAPI.updateStaffBooking(
+        bookingId,
+        details,
+      );
+      onSaved(updatedBooking);
     } catch (error) {
       // Staff sign in again instead of retrying a save the server refuses.
       if (isAccessDenied(error)) {

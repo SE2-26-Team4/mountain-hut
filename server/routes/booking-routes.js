@@ -28,7 +28,6 @@ import {
 } from "../services/booking-service.js";
 import {
   getHikerForInitialPasswordResend,
-  getUserById,
   replaceInitialPasswordAfterResend,
 } from "../dao/auth-dao.js";
 import { generateInitialPassword, hashPassword } from "../services/password.js";
@@ -144,12 +143,12 @@ async function sendBookingConfirmation(
         ...dietaryRequirementsForEmail(booking.dietaryRequirements),
         ...(booking.specialRequests
           ? [
-            {
-              hasAllergies: false,
-              label: "Special requests",
-              description: booking.specialRequests,
-            },
-          ]
+              {
+                hasAllergies: false,
+                label: "Special requests",
+                description: booking.specialRequests,
+              },
+            ]
           : []),
       ],
     });
@@ -168,34 +167,6 @@ async function sendBookingConfirmation(
 
     return false;
   }
-}
-
-/**
- * Emails the hiker about a reservation change that staff have saved.
- * The change stays saved when the hiker cannot be read or the email fails.
- *
- * @param {BookingDTO} booking
- * @returns {Promise<{ emailSent: boolean, emailRecipient?: string | null }>}
- *   emailRecipient is null when the hiker has no email address, and missing
- *   when the hiker could not be read.
- */
-async function sendStaffChangeEmail(booking) {
-  const hiker = await getUserById(booking.hikerId).catch((error) => {
-    console.error(
-      "Booking saved, but the hiker could not be read for the update email:",
-      error,
-    );
-  });
-
-  if (!hiker) {
-    return { emailSent: false };
-  }
-
-  const emailSent = await sendBookingConfirmation(hiker, booking, {
-    isEdit: true,
-  });
-
-  return { emailSent, emailRecipient: hiker.email };
 }
 
 /**
@@ -456,11 +427,12 @@ router.get(
     }
 
     const slotId = rawSlotId === undefined ? undefined : Number(rawSlotId);
-    if (rawSlotId !== undefined && (
-      typeof rawSlotId !== "string" ||
-      !/^[1-9]\d*$/.test(rawSlotId) ||
-      !Number.isSafeInteger(slotId)
-    )) {
+    if (
+      rawSlotId !== undefined &&
+      (typeof rawSlotId !== "string" ||
+        !/^[1-9]\d*$/.test(rawSlotId) ||
+        !Number.isSafeInteger(slotId))
+    ) {
       return res.status(400).json({
         error: {
           code: "INVALID_SLOT_ID",
@@ -689,8 +661,7 @@ router.post(
   }),
 );
 
-// Save the party size, dietary requirements and table allocations together,
-// then email the hiker about the change.
+// Save the party size, dietary requirements and table allocations together.
 // [REQUIREMENT] MH-13: It should be possible to rearrange people across tables,
 // add new people to a party and change or add dietary restrictions or allergies.
 router.put(
@@ -705,16 +676,15 @@ router.put(
       !/^[1-9]\d*$/.test(rawBookingId) ||
       !Number.isSafeInteger(bookingId)
     ) {
-      throw new BookingError("INVALID_BOOKING", "A valid booking ID is required.");
+      throw new BookingError(
+        "INVALID_BOOKING",
+        "A valid booking ID is required.",
+      );
     }
 
     const booking = await updateBookingByStaff(bookingId, req.body);
 
-    // [REQUIREMENT] MH-13: Any modification should be notified by email,
-    // also when staff make it (clarification in the course repository, issue #60).
-    const { emailSent, emailRecipient } = await sendStaffChangeEmail(booking);
-
-    return res.status(200).json({ booking, emailSent, emailRecipient });
+    return res.status(200).json({ booking });
   }),
 );
 

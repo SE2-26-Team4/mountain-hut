@@ -242,11 +242,7 @@ it("prevents duplicate saves and permits a retry after a network failure", async
   const save = vi
     .spyOn(BookingAPI, "updateStaffBooking")
     .mockRejectedValueOnce(new Error("Offline"))
-    .mockResolvedValueOnce({
-      booking: updated,
-      emailSent: true,
-      emailRecipient: "anna@example.com",
-    });
+    .mockResolvedValueOnce({ booking: updated });
   const onSaved = vi.fn();
 
   render(
@@ -274,10 +270,7 @@ it("prevents duplicate saves and permits a retry after a network failure", async
   });
 
   expect(save).toHaveBeenCalledTimes(2);
-  expect(onSaved).toHaveBeenCalledExactlyOnceWith(updated, {
-    emailSent: true,
-    emailRecipient: "anna@example.com",
-  });
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith(updated);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -332,9 +325,7 @@ describe("table availability after a rejected allocation", () => {
   ];
 
   function listedTables() {
-    return screen
-      .getAllByRole("listitem")
-      .map((item) => item.textContent);
+    return screen.getAllByRole("listitem").map((item) => item.textContent);
   }
 
   async function submitRejected(error, reloadOccupancy) {
