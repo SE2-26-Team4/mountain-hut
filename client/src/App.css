@@ -1576,7 +1576,8 @@ button.mh-add-dietary-requirement:focus-visible {
 }
 
 .copy-calendar .cap-primary:disabled,
-.cap-reuse-controls > .cap-primary:disabled {
+.cap-reuse-controls > .cap-primary:disabled,
+.modal-footer > .booking-edit-save:disabled {
   background: var(--cap-orange);
   border-color: var(--cap-orange);
   color: var(--mh-white);
@@ -1989,29 +1990,6 @@ button.mh-add-dietary-requirement:focus-visible {
   .cap-date-field {
     flex: 1 1 var(--mh-cap-date-field-mobile-basis);
     max-width: var(--mh-cap-date-field-width);
-  }
-}
-
-/* ==========================================================================
-   StaffHeader — components/capacity/StaffHeader.jsx
-   ========================================================================== */
-
-.cap-topbar {
-  height: var(--mh-cap-size-72);
-  padding: 0 var(--mh-cap-size-32);
-}
-
-@media (max-width: 767px) {
-  .cap-topbar {
-    height: auto;
-    min-height: var(--mh-header-height);
-  }
-}
-
-@media (max-width: 750px) {
-  .cap-topbar {
-    height: var(--mh-cap-size-60);
-    padding: 0 var(--mh-cap-size-18);
   }
 }
 
@@ -2563,7 +2541,8 @@ button.mh-add-dietary-requirement:focus-visible {
 .cap-slot-head {
   padding: var(--mh-cap-size-19) var(--mh-cap-size-6) var(--mh-cap-size-12);
   color: var(--cap-muted);
-  font-size: var(--mh-cap-size-13);
+  font-size: var(--mh-table-heading-font-size);
+  font-weight: var(--mh-weight-medium);
 }
 
 .cap-slot-row {
@@ -2754,6 +2733,8 @@ button.mh-add-dietary-requirement:focus-visible {
     grid-row: 3;
     flex-wrap: nowrap;
     gap: var(--mh-cap-size-8);
+    border-top: var(--mh-border-width) solid var(--mh-border-light);
+    padding-top: var(--mh-cap-size-12);
   }
 
   .cap-slot-actions .cap-outline {
@@ -2786,23 +2767,14 @@ button.mh-add-dietary-requirement:focus-visible {
 }
 
 @container time-slots (max-width: 34rem) {
-  .cap-schedule-actions {
-    display: grid;
-    justify-items: end;
-  }
-
-  .cap-schedule-actions > .cap-primary {
-    grid-row: 1;
-  }
-}
-
-@container time-slots (max-width: 18rem) {
   .cap-schedule-heading {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--mh-cap-size-12);
   }
 
   .cap-schedule-actions {
-    justify-items: stretch;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }
 
@@ -2834,13 +2806,14 @@ button.mh-add-dietary-requirement:focus-visible {
 .cap-slot-row .cap-slot-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--mh-cap-size-8);
+  gap: var(--mh-cap-size-6) var(--mh-cap-size-8);
 }
 
 .cap-slot-row .cap-slot-actions .cap-outline {
   width: 100%;
   min-width: 0;
   white-space: normal;
+  text-align: center;
 }
 
 @container time-slots (width > 600px) {
@@ -2863,7 +2836,7 @@ button.mh-add-dietary-requirement:focus-visible {
 
 @container time-slots (420px <= width <= 600px) {
   .cap-slot-row .cap-slot-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -3071,17 +3044,6 @@ button.mh-add-dietary-requirement:focus-visible {
 .mh-profile-menu .mh-profile-signout:focus {
   color: var(--mh-profile-signout-hover-color);
   background: var(--mh-profile-signout-hover-background);
-}
-
-.cap-topbar .mh-profile .mh-profile-toggle {
-  border: var(--mh-border-width) solid var(--mh-border);
-  background: var(--mh-white);
-}
-
-.cap-topbar .mh-profile .mh-profile-toggle:hover,
-.cap-topbar .mh-profile .mh-profile-toggle.show {
-  border-color: var(--mh-navy);
-  background: var(--mh-white);
 }
 
 @media (max-width: 575px) {
@@ -5296,4 +5258,531 @@ details > summary {
   aspect-ratio: var(--mh-menu-dish-photo-ratio);
   border-radius: var(--mh-radius-md);
   object-fit: cover;
+}
+
+/* ==========================================================================
+   StaffTimeSlotsPanel — components/capacity/StaffTimeSlotsPanel.jsx
+   ========================================================================== */
+
+.cap-slot-occupancy,
+.cap-slot-occupancy small {
+  font-size: var(--mh-cap-size-13);
+}
+
+.cap-slot-occupancy-link {
+  --bs-btn-color: var(--cap-ink);
+  --bs-btn-hover-color: var(--cap-ink);
+  --bs-btn-active-color: var(--cap-ink);
+
+  font-size: inherit;
+  font-weight: var(--mh-weight-medium);
+  text-align: left;
+  text-decoration: underline;
+}
+
+.cap-slot-remaining {
+  font-weight: var(--mh-weight-medium);
+}
+
+.cap-outline.cap-slot-occupancy-button {
+  inline-size: 100%;
+  max-inline-size: var(--mh-cap-slot-occupancy-button-max-width);
+  white-space: normal;
+  text-align: center;
+}
+
+/* ==========================================================================
+   SlotOccupancyModal — components/capacity/SlotOccupancyModal.jsx
+   ========================================================================== */
+
+.cap-occupancy-dialog .staff-reservation-summary-facts {
+  column-gap: calc(var(--mh-space-8) + var(--mh-space-1));
+}
+
+@media (min-width: 576px) {
+  .cap-occupancy-dialog {
+    max-width: var(--mh-cap-occupancy-dialog-max-width);
+  }
+}
+
+.cap-occupancy-table-frame {
+  border: var(--mh-border-width) solid var(--mh-border);
+  border-radius: var(--mh-radius-md);
+}
+
+.cap-occupancy-dialog .cap-occupancy-table-frame {
+  overflow: clip;
+}
+
+.cap-occupancy-table {
+  --bs-table-color: var(--mh-navy);
+  --bs-table-bg: var(--mh-white);
+  --bs-table-border-color: var(--mh-border);
+  font-size: var(--mh-text-base);
+}
+
+.cap-occupancy-table > :not(caption) > * > * {
+  padding: var(--mh-space-2) var(--mh-space-3);
+}
+
+.cap-occupancy-table thead th {
+  --bs-table-bg: var(--mh-cream);
+  font-size: var(--mh-table-heading-font-size);
+  font-weight: var(--mh-weight-medium);
+  white-space: nowrap;
+}
+
+.cap-occupancy-dialog .cap-occupancy-table th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cap-occupancy-table tbody th {
+  font-weight: var(--mh-weight-medium);
+}
+
+.cap-occupancy-table tbody tr:last-child > * {
+  border-bottom: none;
+}
+
+/* ==========================================================================
+   StaffReservationsPage — pages/StaffReservationsPage.jsx
+   ========================================================================== */
+
+.staff-reservation-filters {
+  --bs-gutter-x: var(--mh-space-4);
+  --bs-gutter-y: var(--mh-space-4);
+}
+
+.staff-reservation-results {
+  margin-block-start: var(--mh-space-6);
+  padding-block-start: var(--mh-space-4);
+  border-block-start: var(--bs-border-width) solid var(--bs-border-color);
+}
+
+.staff-reservation-table-frame {
+  overflow-x: auto;
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg);
+}
+
+@media (min-width: 750.01px) {
+  .staff-reservation-table-frame {
+    max-block-size: var(--mh-reservations-table-max-height);
+    overflow: auto;
+  }
+}
+
+.staff-reservation-table-heading {
+  --bs-table-bg: var(--bs-light);
+}
+
+.staff-reservations-table > tbody > tr > th[scope="row"] {
+  font-weight: var(--mh-weight-normal);
+}
+
+.staff-reservation-count {
+  margin-block-end: var(--mh-space-2);
+  font-size: var(--mh-reservations-label-font-size);
+}
+
+.staff-reservations-table > tbody > tr:last-child > * {
+  border-block-end: 0;
+}
+
+.staff-reservation-hiker-email {
+  display: block;
+  color: var(--bs-secondary-color);
+  font-weight: var(--mh-weight-normal);
+}
+
+.staff-reservation-details-button {
+  min-inline-size: 6.5rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.staff-reservation-details-button,
+.cap-slot-row .cap-slot-actions .cap-outline {
+  min-height: var(--mh-cap-size-40);
+  padding-inline: var(--mh-cap-size-14);
+  border-radius: var(--mh-reservations-action-radius);
+}
+
+.staff-reservation-summary {
+  margin-block-end: var(--mh-space-4);
+  padding: var(--mh-space-4);
+  border-radius: var(--bs-border-radius);
+  background: var(--bs-tertiary-bg);
+}
+
+.staff-reservation-summary-label {
+  color: var(--bs-secondary-color);
+}
+
+.staff-reservation-summary-value {
+  font-weight: var(--mh-weight-semibold);
+}
+
+.staff-reservation-summary-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mh-space-2);
+}
+
+.staff-reservation-summary-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mh-space-2) var(--mh-space-8);
+  margin: var(--mh-space-3) 0 0;
+}
+
+.staff-reservation-summary-facts dt {
+  font-size: var(--mh-reservations-label-font-size);
+  font-weight: var(--mh-weight-normal);
+}
+
+.staff-reservation-summary-facts dd {
+  margin: 0;
+}
+
+.staff-reservation-detail-fields {
+  margin-block-end: var(--mh-space-4);
+}
+
+.staff-reservation-details-section-title {
+  margin-block: 0 var(--mh-space-2);
+  font-size: var(--mh-text-base);
+  font-weight: var(--mh-weight-semibold);
+}
+
+.staff-reservation-detail-fields dt {
+  color: inherit;
+  font-weight: var(--mh-weight-medium);
+}
+
+.staff-reservation-details-table thead th {
+  color: var(--bs-secondary-color);
+  font-size: var(--mh-reservations-label-font-size);
+  font-weight: var(--mh-weight-semibold);
+}
+
+.staff-reservation-details-table-frame {
+  overflow: hidden;
+  border: var(--mh-border-width) solid var(--mh-border);
+  border-radius: var(--bs-border-radius-lg);
+}
+
+.staff-reservation-details-table thead {
+  --bs-table-bg: var(--bs-tertiary-bg);
+}
+
+.staff-reservation-details-table tbody tr:last-child > * {
+  border-bottom-width: 0;
+}
+
+.staff-reservation-detail-fields > div {
+  display: grid;
+  gap: var(--mh-space-1) var(--mh-space-3);
+  padding-block: var(--mh-space-2);
+  padding-inline: var(--mh-space-4);
+  border-block-end: var(--mh-border-width) solid var(--mh-border);
+}
+
+.staff-reservation-detail-fields dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 576px) {
+  .staff-reservation-detail-fields > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.staff-reservation-details,
+.staff-reservation-table-list {
+  margin-block-end: 0;
+}
+
+.staff-reservations-table {
+  --bs-table-color: var(--cap-ink);
+  --bs-table-bg: var(--mh-reservations-row-bg);
+
+  margin-block-end: 0;
+  vertical-align: middle;
+}
+
+.staff-reservations-table > :not(caption) > * > * {
+  padding: var(--mh-reservations-cell-padding-block) var(--mh-space-3);
+}
+
+.staff-reservation-table-heading th {
+  font-size: var(--mh-table-heading-font-size);
+  font-weight: var(--mh-weight-medium);
+  color: var(--bs-secondary-color);
+}
+
+.staff-reservation-status .text-bg-danger {
+  background-color: var(--mh-booking-status-cancelled-background) !important;
+  color: var(--mh-booking-status-cancelled-color) !important;
+}
+
+.staff-hiker-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mh-space-2);
+  max-width: 100%;
+  margin-block-start: var(--mh-space-2);
+  padding: var(--mh-space-1) var(--mh-reservations-compact-padding);
+  border: var(--mh-border-width) solid var(--mh-border);
+  border-radius: var(--bs-border-radius-pill);
+  background: var(--mh-cream);
+  color: var(--cap-ink);
+  font-size: var(--mh-reservations-label-font-size);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.staff-reservation-mobile-label {
+  display: none;
+}
+
+@media (max-width: 750px) {
+  .staff-reservation-table-frame {
+    overflow: visible;
+    border: 0;
+  }
+
+  .staff-reservations-table {
+    display: block;
+  }
+
+  .staff-reservation-table-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .staff-reservations-table > tbody {
+    display: grid;
+    gap: var(--mh-space-3);
+  }
+
+  .staff-reservations-table > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--mh-reservations-compact-padding) var(--mh-space-2);
+    padding: var(--mh-space-3);
+    border: var(--mh-border-width) solid var(--mh-border);
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--mh-reservations-row-bg);
+  }
+
+  .staff-reservations-table > tbody > tr > * {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .staff-reservations-table > tbody > tr > th[scope="row"] {
+    grid-area: 1 / 1;
+    overflow-wrap: anywhere;
+  }
+
+  .staff-reservation-status-cell {
+    grid-area: 1 / 2;
+  }
+
+  .staff-reservation-meal-cell,
+  .staff-reservation-guests-cell {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--mh-space-1) var(--mh-space-3);
+  }
+
+  .staff-reservation-mobile-label {
+    display: inline;
+    color: var(--bs-secondary-color);
+    font-size: var(--mh-reservations-label-font-size);
+  }
+
+  .staff-reservation-action-cell {
+    grid-column: 1 / -1;
+  }
+
+  .staff-reservation-action-cell .staff-reservation-details-button {
+    width: 100%;
+  }
+}
+
+/* ==========================================================================
+   StaffTableAllocationEditor — components/staff-booking/StaffTableAllocationEditor.jsx
+   ========================================================================== */
+
+.staff-table-allocation {
+  min-width: 0;
+}
+
+.staff-table-allocation-list {
+  margin-block: 0 var(--mh-space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.staff-table-allocation-row {
+  display: grid;
+  gap: var(--mh-space-2);
+  padding: var(--mh-space-3);
+  border-block-end: var(--mh-border-width) solid var(--mh-border);
+}
+
+.staff-table-allocation-name {
+  font-weight: var(--mh-weight-medium);
+}
+
+.staff-table-allocation-columns {
+  display: none;
+}
+
+@media (min-width: 750.01px) {
+  .staff-table-allocation-columns,
+  .staff-table-allocation-row {
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(0, 1.5fr)
+      minmax(var(--mh-table-allocation-input-min-width), 1fr);
+    gap: var(--mh-space-2);
+    align-items: center;
+  }
+
+  .staff-table-allocation-columns > :nth-child(2),
+  .staff-table-allocation-row > :nth-child(2) {
+    text-align: center;
+  }
+
+  .staff-table-allocation-columns {
+    padding: var(--mh-space-2) var(--mh-space-3);
+    font-size: var(--mh-reservations-label-font-size);
+    font-weight: var(--mh-weight-semibold);
+    border-block-end: var(--mh-border-width) solid var(--mh-border);
+  }
+
+  .staff-table-allocation-mobile-label {
+    display: none;
+  }
+}
+
+.staff-table-allocation-suggest[aria-disabled="true"],
+.staff-table-allocation-suggest[aria-disabled="true"]:hover,
+.staff-table-allocation-suggest[aria-disabled="true"]:active,
+.booking-add-dietary-requirement[aria-disabled="true"],
+.booking-add-dietary-requirement[aria-disabled="true"]:hover,
+.booking-add-dietary-requirement[aria-disabled="true"]:active {
+  color: var(--bs-btn-disabled-color);
+  background-color: var(--bs-btn-disabled-bg);
+  border-color: var(--bs-btn-disabled-border-color);
+  opacity: var(--bs-btn-disabled-opacity);
+  box-shadow: none;
+  cursor: default;
+}
+
+.staff-table-allocation-frame,
+.staff-table-allocation-status {
+  max-inline-size: var(--mh-reservation-allocation-table-max-width);
+}
+
+.staff-reservation-allocation-frame {
+  max-inline-size: var(--mh-reservation-details-table-max-width);
+}
+
+.staff-reservation-allocation-frame .cap-occupancy-table {
+  font-size: var(--mh-text-base);
+}
+
+.staff-table-allocation-frame {
+  overflow: hidden;
+  margin-block-end: var(--mh-space-4);
+}
+
+.staff-table-allocation-frame .form-control {
+  max-inline-size: var(--mh-table-allocation-input-min-width);
+  text-align: center;
+}
+
+.staff-table-allocation-frame .staff-table-allocation-columns {
+  background: var(--mh-cream);
+  font-size: var(--mh-table-heading-font-size);
+  font-weight: var(--mh-weight-medium);
+}
+
+.staff-table-allocation-frame .staff-table-allocation-columns,
+.staff-table-allocation-frame .staff-table-allocation-row {
+  padding: var(--mh-space-2) var(--mh-space-3);
+}
+
+.staff-table-allocation-frame .staff-table-allocation-list {
+  margin-block-end: 0;
+}
+
+.staff-table-allocation-frame .staff-table-allocation-row:last-child {
+  border-block-end: 0;
+}
+
+.staff-table-allocation-frame .staff-table-allocation-columns {
+  background: var(--bs-tertiary-bg);
+}
+
+.staff-table-allocation-frame .staff-table-allocation-list {
+  margin-block-end: 0;
+}
+
+.staff-table-allocation-frame .staff-table-allocation-row:last-child {
+  border-block-end: 0;
+}
+
+/* ==========================================================================
+   Edit reservation — components/staff-booking/StaffEditBookingModal.jsx
+   ========================================================================== */
+
+.staff-edit-reservation-section-title {
+  margin-block: 0 var(--mh-space-3);
+  font-size: var(--mh-text-lg);
+  font-weight: var(--mh-weight-semibold);
+}
+
+.staff-edit-reservation-allocation {
+  margin-block-end: var(--mh-space-4);
+  padding-block-end: var(--mh-space-2);
+}
+
+.staff-edit-reservation-allocation[open] > summary {
+  margin-block-end: var(--mh-space-3);
+}
+
+.staff-reservation-guest-count {
+  margin-block-end: 0;
+}
+
+.staff-reservation-guest-count > div {
+  border-block-end: 0;
+}
+
+.staff-reservation-allocation-disclosure {
+  padding-block-start: 0;
+  border-block-end: var(--mh-border-width) solid var(--mh-border);
+}
+
+.staff-reservation-allocation-disclosure > summary {
+  padding-inline-start: var(--mh-space-4);
 }

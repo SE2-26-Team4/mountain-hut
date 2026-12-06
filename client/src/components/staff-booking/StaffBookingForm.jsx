@@ -70,7 +70,9 @@ export default function StaffBookingForm({ onCancel }) {
   );
   // Free seats of the selected slot, and a counter to load them again.
   const [availability, setAvailability] = useState(
-    /** @type {{ key: string, seats: number | null } | null} */ (null),
+    /** @type {{ key: string, seats: number | null, freeSeatsByTable: number[] } | null} */ (
+      null
+    ),
   );
   const [availabilityVersion, setAvailabilityVersion] = useState(0);
   const [confirmedReservation, setConfirmedReservation] = useState(
@@ -132,11 +134,21 @@ export default function StaffBookingForm({ onCancel }) {
           setAvailability({
             key: availabilityKey,
             seats: result.totalAvailableSeats,
+            freeSeatsByTable: result.tables
+              .map((table) => table.availableSeats)
+              .filter((seats) => seats > 0)
+              .sort((a, b) => b - a),
           });
         }
       })
       .catch(() => {
-        if (!ignore) setAvailability({ key: availabilityKey, seats: null });
+        if (!ignore) {
+          setAvailability({
+            key: availabilityKey,
+            seats: null,
+            freeSeatsByTable: [],
+          });
+        }
       });
 
     return () => {
@@ -153,7 +165,11 @@ export default function StaffBookingForm({ onCancel }) {
     } else if (availability.seats === null) {
       seatAvailability = { status: "error" };
     } else {
-      seatAvailability = { status: "ready", seats: availability.seats };
+      seatAvailability = {
+        status: "ready",
+        seats: availability.seats,
+        freeSeatsByTable: availability.freeSeatsByTable,
+      };
     }
   }
 

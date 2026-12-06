@@ -124,6 +124,21 @@ describe("demo booking data", () => {
       ]),
     ).toEqual([]);
 
+    const staffLunch = await db.allAsync(
+      `SELECT b.status, COUNT(*) AS total
+       FROM bookings b
+       JOIN meal_slots s ON s.id = b.slot_id
+       WHERE b.booking_date = ? AND s.name = 'Lunch'
+       GROUP BY b.status
+       ORDER BY b.status`,
+      ["2026-11-23"],
+    );
+
+    expect(staffLunch).toEqual([
+      { status: "cancelled", total: 8 },
+      { status: "confirmed", total: 4 },
+    ]);
+
     await db.runAsync(
       "UPDATE bookings SET status = 'cancelled' WHERE booking_date = ?",
       ["2026-11-28"],
@@ -132,10 +147,9 @@ describe("demo booking data", () => {
     await initializeDemoData(now);
 
     expect(await db.getAsync("SELECT COUNT(*) AS total FROM bookings")).toEqual(
-      {
-        total: 9,
-      },
+      { total: 21 },
     );
+
     expect(
       await db.getAsync("SELECT status FROM bookings WHERE booking_date = ?", [
         "2026-11-28",

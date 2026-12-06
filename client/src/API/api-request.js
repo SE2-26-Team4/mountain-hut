@@ -29,6 +29,19 @@ export class ApiError extends Error {
 }
 
 /**
+ * Tells whether the server refused a request because the session is missing,
+ * has expired or now belongs to an account without the required role.
+ *
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isAccessDenied(error) {
+  return (
+    error instanceof ApiError && (error.status === 401 || error.status === 403)
+  );
+}
+
+/**
  * Creates a request function that includes the session cookie
  * and throws ErrorClass for unsuccessful HTTP responses.
  *

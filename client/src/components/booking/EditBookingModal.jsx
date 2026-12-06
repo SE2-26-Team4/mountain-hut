@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Form, Modal } from "react-bootstrap";
+import { Form, Modal } from "react-bootstrap";
 
 import BookingAPI from "../../API/booking-api.js";
 import {
@@ -36,13 +36,17 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [openedAt] = useState(() => Date.now());
 
-  const saveBlockedReason = !slotId
-    ? "Choose an available meal slot."
-    : bookingRequestsTooLong(requests)
-      ? "Shorten the dietary requirements or special requests."
-      : dietaryRequirementsIncomplete(requests, Number(partySize))
-        ? "Complete the dietary requirements before saving."
-        : "";
+  const mealSlotHelp = slotId ? "" : "Choose an available meal slot.";
+  const requestsLengthError = bookingRequestsTooLong(requests)
+    ? "Shorten the dietary requirements or special requests."
+    : "";
+  const dietaryError = dietaryRequirementsIncomplete(
+    requests,
+    Number(partySize),
+  )
+    ? "Complete the dietary requirements before saving."
+    : "";
+  const saveBlockedReason = mealSlotHelp || requestsLengthError || dietaryError;
 
   const cannotSave = saving || Boolean(saveBlockedReason);
 
@@ -226,6 +230,15 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
                   </option>
                 ))}
               </Form.Select>
+              {mealSlotHelp && (
+                <p
+                  id="edit-booking-save-help"
+                  className="small text-danger mt-1 mb-0"
+                  role="status"
+                >
+                  {mealSlotHelp}
+                </p>
+              )}
             </Form.Group>
 
             <Form.Group controlId="edit-booking-party" className="mb-3">
@@ -245,40 +258,42 @@ export default function EditBookingModal({ booking, onClose, onSaved }) {
               onChange={setRequests}
               partySize={Number(partySize)}
               disabled={saving}
+              dietaryError={
+                mealSlotHelp || requestsLengthError ? "" : dietaryError
+              }
+              dietaryErrorId="edit-booking-save-help"
             />
+            {!mealSlotHelp && requestsLengthError && (
+              <p
+                id="edit-booking-save-help"
+                className="small text-danger mt-2 mb-0"
+                role="status"
+              >
+                {requestsLengthError}
+              </p>
+            )}
           </fieldset>
         </Modal.Body>
 
         <Modal.Footer className="justify-content-end">
-          <div
-            id="edit-booking-save-help"
-            className={
-              saveBlockedReason
-                ? "w-100 small text-secondary"
-                : "visually-hidden m-0"
-            }
-            aria-live="polite"
-          >
-            {saveBlockedReason}
-          </div>
-          <Button
+          <button
             type="button"
-            variant="outline-secondary"
+            className="cap-outline"
             onClick={onClose}
             disabled={saving}
           >
             Cancel
-          </Button>
-          <Button
+          </button>
+          <button
             type="submit"
-            variant="primary"
+            className="cap-primary booking-edit-save"
             disabled={cannotSave}
             aria-describedby={
               saveBlockedReason ? "edit-booking-save-help" : undefined
             }
           >
             {saving ? "Saving…" : "Save changes"}
-          </Button>
+          </button>
         </Modal.Footer>
       </Form>
     </Modal>

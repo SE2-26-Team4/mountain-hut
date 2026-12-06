@@ -1,8 +1,6 @@
 /** @typedef {import("../models/models.js").MenuEditorDetailsDTO} StaffMenu */
 /** @typedef {{ id: string, name: string, src: string, inLibrary?: boolean }} MenuImage */
 
-const imagesKey = "mountain-hut.mock-menu-images.v1";
-
 export const allergenOptions = [
   "Cereals containing gluten",
   "Crustaceans",
@@ -33,21 +31,6 @@ export function createDish() {
 /** @returns {StaffMenu} */
 export function createMenu() {
   return { type: "Set menu", notes: "", dishes: [createDish()] };
-}
-
-/** @returns {MenuImage[]} */
-export function readMenuImages() {
-  try {
-    const value = localStorage.getItem(imagesKey);
-    return value ? JSON.parse(value) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** @param {MenuImage[]} images */
-export function saveMenuImages(images) {
-  localStorage.setItem(imagesKey, JSON.stringify(images));
 }
 
 /** @param {string} value */

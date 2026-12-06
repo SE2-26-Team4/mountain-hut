@@ -10,6 +10,14 @@ import { ApiError, createRequest } from "./api-request.js";
  * @typedef {import('../models/models.js').CreateStaffBookingRequestDTO} CreateStaffBookingRequestDTO
  * @typedef {import('../models/models.js').StaffHikerRegistrationDTO} StaffHikerRegistrationDTO
  * @typedef {import('../models/models.js').StaffBookingResultDTO} StaffBookingResultDTO
+ * @typedef {import('../models/models.js').UpdateStaffBookingDetailsDTO} UpdateStaffBookingDetailsDTO
+ */
+
+/**
+ * Outcome of the email about a staff change. emailRecipient is null when the
+ * hiker has no email address, and missing when the server could not tell.
+ *
+ * @typedef {{ emailSent: boolean, emailRecipient?: string | null }} StaffChangeEmailDTO
  */
 
 class BookingApiError extends ApiError {
@@ -126,7 +134,7 @@ async function createStaffBooking(booking) {
 /**
  * Lists staff reservations. Both filters are optional and combined by the API.
  * @param {{ bookingDate?: string, slotId?: number }} [filters]
- * @returns {Promise<object[]>}
+ * @returns {Promise<import('../models/models.js').StaffReservationDTO[]>}
  */
 async function listStaffReservations({ bookingDate, slotId } = {}) {
   const query = new URLSearchParams();
@@ -134,7 +142,7 @@ async function listStaffReservations({ bookingDate, slotId } = {}) {
   if (slotId !== undefined) query.set("slotId", String(slotId));
 
   const suffix = query.size ? `?${query}` : "";
-  /** @type {{ bookings: object[] }} */
+  /** @type {{ bookings: import('../models/models.js').StaffReservationDTO[] }} */
   const data = await request(`/staff/bookings${suffix}`);
   return data.bookings;
 }
@@ -142,12 +150,26 @@ async function listStaffReservations({ bookingDate, slotId } = {}) {
 /**
  * Reads a reservation with its current table allocations for the staff editor.
  * @param {number} bookingId
- * @returns {Promise<object>}
+ * @returns {Promise<import('../models/models.js').StaffReservationDetailsDTO>}
  */
 async function getStaffReservation(bookingId) {
-  /** @type {{ booking: object }} */
+  /** @type {{ booking: import('../models/models.js').StaffReservationDetailsDTO }} */
   const data = await request(`/staff/bookings/${bookingId}`);
   return data.booking;
+}
+
+/**
+ * Saves a staff change; the server then emails the hiker about it.
+ *
+ * @param {number} bookingId
+ * @param {UpdateStaffBookingDetailsDTO} details
+ * @returns {Promise<{ booking: BookingDTO } & StaffChangeEmailDTO>}
+ */
+function updateStaffBooking(bookingId, details) {
+  return request(`/staff/bookings/${bookingId}`, {
+    method: "PUT",
+    body: JSON.stringify(details),
+  });
 }
 
 /**
@@ -171,6 +193,7 @@ const BookingAPI = {
   createHiker,
   resendInitialPasswordEmail,
   createStaffBooking,
+  updateStaffBooking,
   listStaffReservations,
   getStaffReservation,
 };

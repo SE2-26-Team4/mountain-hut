@@ -15,6 +15,16 @@
  */
 
 /**
+ * Complete staff update. Allergy flags are included in dietaryRequirements
+ * as a JSON list of { description, hasAllergies } entries.
+ *
+ * @typedef {Object} UpdateStaffBookingDetailsDTO
+ * @property {number} partySize
+ * @property {string} dietaryRequirements
+ * @property {BookingTableAllocationDTO[]} [allocations]
+ */
+
+/**
  * @typedef {Object} BookingDTO
  * @property {number} id
  * @property {number} hikerId
@@ -91,8 +101,11 @@
 
 /**
  * Table occupancy details for a specific slot.
+ * A table that is no longer assigned is listed while it still holds
+ * confirmed allocations; it has no configured or remaining seats.
  *
  * @typedef {DiningTableDTO & {
+ *   isAssigned: boolean,
  *   configuredSeats: number,
  *   bookedSeats: number,
  *   remainingSeats: number
@@ -107,7 +120,7 @@
  * @property {TableOccupancyDTO[]} tables
  * @property {number} totalConfiguredSeats - Total seats across assigned active tables.
  * @property {number} totalBookedSeats - Total seats reserved in confirmed bookings.
- * @property {number} totalRemainingSeats - totalConfiguredSeats - totalBookedSeats.
+ * @property {number} totalRemainingSeats - Sum of the tables' remaining seats.
  */
 
 /**
@@ -230,6 +243,25 @@
  *   emailSent: boolean,
  *   emailRecipient: string | null
  * }} StaffBookingResultDTO
+ */
+
+/**
+ * @typedef {Pick<BookingDTO, 'id' | 'hikerId' | 'bookingDate' | 'slotId' | 'partySize' | 'status'> & {
+ *   slotName: string,
+ *   slotStartTime: string,
+ *   slotEndTime: string,
+ *   hikerName: string,
+ *   hikerEmail: string | null,
+ *   isTemporaryHiker: boolean,
+ * }} StaffReservationDTO
+ */
+
+/**
+ * @typedef {StaffReservationDTO & {
+ *   dietaryRequirements: string | null,
+ *   specialRequests: string | null,
+ *   allocations: { tableId: number, tableName: string, seatsReserved: number }[],
+ * }} StaffReservationDetailsDTO
  */
 
 export {};

@@ -3,6 +3,8 @@ import { Col, Form, Overlay, Row, Tooltip } from "react-bootstrap";
 
 import StatusBadge from "../common/StatusBadge.jsx";
 import { canEditMenu } from "../../utils/meal-slot-menu.js";
+import SlotOccupancyModal from "./SlotOccupancyModal.jsx";
+import { formatCount } from "../../utils/format-count.js";
 
 /**
  * @typedef {import('../../models/models.js').DiningTableDTO} DiningTableDTO
@@ -13,6 +15,8 @@ import { canEditMenu } from "../../utils/meal-slot-menu.js";
  * @param {Object} props
  * @param {ConfiguredMealSlot[]} props.slots
  * @param {DiningTableDTO[]} props.tables
+ * @param {Map<number, import('../../API/capacity-api.js').SlotOccupancy>} [props.occupancyBySlotId]
+ * @param {boolean} [props.isLoadingOccupancy]
  * @param {() => void} props.onAdd
  * @param {() => void} props.onCopyWeek
  * @param {(slot: ConfiguredMealSlot) => void} props.onAssign
@@ -22,6 +26,8 @@ import { canEditMenu } from "../../utils/meal-slot-menu.js";
 export default function StaffTimeSlotsPanel({
   slots,
   tables,
+  occupancyBySlotId,
+  isLoadingOccupancy = false,
   onAdd,
   onCopyWeek,
   onAssign,
@@ -30,6 +36,9 @@ export default function StaffTimeSlotsPanel({
 }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [mealFilter, setMealFilter] = useState("");
+  const [occupancySlotId, setOccupancySlotId] = useState(
+    /** @type {number | null} */ (null),
+  );
   const [editNoticeTarget, setEditNoticeTarget] = useState(
     /** @type {HTMLButtonElement | null} */ (null),
   );
@@ -56,7 +65,6 @@ export default function StaffTimeSlotsPanel({
     return {
       slot,
       assignedCount: assigned.length,
-      seats: assigned.reduce((sum, table) => sum + table.seatCount, 0),
     };
   });
 
@@ -70,6 +78,18 @@ export default function StaffTimeSlotsPanel({
 
     return matchesStatus && matchesMeal;
   });
+
+  const occupancySlot = slots.find((slot) => slot.id === occupancySlotId);
+  const selectedOccupancy = occupancySlot
+    ? occupancyBySlotId?.get(occupancySlot.id)
+    : undefined;
+
+  if (
+    occupancySlotId !== null &&
+    (!occupancySlot || (!isLoadingOccupancy && !selectedOccupancy))
+  ) {
+    setOccupancySlotId(null);
+  }
 
   return (
     <section className="cap-panel cap-slots">
@@ -131,7 +151,7 @@ export default function StaffTimeSlotsPanel({
         </Col>
 
         <Col as="span" className="cap-slot-column-seats">
-          Total seats
+          Occupancy
         </Col>
 
         <Col as="span" className="cap-slot-column-tables">
@@ -144,8 +164,14 @@ export default function StaffTimeSlotsPanel({
       </Row>
 
       <div className="cap-slot-list d-flex flex-column">
-        {visibleSlots.map(({ slot, assignedCount, seats }) => {
+        {visibleSlots.map(({ slot, assignedCount }) => {
           const hasTables = assignedCount > 0;
+          const occupancy = occupancyBySlotId?.get(slot.id);
+          const isFullyBooked =
+            hasTables &&
+            occupancy !== undefined &&
+            occupancy.totalConfiguredSeats > 0 &&
+            occupancy.totalRemainingSeats === 0;
 
           return (
             <Row className="g-0 align-items-center cap-slot-row" key={slot.id}>
@@ -157,41 +183,97 @@ export default function StaffTimeSlotsPanel({
                     {slot.startTime} – {slot.endTime}
                   </strong>
 
-                  <small>
-                    {slot.name}
-                    {!slot.isActive ? " · Inactive" : ""}
-                  </small>
+                  <small>{slot.name}</small>
                 </span>
               </Col>
 
               <Col className="cap-slot-column-seats">
-                <strong className="cap-slot-seat-total d-block">
-                  {seats} seats
-                </strong>
-                {hasTables && (
+                {/* [REQUIREMENT] MH-12: Staff can see booked and remaining seats for every time slot. */}
+                {occupancy ? (
+                  <div className="cap-slot-occupancy d-flex flex-column align-items-start gap-1">
+                    <span className="cap-slot-remaining">
+                      {formatCount(occupancy.totalRemainingSeats, "seat")}{" "}
+                      remaining
+                    </span>
+
+                    <small className="text-body-secondary">
+                      {occupancy.totalBookedSeats} booked ·{" "}
+                      {occupancy.totalConfiguredSeats} total
+                    </small>
+
+                    {occupancy.tables.length > 0 && (
+                      <>
+                        {/* Tables no longer assigned are listed only for their confirmed guests. */}
+                        <small className="text-body-secondary">
+                          {formatCount(
+                            occupancy.tables.filter((table) => table.isAssigned)
+                              .length,
+                            "table",
+                          )}
+                        </small>
+                        <button
+                          type="button"
+                          className="btn btn-link p-0 cap-slot-occupancy-link"
+                          aria-haspopup="dialog"
+                          aria-label="View table occupancy"
+                          onClick={() => setOccupancySlotId(slot.id)}
+                        >
+                          Table occupancy
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : (
                   <small className="text-body-secondary">
-                    {assignedCount} {assignedCount === 1 ? "table" : "tables"}
+                    {isLoadingOccupancy ? "Loading…" : "Occupancy unavailable"}
                   </small>
                 )}
               </Col>
 
               <Col className="cap-slot-column-tables">
                 <div className="cap-slot-status">
-                  <StatusBadge variant={hasTables ? "success" : "warning"}>
-                    <i
-                      className={
-                        hasTables
-                          ? "bi bi-check-circle-fill"
-                          : "bi bi-exclamation-circle-fill"
-                      }
-                      aria-hidden="true"
-                    />
-                    {hasTables ? "Assigned" : "Not assigned"}
-                  </StatusBadge>
+                  {!slot.isActive ? (
+                    <StatusBadge>Inactive</StatusBadge>
+                  ) : !hasTables ? (
+                    <StatusBadge variant="warning">
+                      <i
+                        className="bi bi-exclamation-circle-fill"
+                        aria-hidden="true"
+                      />
+                      Not assigned
+                    </StatusBadge>
+                  ) : isFullyBooked ? (
+                    <StatusBadge variant="warning">
+                      <i
+                        className="bi bi-exclamation-circle-fill"
+                        aria-hidden="true"
+                      />
+                      Fully booked
+                    </StatusBadge>
+                  ) : (
+                    <StatusBadge variant="success">
+                      <i
+                        className="bi bi-check-circle-fill"
+                        aria-hidden="true"
+                      />
+                      Assigned
+                    </StatusBadge>
+                  )}
                 </div>
               </Col>
 
               <Col className="cap-slot-column-actions cap-slot-actions">
+                {!hasTables && (
+                  <button
+                    type="button"
+                    className="cap-outline"
+                    onClick={() => onAssign(slot)}
+                  >
+                    Assign tables
+                  </button>
+                )}
+                {/* MH-19: Uncomment these controls when time-slot editing is implemented. */}
+                {/*
                 <button
                   id={`modify-time-slot-tables-${slot.id}`}
                   type="button"
@@ -214,7 +296,6 @@ export default function StaffTimeSlotsPanel({
                 >
                   {hasTables ? "Edit tables" : "Assign tables"}
                 </button>
-
                 <button
                   id={`edit-time-slot-${slot.id}`}
                   type="button"
@@ -229,6 +310,7 @@ export default function StaffTimeSlotsPanel({
                 >
                   Edit slot
                 </button>
+                */}
                 <button
                   id={`edit-menu-${slot.id}`}
                   type="button"
@@ -276,6 +358,14 @@ export default function StaffTimeSlotsPanel({
               : "Editing time slots will be available soon (MH-19)."}
         </Tooltip>
       </Overlay>
+
+      {occupancySlot && selectedOccupancy && (
+        <SlotOccupancyModal
+          slot={occupancySlot}
+          occupancy={selectedOccupancy}
+          onHide={() => setOccupancySlotId(null)}
+        />
+      )}
     </section>
   );
 }

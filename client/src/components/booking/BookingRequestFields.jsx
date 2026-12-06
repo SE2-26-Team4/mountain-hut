@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, Form } from "react-bootstrap";
+import { Button, Form, Overlay, Tooltip } from "react-bootstrap";
 
 import { MAX_SPECIAL_REQUEST_LENGTH } from "../../utils/booking-requirements.js";
 
@@ -11,6 +11,9 @@ import { MAX_SPECIAL_REQUEST_LENGTH } from "../../utils/booking-requirements.js"
  *   partySize: number,
  *   staff?: boolean,
  *   disabled?: boolean,
+ *   specialRequestsReadOnly?: boolean,
+ *   dietaryError?: string,
+ *   dietaryErrorId?: string,
  * }} props
  */
 export default function BookingRequestFields({
@@ -19,12 +22,23 @@ export default function BookingRequestFields({
   partySize,
   staff = false,
   disabled = false,
+  specialRequestsReadOnly = false,
+  dietaryError = "",
+  dietaryErrorId,
 }) {
   const id = useId();
   const [visitedDescriptions, setVisitedDescriptions] = useState(
     /** @type {number[]} */ ([]),
   );
   const { dietaryRequirements, special } = requests;
+
+  const [addButton, setAddButton] = useState(
+    /** @type {HTMLButtonElement | null} */ (null),
+  );
+  const [showAddNotice, setShowAddNotice] = useState(false);
+  const addNoticeId = `${id}-add-dietary-notice`;
+  const atDietaryLimit = dietaryRequirements.length >= partySize;
+  const showAddTooltip = showAddNotice && atDietaryLimit && !disabled;
 
   /**
    * @param {number} index
@@ -201,24 +215,61 @@ export default function BookingRequestFields({
               );
             })}
 
+            {dietaryError &&
+              dietaryError !==
+                "Complete the dietary requirements before saving." && (
+                <p
+                  id={dietaryErrorId}
+                  className="small text-danger mb-0"
+                  role="status"
+                >
+                  {dietaryError}
+                </p>
+              )}
+
             <div>
               <Button
+                ref={setAddButton}
                 type="button"
                 variant="outline-secondary"
-                disabled={disabled || dietaryRequirements.length >= partySize}
-                onClick={() =>
+                className="booking-add-dietary-requirement"
+                disabled={disabled}
+                aria-disabled={atDietaryLimit || undefined}
+                aria-describedby={showAddTooltip ? addNoticeId : undefined}
+                onBlur={() => setShowAddNotice(false)}
+                onClick={() => {
+                  if (atDietaryLimit) {
+                    setShowAddNotice(true);
+                    return;
+                  }
+
+                  setShowAddNotice(false);
                   onChange({
                     ...requests,
                     dietaryRequirements: [
                       ...dietaryRequirements,
                       { description: "", hasAllergies: false },
                     ],
-                  })
-                }
+                  });
+                }}
               >
                 <i className="bi bi-plus-lg me-2" aria-hidden="true" />
                 Add dietary requirement
               </Button>
+
+              <Overlay
+                target={addButton}
+                show={showAddTooltip}
+                placement="top"
+                rootClose
+                onHide={() => setShowAddNotice(false)}
+              >
+                <Tooltip id={addNoticeId}>
+                  {partySize > 0
+                    ? "You can add one dietary requirement per guest."
+                    : "Enter the number of guests first."}
+                </Tooltip>
+              </Overlay>
             </div>
           </>
         )}
@@ -232,7 +283,10 @@ export default function BookingRequestFields({
           maxLength={MAX_SPECIAL_REQUEST_LENGTH}
           value={special}
           disabled={disabled}
-          aria-describedby={`${id}-special-help`}
+          readOnly={specialRequestsReadOnly}
+          aria-describedby={
+            specialRequestsReadOnly ? undefined : `${id}-special-help`
+          }
           placeholder={
             partySize === 1
               ? staff
@@ -246,18 +300,20 @@ export default function BookingRequestFields({
             onChange({ ...requests, special: event.target.value })
           }
         />
-        <Form.Text
-          id={`${id}-special-help`}
-          className={
-            special.length >= MAX_SPECIAL_REQUEST_LENGTH
-              ? "text-danger"
-              : undefined
-          }
-        >
-          {special.length >= MAX_SPECIAL_REQUEST_LENGTH
-            ? "Special requests have reached the 1,000-character limit."
-            : "Let us know if there’s anything else we should know about your booking."}
-        </Form.Text>
+        {!specialRequestsReadOnly && (
+          <Form.Text
+            id={`${id}-special-help`}
+            className={
+              special.length >= MAX_SPECIAL_REQUEST_LENGTH
+                ? "text-danger"
+                : undefined
+            }
+          >
+            {special.length >= MAX_SPECIAL_REQUEST_LENGTH
+              ? "Special requests have reached the 1,000-character limit."
+              : "Let us know if there’s anything else we should know about your booking."}
+          </Form.Text>
+        )}
       </Form.Group>
     </div>
   );
