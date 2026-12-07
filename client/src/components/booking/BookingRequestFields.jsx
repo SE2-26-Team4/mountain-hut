@@ -284,6 +284,9 @@ export default function BookingRequestFields({
           value={special}
           disabled={disabled}
           readOnly={specialRequestsReadOnly}
+          className={
+            specialRequestsReadOnly ? "mh-special-requests-readonly" : undefined
+          }
           aria-describedby={
             specialRequestsReadOnly ? undefined : `${id}-special-help`
           }

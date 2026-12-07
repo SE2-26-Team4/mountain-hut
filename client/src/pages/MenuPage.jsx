@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import MenuAPI from "../API/menu-api.js";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
@@ -24,6 +24,8 @@ const hutDateFormatter = new Intl.DateTimeFormat("sv-SE", {
 export default function MenuPage() {
   const { user, isLoading: isSessionLoading, handleLogout } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const linkedSlotId = searchParams.get("slotId");
   const resultsHeadingRef = useRef(
     /** @type {HTMLHeadingElement | null} */ (null),
   );
@@ -32,21 +34,14 @@ export default function MenuPage() {
   const [slots, setSlots] = useState(/** @type {MealSlot[]} */ ([]));
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
-  const [filters, setFilters] = useState(
-    /** @returns {MenuSearchFilters} */
-    () => ({
-      mode: "date",
-      date: hutDateFormatter.format(new Date()),
-      meal: "",
-      query: "",
-      excludedAllergens: [],
-      excludedIngredients: "",
-    }),
+  const [initialDate] = useState(() => hutDateFormatter.format(new Date()));
+  const [draftFilters, setFilters] = useState(
+    /** @type {MenuSearchFilters | null} */ (null),
   );
   const [submittedFilters, setSubmittedFilters] = useState(
     /** @type {MenuSearchFilters | null} */ (null),
   );
-  const [searchedAt, setSearchedAt] = useState(0);
+  const [searchedAt, setSearchedAt] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -80,6 +75,18 @@ export default function MenuPage() {
     });
   }, [submittedFilters]);
 
+  const linkedSlot = slots.find((slot) => String(slot.id) === linkedSlotId);
+
+  /** @type {MenuSearchFilters} */
+  const filters = draftFilters ?? {
+    mode: "date",
+    date: linkedSlot?.slotDate ?? initialDate,
+    meal: linkedSlot?.name ?? "",
+    query: "",
+    excludedAllergens: [],
+    excludedIngredients: "",
+  };
+
   const mealNames = [
     ...new Set(
       slots
@@ -88,9 +95,12 @@ export default function MenuPage() {
     ),
   ].sort((first, second) => first.localeCompare(second));
 
+  const showLinkedSlot = linkedSlotId !== null && submittedFilters === null;
   const results = submittedFilters
     ? filterPublicMenus(slots, submittedFilters)
-    : [];
+    : showLinkedSlot
+      ? slots.filter((slot) => String(slot.id) === linkedSlotId)
+      : [];
 
   /** @param {MenuSearchFilters} nextFilters */
   function updateFilters(nextFilters) {
@@ -151,7 +161,7 @@ export default function MenuPage() {
             </p>
           )}
 
-          {submittedFilters && (
+          {(submittedFilters || showLinkedSlot) && (
             <section
               className="mt-4 mt-md-5"
               aria-labelledby="menu-results-title"
@@ -169,9 +179,11 @@ export default function MenuPage() {
                       : `${results.length} ${results.length === 1 ? "meal service" : "meal services"}`}
                   </h2>
                   <p className="small text-secondary mb-0">
-                    {submittedFilters.mode === "date"
+                    {submittedFilters?.mode === "date"
                       ? formatBookingDate(submittedFilters.date)
-                      : submittedFilters.query.trim()}
+                      : submittedFilters
+                        ? submittedFilters.query.trim()
+                        : linkedSlot && formatBookingDate(linkedSlot.slotDate)}
                   </p>
                 </div>
 
@@ -195,7 +207,9 @@ export default function MenuPage() {
                   <div className="mh-availability-status-content">
                     <h3 className="h5 mb-1">No meal services found</h3>
                     <p className="mb-0">
-                      Try changing your search or exclusions.
+                      {showLinkedSlot
+                        ? "This meal service is no longer available."
+                        : "Try changing your search or exclusions."}
                     </p>
                   </div>
                 </div>
