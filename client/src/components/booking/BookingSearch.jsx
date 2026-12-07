@@ -183,10 +183,8 @@ function BookingSearch({ booking }) {
         </Col>
       </Row>
 
-      <div className="mh-booking-menu-link d-flex flex-wrap align-items-center gap-2 mt-3">
+      <div className="mh-booking-menu-link mt-3">
         <Link to="/menu">View meal times and menus</Link>
-
-        <span>Coming soon</span>
       </div>
 
       {!isLoadingSlots &&
