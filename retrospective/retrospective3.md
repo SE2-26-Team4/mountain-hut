@@ -91,7 +91,7 @@ A story is done ONLY if it fits the Definition of Done:
   - Total hours estimated: 16h 45m
   - Total hours spent: 17h 22m
 - Technical Debt management:
-  - Strategy adopted (summary): Review SonarQube Cloud findings and prioritize them by effort and impact. Fix issues within the scope of the current task and track deferred work. The final backend and frontend reviews included fixes for the corresponding findings; the team intends to address the remaining Dockerfile issues in the next sprint before the release.
+  - Strategy adopted (summary): Review SonarQube Cloud findings and prioritize them by effort and impact. Fix issues within the scope of the current task and track deferred work. The final backend and frontend reviews included fixes for the corresponding findings. The team decided to address the remaining Dockerfile issues during the next sprint, before the next release, when the Dockerfile will be changed for the release work anyway.
   - Total hours estimated at sprint planning: 2h 30m for the Technical Debt Strategy and Tracking task. A separate estimate for the fixes included in the final reviews is not available.
   - Total hours spent: 2h 10m for the strategy and tracking task, plus 30m on backend fixes and 1h on frontend fixes during the final reviews, for 3h 40m of identified work. The 1h 30m for fixes is already included in the code review total above.
   - SonarQube Cloud on `main` after the final fixes (latest analysis on 7 December): Security rating C, Reliability rating A, Maintainability rating A, and 1.1% duplicated lines overall. The quality gate passed; on new code, duplication was 0.4% and coverage was 98.1%.
