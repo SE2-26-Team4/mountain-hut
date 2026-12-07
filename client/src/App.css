@@ -881,6 +881,12 @@ button.mh-add-dietary-requirement:focus-visible {
   pointer-events: none;
 }
 
+.form-control.mh-special-requests-readonly:focus {
+  border-color: var(--bs-border-color);
+  box-shadow: none;
+  caret-color: transparent;
+}
+
 /* ==========================================================================
    BookingCard — components/booking/BookingCard.jsx
    ========================================================================== */

@@ -167,6 +167,13 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
                         {availability.startTime}–{availability.endTime}
                       </span>
                     </strong>
+                    {selectedMealSlot && (
+                      <div className="mh-booking-menu-link mt-1">
+                        <Link to={`/menu?slotId=${selectedMealSlot.id}`}>
+                          View menu
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </Col>
 
