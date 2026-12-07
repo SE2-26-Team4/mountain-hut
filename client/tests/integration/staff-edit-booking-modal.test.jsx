@@ -309,7 +309,7 @@ describe("staff reservation edit form", () => {
 describe("table reassignment in the edit form", () => {
   const twoTables = [
     { id: 7, name: "Table A", availableSeats: 4 },
-    { id: 8, name: "Table B", availableSeats: 6 },
+    { id: 8, name: "Table B", availableSeats: 4 },
   ];
 
   function guestsAt(dialog, tableName) {
@@ -375,7 +375,7 @@ describe("table reassignment in the edit form", () => {
     setGuestsAt(dialog, "Table B", "1");
     expect(saveButton(dialog).disabled).toBe(true);
     expect(dialog.getByText(
-      "Use the fewest tables possible and fill all but one assigned table.",
+      "Use the fewest tables and smallest available capacity, and fill all but one assigned table.",
     )).toBeTruthy();
     fireEvent.click(saveButton(dialog));
     expect(onSubmit).not.toHaveBeenCalled();
@@ -389,6 +389,22 @@ describe("table reassignment in the edit form", () => {
         allocations: [{ tableId: 8, seatsReserved: 2 }],
       }),
     );
+  });
+
+  it("blocks a move to a larger table and suggests the smallest available table", () => {
+    const { dialog, onSubmit } = renderEditor({
+      tables: [twoTables[0], { ...twoTables[1], availableSeats: 6 }],
+    });
+
+    moveToTableB(dialog, "2");
+    expect(saveButton(dialog).disabled).toBe(true);
+    fireEvent.click(saveButton(dialog));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Suggest allocation" }));
+    expect(guestsAt(dialog, "Table A").value).toBe("2");
+    expect(guestsAt(dialog, "Table B").value).toBe("");
+    expect(saveButton(dialog).disabled).toBe(false);
   });
 
   it("allows dietary edits without changing a previously saved split", () => {

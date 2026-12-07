@@ -293,6 +293,17 @@ describe('booking data access', () => {
     ).toBe(8);
   });
 
+  it('uses the largest tables when they are the only minimum-table solution', async () => {
+    await assignAllTables();
+
+    const saved = await createBooking(input(11));
+
+    expect(saved.allocations).toEqual([
+      { tableId: tableIds[1], seatsReserved: 6 },
+      { tableId: tableIds[2], seatsReserved: 5 },
+    ]);
+  });
+
   // Different hikers can reserve remaining seats at the same table.
   it('shares a table between different parties', async () => {
     const first = await createBooking(input(1));

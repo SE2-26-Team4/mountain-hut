@@ -312,8 +312,11 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
          To move the guest, open **Table allocation** and assign them to
          **Demo table B**. To increase the party, set **Guests** to 2 and
          assign both guests to A, or set it to 3 and manually assign 2 to A
-         and 1 to B. Try 4 guests to see the capacity limit. Start each
-         example with the original allocation.
+         and 1 to B. Try 4 guests to see the capacity limit. New allocations
+         use the fewest tables with the smallest total available capacity and
+         fill all but one assigned table. When only dietary requirements change,
+         an existing allocation may remain unchanged, provided its tables and
+         seats are still available. Start each example with the original allocation.
        - Edit **Anna Conti (Demo)** to change an existing allergy or
          **Anna Costa (Demo)** to add a dietary requirement.
 

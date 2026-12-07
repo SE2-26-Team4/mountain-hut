@@ -46,21 +46,63 @@ export function getAllocationTables(tables, savedAllocations) {
 
 /**
  * @param {AllocationTable[]} tables
+ * @param {number} partySize
+ * @returns {AllocationTable[] | null}
+ */
+function optimalTables(tables, partySize) {
+  const candidates = [...tables]
+    .filter((table) => table.availableSeats > 0)
+    .sort(
+      (first, second) =>
+        second.availableSeats - first.availableSeats || first.id - second.id,
+    );
+  let seats = 0;
+  let count = 0;
+  for (const table of candidates) {
+    seats += table.availableSeats;
+    count += 1;
+    if (seats >= partySize) break;
+  }
+  if (seats < partySize) return null;
+
+  /** @type {Map<number, AllocationTable[]>[]} */
+  const combinations = Array.from({ length: count }, () => new Map());
+  combinations[0].set(0, []);
+  /** @type {AllocationTable[] | null} */
+  let best = null;
+  let bestCapacity = Infinity;
+
+  for (const table of candidates) {
+    for (let size = count - 1; size >= 0; size -= 1) {
+      for (const [capacity, selected] of combinations[size]) {
+        const nextCapacity = capacity + table.availableSeats;
+        const next = [...selected, table];
+        if (size + 1 === count) {
+          if (nextCapacity >= partySize && nextCapacity < bestCapacity) {
+            best = next;
+            bestCapacity = nextCapacity;
+          }
+        } else if (
+          nextCapacity < partySize &&
+          !combinations[size + 1].has(nextCapacity)
+        ) {
+          combinations[size + 1].set(nextCapacity, next);
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * @param {AllocationTable[]} tables
  * @param {TableAllocation[]} allocations
  * @param {number} partySize
  * @returns {boolean}
  */
 export function followsTableAllocationRules(tables, allocations, partySize) {
-  let seats = 0;
-  let minimumTableCount = 0;
-  for (const table of [...tables].sort(
-    (first, second) => second.availableSeats - first.availableSeats,
-  )) {
-    if (seats >= partySize) break;
-    seats += table.availableSeats;
-    minimumTableCount += 1;
-  }
-
+  const optimal = optimalTables(tables, partySize);
+  if (!optimal) return false;
   const availableByTable = new Map(
     tables.map(({ id, availableSeats }) => [id, availableSeats]),
   );
@@ -68,7 +110,19 @@ export function followsTableAllocationRules(tables, allocations, partySize) {
     ({ tableId, seatsReserved }) =>
       seatsReserved < (availableByTable.get(tableId) ?? 0),
   ).length;
-  return allocations.length <= minimumTableCount && partiallyFilled <= 1;
+  const selectedCapacity = allocations.reduce(
+    (sum, { tableId }) => sum + (availableByTable.get(tableId) ?? 0),
+    0,
+  );
+  const optimalCapacity = optimal.reduce(
+    (sum, table) => sum + table.availableSeats,
+    0,
+  );
+  return (
+    allocations.length === optimal.length &&
+    selectedCapacity === optimalCapacity &&
+    partiallyFilled <= 1
+  );
 }
 
 /**
@@ -140,12 +194,9 @@ export function suggestTableAllocations(tables, baseAllocations, partySize) {
 
   remaining = partySize;
   const fallback = new Map();
-  for (const table of [...tables].sort(
-    (first, second) =>
-      second.availableSeats - first.availableSeats ||
-      Number(baseSeats.has(second.id)) - Number(baseSeats.has(first.id)) ||
-      first.id - second.id,
-  )) {
+  const optimal = optimalTables(tables, partySize);
+  if (!optimal) throw new Error("Unable to find an available table combination.");
+  for (const table of optimal) {
     const seats = Math.min(table.availableSeats, remaining);
     if (seats > 0) {
       fallback.set(table.id, seats);

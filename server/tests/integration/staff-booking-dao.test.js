@@ -637,6 +637,49 @@ describe('atomic staff table reassignment', () => {
     ))).booking;
   }
 
+  it('rejects larger combinations and accepts equivalent optimal choices', async () => {
+    await assignSecondTable();
+    const extraTableId = (await runAsync(
+      'INSERT INTO dining_tables (name, seat_count) VALUES (?, 6)',
+      [`Staff booking extra table ${uniqueSuffix}`]
+    )).lastID;
+    await runAsync(
+      'INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)',
+      [slotId, extraTableId]
+    );
+    try {
+      const booking = await createReservation();
+      await expect(updateStaffBookingDetails(booking.id, {
+        partySize: 8,
+        dietaryRequirements: 'Changed',
+        allocations: [
+          { tableId: sixSeatTableId, seatsReserved: 6 },
+          { tableId: extraTableId, seatsReserved: 2 },
+        ],
+      })).rejects.toMatchObject({ code: 'INVALID_TABLE_ASSIGNMENT' });
+      expect(await getStaffReservationById(booking.id)).toMatchObject({
+        partySize: 3,
+        allocations: booking.allocations,
+      });
+
+      for (const tableId of [sixSeatTableId, extraTableId]) {
+        const allocations = [
+          { tableId: fourSeatTableId, seatsReserved: 4 },
+          { tableId, seatsReserved: 4 },
+        ];
+        expect(await updateStaffBookingDetails(booking.id, {
+          partySize: 8,
+          dietaryRequirements: 'Changed',
+          allocations,
+        })).toMatchObject({ allocations });
+      }
+    } finally {
+      await clearBookings();
+      await runAsync('DELETE FROM slot_tables WHERE table_id = ?', [extraTableId]);
+      await runAsync('DELETE FROM dining_tables WHERE id = ?', [extraTableId]);
+    }
+  });
+
   it('moves a party across multiple tables and saves details together', async () => {
     await assignSecondTable();
     const booking = await createReservation();
@@ -735,32 +778,55 @@ describe('atomic staff table reassignment', () => {
 
   it('moves the whole party to another table and frees the seats it left', async () => {
     await assignSecondTable();
-    const booking = await createReservation({ partySize: 4 });
-    expect(booking.allocations).toEqual([
-      { tableId: fourSeatTableId, seatsReserved: 4 },
-    ]);
-    const allocations = [{ tableId: sixSeatTableId, seatsReserved: 4 }];
+    await runAsync('UPDATE dining_tables SET seat_count = 4 WHERE id = ?', [sixSeatTableId]);
+    try {
+      const booking = await createReservation({ partySize: 4 });
+      expect(booking.allocations).toEqual([
+        { tableId: fourSeatTableId, seatsReserved: 4 },
+      ]);
+      const allocations = [{ tableId: sixSeatTableId, seatsReserved: 4 }];
 
-    await updateStaffBookingDetails(booking.id, {
-      partySize: 4,
-      dietaryRequirements: 'Original',
-      allocations,
-    });
+      await updateStaffBookingDetails(booking.id, {
+        partySize: 4,
+        dietaryRequirements: 'Original',
+        allocations,
+      });
 
-    const { tables } = await getMealSlotOccupancy(bookingDate, slotId);
-    const bookedSeatsAt = (tableId) =>
-      tables.find((table) => table.id === tableId).bookedSeats;
-    expect(bookedSeatsAt(fourSeatTableId)).toBe(0);
-    expect(bookedSeatsAt(sixSeatTableId)).toBe(4);
+      const { tables } = await getMealSlotOccupancy(bookingDate, slotId);
+      const bookedSeatsAt = (tableId) =>
+        tables.find((table) => table.id === tableId).bookedSeats;
+      expect(bookedSeatsAt(fourSeatTableId)).toBe(0);
+      expect(bookedSeatsAt(sixSeatTableId)).toBe(4);
 
-    // The table left free can now seat another party of four together.
+      const { booking: other } = await createStaffBooking(staffBooking(
+        { newHiker: temporaryHikerRecord() },
+        { partySize: 4 }
+      ));
+      expect(other.allocations).toEqual([
+        { tableId: fourSeatTableId, seatsReserved: 4 },
+      ]);
+    } finally {
+      await runAsync('UPDATE dining_tables SET seat_count = 6 WHERE id = ?', [sixSeatTableId]);
+    }
+  });
+
+  it('chooses by free seats when another booking already occupies a table', async () => {
+    await assignSecondTable();
+    const booking = await createReservation({ partySize: 3 });
     const { booking: other } = await createStaffBooking(staffBooking(
       { newHiker: temporaryHikerRecord() },
-      { partySize: 4 }
+      { partySize: 3 }
     ));
     expect(other.allocations).toEqual([
-      { tableId: fourSeatTableId, seatsReserved: 4 },
+      { tableId: sixSeatTableId, seatsReserved: 3 },
     ]);
+
+    const allocations = [{ tableId: sixSeatTableId, seatsReserved: 3 }];
+    expect(await updateStaffBookingDetails(booking.id, {
+      partySize: 3,
+      dietaryRequirements: 'Original',
+      allocations,
+    })).toMatchObject({ allocations });
   });
 
   it('rejects a move onto seats held by another reservation and keeps both unchanged', async () => {

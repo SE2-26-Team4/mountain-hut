@@ -102,7 +102,7 @@ export default function StaffTableAllocationEditor({
           {hasInvalidAssignment &&
             ". Check the seat counts for the selected tables."}
           {allocationRuleError &&
-            ". Use the fewest tables possible and fill all but one assigned table."}
+            ". Use the fewest tables and smallest available capacity, and fill all but one assigned table."}
         </Alert>
       )}
 

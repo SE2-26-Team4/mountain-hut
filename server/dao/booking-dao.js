@@ -85,6 +85,87 @@ function validateBookingFields(partySize, specialRequests) {
 }
 
 /**
+ * @param {{ tableId: number, availableSeats: number }[]} tables
+ * @param {number} partySize
+ * @returns {BookingTableAllocationDTO[]}
+ */
+function allocateTables(tables, partySize) {
+  const singleTable = tables
+    .filter((table) => table.availableSeats >= partySize)
+    .sort(
+      (a, b) => a.availableSeats - b.availableSeats || a.tableId - b.tableId,
+    )[0];
+
+  if (singleTable) {
+    return [{ tableId: singleTable.tableId, seatsReserved: partySize }];
+  }
+
+  const candidates = tables
+    .filter((table) => table.availableSeats > 0)
+    .sort(
+      (a, b) => b.availableSeats - a.availableSeats || a.tableId - b.tableId,
+    );
+  let minimumTableCount = 0;
+  let maximumSeats = 0;
+
+  for (const table of candidates) {
+    maximumSeats += table.availableSeats;
+    minimumTableCount += 1;
+    if (maximumSeats >= partySize) break;
+  }
+
+  if (maximumSeats < partySize) {
+    throw new BookingError(
+      "NO_AVAILABILITY",
+      "There are not enough available seats.",
+    );
+  }
+
+  /** @type {Map<number, typeof candidates>[]} */
+  const combinations = Array.from(
+    { length: minimumTableCount },
+    () => new Map(),
+  );
+  combinations[0].set(0, []);
+
+  // The largest minimumTableCount tables already form a feasible combination.
+  let bestCombination = candidates.slice(0, minimumTableCount);
+  let bestCapacity = maximumSeats;
+
+  for (const table of candidates) {
+    for (let count = minimumTableCount - 1; count >= 0; count -= 1) {
+      for (const [capacity, selected] of combinations[count]) {
+        const nextCapacity = capacity + table.availableSeats;
+        const nextSelected = [...selected, table];
+
+        if (count + 1 === minimumTableCount) {
+          if (nextCapacity >= partySize && nextCapacity < bestCapacity) {
+            bestCapacity = nextCapacity;
+            bestCombination = nextSelected;
+          }
+        } else if (
+          nextCapacity < partySize &&
+          !combinations[count + 1].has(nextCapacity)
+        ) {
+          combinations[count + 1].set(nextCapacity, nextSelected);
+        }
+      }
+    }
+  }
+
+  /** @type {BookingTableAllocationDTO[]} */
+  const allocations = [];
+  let remainingSeats = partySize;
+  for (const table of bestCombination) {
+    const seatsReserved = Math.min(table.availableSeats, remainingSeats);
+    allocations.push({ tableId: table.tableId, seatsReserved });
+    remainingSeats -= seatsReserved;
+    if (remainingSeats === 0) break;
+  }
+  return allocations;
+}
+
+/**
  * Checks availability, allocates seats and saves a booking.
  * It must run inside an open transaction, so that the checks and the
  * inserts are atomic together with any other change of the caller.
@@ -326,14 +407,6 @@ async function saveBooking(
   /** @type {BookingTableAllocationDTO[]} */
   const allocations = [];
 
-  // [REQUIREMENT] MH-01: Seat the party at one table when possible and split it across tables when necessary.
-  // Use the lowest table ID to break ties.
-  const singleTable = tables
-    .filter((table) => table.availableSeats >= partySize)
-    .sort(
-      (a, b) => a.availableSeats - b.availableSeats || a.tableId - b.tableId,
-    )[0];
-
   if (requestedAllocations !== undefined) {
     // [REQUIREMENT] MH-13: Staff can rearrange people across tables. The seats
     // are checked again here, so a move fails if another booking took them.
@@ -374,128 +447,28 @@ async function saveBooking(
       );
 
     if (!unchangedAssignment) {
-      let seats = 0;
-      let minimumTableCount = 0;
-      for (const table of [...tables].sort(
-        (a, b) => b.availableSeats - a.availableSeats,
-      )) {
-        if (seats >= partySize) break;
-        seats += table.availableSeats;
-        minimumTableCount += 1;
-      }
+      const optimalAllocations = allocateTables(tables, partySize);
+      const capacity = (/** @type {BookingTableAllocationDTO[]} */ selected) =>
+        tables
+          .filter(({ tableId }) =>
+            selected.some((allocation) => allocation.tableId === tableId),
+          )
+          .reduce((sum, table) => sum + table.availableSeats, 0);
 
       if (
-        requestedAllocations.length > minimumTableCount ||
+        requestedAllocations.length !== optimalAllocations.length ||
+        capacity(requestedAllocations) !== capacity(optimalAllocations) ||
         partiallyFilled > 1
       ) {
         throw new BookingError(
           "INVALID_TABLE_ASSIGNMENT",
-          "Use the fewest tables possible and fill all but one assigned table.",
+          "Use the fewest tables and smallest available capacity, and fill all but one assigned table.",
         );
       }
     }
-  } else if (singleTable) {
-    // Keep the whole party together without reserving unused seats.
-    allocations.push({
-      tableId: singleTable.tableId,
-      seatsReserved: partySize,
-    });
   } else {
-    // Consider tables with free seats, ordered by descending availability.
-    const candidates = tables
-      .filter((table) => table.availableSeats > 0)
-      .sort(
-        (a, b) => b.availableSeats - a.availableSeats || a.tableId - b.tableId,
-      );
-
-    // Determine the minimum number of tables needed for the party.
-    let minimumTableCount = 0;
-    let maximumSeats = 0;
-
-    for (const table of candidates) {
-      maximumSeats += table.availableSeats;
-      minimumTableCount += 1;
-
-      if (maximumSeats >= partySize) break;
-    }
-
-    // [REQUIREMENT] MH-06: If there are not enough seats, the change is refused and
-    // the booking stays as it was.
-    if (maximumSeats < partySize) {
-      throw new BookingError(
-        "NO_AVAILABILITY",
-        "There are not enough available seats.",
-      );
-    }
-
-    /**
-     * Available table considered when splitting the party.
-     *
-     * @typedef {{
-     *   tableId: number,
-     *   availableSeats: number
-     * }} Candidate
-     */
-
-    // Store partial combinations by table count and total free seats.
-    // Combinations with the same count and capacity are interchangeable
-    // for the capacity optimization.
-    /** @type {Map<number, Candidate[]>[]} */
-    const combinations = Array.from(
-      { length: minimumTableCount },
-      () => new Map(),
-    );
-
-    // Start with an empty combination containing no seats and no tables.
-    combinations[0].set(0, []);
-
-    // Track the sufficient combination with the smallest total capacity.
-    /** @type {Candidate[] | null} */
-    let bestCombination = null;
-    let bestCapacity = Infinity;
-
-    for (const table of candidates) {
-      // Descending counts prevent adding the same table more than once.
-      for (let count = minimumTableCount - 1; count >= 0; count -= 1) {
-        // Extend each known partial combination with the current table.
-        for (const [capacity, selected] of combinations[count]) {
-          const nextCapacity = capacity + table.availableSeats;
-          const nextSelected = [...selected, table];
-
-          if (count + 1 === minimumTableCount) {
-            // Among combinations using the minimum number of tables,
-            // choose the smallest total capacity that fits the party.
-            if (nextCapacity >= partySize && nextCapacity < bestCapacity) {
-              bestCapacity = nextCapacity;
-              bestCombination = nextSelected;
-            }
-          } else if (
-            nextCapacity < partySize &&
-            !combinations[count + 1].has(nextCapacity)
-          ) {
-            // Keep partial combinations for later tables to extend.
-            combinations[count + 1].set(nextCapacity, nextSelected);
-          }
-        }
-      }
-    }
-
-    // Reserve exactly the party size across the chosen tables.
-    // Any unused seats remain available for other parties.
-    let remainingSeats = partySize;
-
-    for (const table of /** @type {Candidate[]} */ (bestCombination)) {
-      const seatsReserved = Math.min(table.availableSeats, remainingSeats);
-
-      allocations.push({
-        tableId: table.tableId,
-        seatsReserved,
-      });
-
-      remainingSeats -= seatsReserved;
-
-      if (remainingSeats === 0) break;
-    }
+    // [REQUIREMENT] MH-01: Keep the party together and use the smallest set of seats.
+    allocations.push(...allocateTables(tables, partySize));
   }
 
   // Save the booking and replace its allocations within the same transaction.
