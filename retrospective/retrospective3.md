@@ -77,10 +77,10 @@ A story is done ONLY if it fits the Definition of Done:
 - Unit Testing:
   - Total hours estimated: Not tracked separately. Testing was included in the corresponding development tasks.
   - Total hours spent: Not tracked separately. Testing was included in the corresponding development tasks.
-  - Nr of automated unit test cases: 419 (344 backend and 75 frontend).
+  - Nr of automated unit test cases: 419 (342 backend and 77 frontend). The full suites include 1000 backend tests and 526 frontend tests.
   - Coverage:
-    - Backend: unit tests alone cover 34.92% of statements, 37.59% of branches, 31.69% of functions, and 35.43% of lines. Unit and integration tests combined cover 100% of statements, branches, functions, and lines.
-    - Frontend: unit tests alone cover 6.88% of statements, 6.42% of branches, 6.11% of functions, and 6.83% of lines. Unit and integration tests combined cover 98.88% of statements, 93.95% of branches, 99.34% of functions, and 99.32% of lines.
+    - Backend: unit tests alone cover 34.49% of statements, 37.29% of branches, 30.80% of functions, and 34.98% of lines. Unit and integration tests combined cover 100% of statements, branches, functions, and lines.
+    - Frontend: unit tests alone cover 7.73% of statements, 6.98% of branches, 6.52% of functions, and 7.70% of lines. Unit and integration tests combined cover 98.79% of statements, 93.91% of branches, 99.34% of functions, and 99.33% of lines.
 - Integration testing:
   - Total hours estimated: Not tracked separately. Testing was included in the corresponding development tasks.
   - Total hours spent: Not tracked separately. Testing was included in the corresponding development tasks.
@@ -94,9 +94,8 @@ A story is done ONLY if it fits the Definition of Done:
   - Strategy adopted (summary): Review SonarQube Cloud findings and prioritize them by effort and impact. Fix issues within the scope of the current task and track deferred work. The final backend and frontend reviews included fixes for the corresponding findings; the team intends to address the remaining Dockerfile issues in the next sprint before the release.
   - Total hours estimated at sprint planning: 2h 30m for the Technical Debt Strategy and Tracking task. A separate estimate for the fixes included in the final reviews is not available.
   - Total hours spent: 2h 10m for the strategy and tracking task, plus 30m on backend fixes and 1h on frontend fixes during the final reviews, for 3h 40m of identified work. The 1h 30m for fixes is already included in the code review total above.
-  - SonarQube Cloud on `main` after the final fixes (6 December analysis): Security rating C, Reliability rating A, Maintainability rating A, and 1.1% duplicated lines overall. The quality gate passed; on new code, duplication was 0.4% and coverage was 98.1%.
+  - SonarQube Cloud on `main` after the final fixes (latest analysis on 7 December): Security rating C, Reliability rating A, Maintainability rating A, and 1.1% duplicated lines overall. The quality gate passed; on new code, duplication was 0.4% and coverage was 98.1%.
 
-The frontend test suite passed on a second run after one test failed on the first run.
   
 
 
