@@ -77,7 +77,9 @@ describe("staff menu editor", () => {
       target: { value: "barley and celery" },
     });
 
-    expect(saveButton.disabled).toBe(true);
+    expect(saveButton.disabled).toBe(false);
+    fireEvent.click(saveButton);
+    expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByText("Enter a name for this dish.")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Dish name"), {
@@ -131,6 +133,44 @@ describe("staff menu editor", () => {
         expect.objectContaining({
           dishes: [expect.objectContaining({ imageId: libraryImage.id })],
         }),
+      );
+    });
+  });
+
+  it("toggles dishes independently and reopens an incomplete dish on save", async () => {
+    const { onSave } = renderMenuEditor();
+
+    const firstDish = screen.getByRole("button", { name: "Dish 1" });
+    fireEvent.change(screen.getByLabelText("Ingredients"), {
+      target: { value: "barley and celery" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Add dish" }));
+    const secondDish = screen.getByRole("button", { name: "Dish 2" });
+    expect(secondDish.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(firstDish);
+    expect(firstDish.getAttribute("aria-expanded")).toBe("false");
+    expect(secondDish.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(firstDish);
+    const firstPanel = document.getElementById(
+      firstDish.getAttribute("aria-controls"),
+    );
+    expect(within(firstPanel).getByLabelText("Ingredients").value).toBe(
+      "barley and celery",
+    );
+
+    fireEvent.click(firstDish);
+    fireEvent.click(screen.getByRole("button", { name: "Save menu" }));
+
+    expect(firstDish.getAttribute("aria-expanded")).toBe("true");
+    expect(secondDish.getAttribute("aria-expanded")).toBe("true");
+    expect(onSave).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(firstPanel).getByLabelText("Dish name"),
       );
     });
   });
@@ -273,7 +313,9 @@ describe("menu editor recovery and draft changes", () => {
     fireEvent.change(secondDish, { target: { value: "Polenta" } });
 
     const save = screen.getByRole("button", { name: "Save menu" });
-    expect(save.disabled).toBe(true);
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Remove dish 1" }));
     fireEvent.click(save);
 
@@ -379,6 +421,7 @@ describe("menu editor recovery and draft changes", () => {
       },
     });
 
+    fireEvent.click(screen.getByRole("button", { name: /^Dish 1\b/ }));
     fireEvent.click(screen.getByRole("button", { name: "Edit photo" }));
     const library = within(
       await screen.findByRole("dialog", { name: "Image library" }),

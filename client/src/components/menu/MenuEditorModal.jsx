@@ -46,6 +46,24 @@ export default function MenuEditorModal({
 }) {
   const titleId = useId();
   const [draft, setDraft] = useState(() => initialMenu ?? createMenu());
+  const [collapsedDishIds, setCollapsedDishIds] = useState(
+    () => new Set(initialMenu?.dishes.map((dish) => dish.id) ?? []),
+  );
+
+  /** @param {string} dishId */
+  function toggleDish(dishId) {
+    setCollapsedDishIds((current) => {
+      const next = new Set(current);
+
+      if (next.has(dishId)) {
+        next.delete(dishId);
+      } else {
+        next.add(dishId);
+      }
+
+      return next;
+    });
+  }
   const [notesRevision, setNotesRevision] = useState(0);
   const [match, setMatch] = useState("name");
   const [order, setOrder] = useState("recent");
@@ -185,6 +203,7 @@ export default function MenuEditorModal({
   /** @param {StaffMenu} menu */
   function replaceDraft(menu) {
     setDraft(menu);
+    setCollapsedDishIds(new Set(menu.dishes.slice(1).map((dish) => dish.id)));
     setNotesRevision((revision) => revision + 1);
   }
 
@@ -279,7 +298,25 @@ export default function MenuEditorModal({
   }
 
   async function saveMenu() {
-    if (isSubmitting || confirmDelete || saveBlockedReason) return;
+    if (isSubmitting || confirmDelete) return;
+
+    if (unnamedDishIndex !== -1) {
+      const { id } = draft.dishes[unnamedDishIndex];
+
+      setCollapsedDishIds((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+
+      requestAnimationFrame(() => {
+        document.getElementById(`name-${id}`)?.focus();
+      });
+
+      return;
+    }
+
+    if (saveBlockedReason) return;
 
     await onSave({ ...draft, dishes: namedDishes });
   }
@@ -414,234 +451,271 @@ export default function MenuEditorModal({
             <Col md={7}>
               <h3 className="h6 mb-2">Dishes</h3>
 
-              {draft.dishes.map((dish, index) => (
-                <fieldset key={dish.id} className="mh-staff-menu-dish mb-2">
-                  <legend className="small fw-semibold">
-                    Dish {index + 1}
-                  </legend>
+              {draft.dishes.map((dish, index) => {
+                const isCollapsed = collapsedDishIds.has(dish.id);
+                const fieldsId = `${titleId}-dish-fields-${dish.id}`;
+                const dishLabel = dish.name.trim()
+                  ? `Dish ${index + 1} — ${dish.name.trim()}`
+                  : `Dish ${index + 1}`;
 
-                  <Form.Group controlId={`name-${dish.id}`} className="mb-2">
-                    <Form.Label className="small mb-1">Dish name</Form.Label>
-                    <Form.Control
-                      value={dish.name}
-                      isInvalid={index === unnamedDishIndex}
-                      aria-describedby={
-                        index === unnamedDishIndex
-                          ? `dish-name-error-${dish.id}`
-                          : undefined
-                      }
-                      onChange={(event) =>
-                        updateDish(dish.id, { name: event.target.value })
-                      }
-                    />
-                    {index === unnamedDishIndex && (
-                      <Form.Control.Feedback
-                        type="invalid"
-                        id={`dish-name-error-${dish.id}`}
+                return (
+                  <fieldset key={dish.id} className="mh-staff-menu-dish mb-2">
+                    <legend className="small fw-semibold mb-0">
+                      <button
+                        type="button"
+                        className="btn btn-link d-flex w-100 align-items-center justify-content-between gap-2 p-0 text-start text-body text-decoration-none"
+                        aria-expanded={!isCollapsed}
+                        aria-controls={fieldsId}
+                        onClick={() => toggleDish(dish.id)}
                       >
-                        Enter a name for this dish.
-                      </Form.Control.Feedback>
-                    )}
-                  </Form.Group>
+                        <span>{dishLabel}</span>
+                        <i
+                          className={`bi ${isCollapsed ? "bi-chevron-right" : "bi-chevron-down"} d-flex align-items-center flex-shrink-0 lh-1`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </legend>
 
-                  <Form.Group
-                    controlId={`ingredients-${dish.id}`}
-                    className="mb-2"
-                  >
-                    <Form.Label className="small mb-1">Ingredients</Form.Label>
-                    <Form.Control
-                      value={dish.ingredients.toLowerCase()}
-                      onChange={(event) =>
-                        updateDish(dish.id, { ingredients: event.target.value })
-                      }
-                    />
-                  </Form.Group>
-
-                  <details className="mb-2">
-                    <summary>
-                      {dish.allergens.length
-                        ? `Allergens · ${dish.allergens.join(", ").toLowerCase()}`
-                        : "Select allergens"}
-                    </summary>
-
-                    <div className="mh-staff-menu-allergens pt-2">
-                      {availableAllergens
-                        .filter(
-                          (allergen) =>
-                            dish.allergens.includes(allergen) ||
-                            !removedAllergensByDish[dish.id]?.includes(
-                              allergen,
-                            ),
-                        )
-                        .map((allergen, allergenIndex) => (
-                          <div
-                            key={allergen}
-                            className="d-flex align-items-center justify-content-between gap-2"
-                          >
-                            <Form.Check
-                              id={`allergen-${dish.id}-${allergenIndex}`}
-                              label={allergen}
-                              checked={dish.allergens.includes(allergen)}
-                              onChange={(event) =>
-                                updateDish(dish.id, {
-                                  allergens: event.currentTarget.checked
-                                    ? [...dish.allergens, allergen]
-                                    : dish.allergens.filter(
-                                        (value) => value !== allergen,
-                                      ),
-                                })
-                              }
-                            />
-                            {!allergenOptions.includes(allergen) && (
-                              <Button
-                                type="button"
-                                variant="outline-danger"
-                                size="sm"
-                                aria-label={`Remove ${allergen} from dish ${index + 1}`}
-                                onClick={() => {
-                                  updateDish(dish.id, {
-                                    allergens: dish.allergens.filter(
-                                      (value) => value !== allergen,
-                                    ),
-                                  });
-                                  setRemovedAllergensByDish((current) => ({
-                                    ...current,
-                                    [dish.id]: [
-                                      ...(current[dish.id] ?? []),
-                                      allergen,
-                                    ],
-                                  }));
-                                }}
-                              >
-                                <i className="bi bi-trash" aria-hidden="true" />
-                              </Button>
-                            )}
-                          </div>
-                        ))}
-                    </div>
-                    <Form
-                      className="d-flex flex-wrap align-items-end gap-2 mt-3"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-
-                        const form = event.currentTarget;
-                        const name = String(
-                          new FormData(form).get("allergen") ?? "",
-                        )
-                          .trim()
-                          .replace(/\s+/g, " ");
-
-                        if (!name) return;
-
-                        const existing = availableAllergens.find(
-                          (option) =>
-                            option.toLowerCase() === name.toLowerCase(),
-                        );
-                        const allergen = existing ?? name;
-                        setRemovedAllergensByDish((current) => ({
-                          ...current,
-                          [dish.id]: (current[dish.id] ?? []).filter(
-                            (value) => value !== allergen,
-                          ),
-                        }));
-
-                        if (!existing) {
-                          setCustomAllergens((current) => [
-                            ...current,
-                            allergen,
-                          ]);
-                        }
-
-                        if (!dish.allergens.includes(allergen)) {
-                          updateDish(dish.id, {
-                            allergens: [...dish.allergens, allergen],
-                          });
-                        }
-
-                        form.reset();
-                      }}
-                    >
+                    <div id={fieldsId} hidden={isCollapsed} className="pt-2">
                       <Form.Group
-                        controlId={`custom-allergen-${dish.id}`}
-                        className="flex-grow-1"
+                        controlId={`name-${dish.id}`}
+                        className="mb-2"
                       >
                         <Form.Label className="small mb-1">
-                          New allergen
+                          Dish name
                         </Form.Label>
                         <Form.Control
-                          name="allergen"
-                          placeholder="e.g. Kiwi"
-                          size="sm"
-                          maxLength={60}
-                          required
+                          value={dish.name}
+                          isInvalid={index === unnamedDishIndex}
+                          aria-describedby={
+                            index === unnamedDishIndex
+                              ? `dish-name-error-${dish.id}`
+                              : undefined
+                          }
+                          onChange={(event) =>
+                            updateDish(dish.id, { name: event.target.value })
+                          }
+                        />
+                        {index === unnamedDishIndex && (
+                          <Form.Control.Feedback
+                            type="invalid"
+                            id={`dish-name-error-${dish.id}`}
+                          >
+                            Enter a name for this dish.
+                          </Form.Control.Feedback>
+                        )}
+                      </Form.Group>
+
+                      <Form.Group
+                        controlId={`ingredients-${dish.id}`}
+                        className="mb-2"
+                      >
+                        <Form.Label className="small mb-1">
+                          Ingredients
+                        </Form.Label>
+                        <Form.Control
+                          value={dish.ingredients.toLowerCase()}
+                          onChange={(event) =>
+                            updateDish(dish.id, {
+                              ingredients: event.target.value,
+                            })
+                          }
                         />
                       </Form.Group>
 
-                      <Button
-                        type="submit"
-                        variant="outline-secondary"
-                        size="sm"
-                      >
-                        <i className="bi bi-plus-lg me-2" aria-hidden="true" />
-                        Add allergen
-                      </Button>
-                    </Form>
-                  </details>
+                      <details className="mb-2">
+                        <summary>
+                          {dish.allergens.length
+                            ? `Allergens · ${dish.allergens.join(", ").toLowerCase()}`
+                            : "Select allergens"}
+                        </summary>
 
-                  <div className="mt-3">
-                    <div className="form-label small mb-1">Dish photo</div>
+                        <div className="mh-staff-menu-allergens pt-2">
+                          {availableAllergens
+                            .filter(
+                              (allergen) =>
+                                dish.allergens.includes(allergen) ||
+                                !removedAllergensByDish[dish.id]?.includes(
+                                  allergen,
+                                ),
+                            )
+                            .map((allergen, allergenIndex) => (
+                              <div
+                                key={allergen}
+                                className="d-flex align-items-center justify-content-between gap-2"
+                              >
+                                <Form.Check
+                                  id={`allergen-${dish.id}-${allergenIndex}`}
+                                  label={allergen}
+                                  checked={dish.allergens.includes(allergen)}
+                                  onChange={(event) =>
+                                    updateDish(dish.id, {
+                                      allergens: event.currentTarget.checked
+                                        ? [...dish.allergens, allergen]
+                                        : dish.allergens.filter(
+                                            (value) => value !== allergen,
+                                          ),
+                                    })
+                                  }
+                                />
+                                {!allergenOptions.includes(allergen) && (
+                                  <Button
+                                    type="button"
+                                    variant="outline-danger"
+                                    size="sm"
+                                    aria-label={`Remove ${allergen} from dish ${index + 1}`}
+                                    onClick={() => {
+                                      updateDish(dish.id, {
+                                        allergens: dish.allergens.filter(
+                                          (value) => value !== allergen,
+                                        ),
+                                      });
+                                      setRemovedAllergensByDish((current) => ({
+                                        ...current,
+                                        [dish.id]: [
+                                          ...(current[dish.id] ?? []),
+                                          allergen,
+                                        ],
+                                      }));
+                                    }}
+                                  >
+                                    <i
+                                      className="bi bi-trash"
+                                      aria-hidden="true"
+                                    />
+                                  </Button>
+                                )}
+                              </div>
+                            ))}
+                        </div>
+                        <Form
+                          className="d-flex flex-wrap align-items-end gap-2 mt-3"
+                          onSubmit={(event) => {
+                            event.preventDefault();
 
-                    <Button
-                      type="button"
-                      variant="outline-secondary"
-                      className="d-inline-flex flex-column align-items-center gap-2 p-2"
-                      style={{ width: "10rem", maxWidth: "100%" }}
-                      disabled={isSubmitting}
-                      onClick={() => openLibrary(dish)}
-                    >
-                      {dish.imageId ? (
-                        <>
-                          <img
-                            src={getDishPhoto(dish.imageId)?.src}
-                            alt=""
-                            className="w-100 rounded object-fit-cover"
-                            style={{ aspectRatio: "10 / 7" }}
-                          />
-                          <span className="small">Edit photo</span>
-                        </>
-                      ) : (
-                        <span
-                          className="d-flex w-100 flex-column align-items-center justify-content-center gap-2"
-                          style={{ aspectRatio: "10 / 7" }}
+                            const form = event.currentTarget;
+                            const name = String(
+                              new FormData(form).get("allergen") ?? "",
+                            )
+                              .trim()
+                              .replace(/\s+/g, " ");
+
+                            if (!name) return;
+
+                            const existing = availableAllergens.find(
+                              (option) =>
+                                option.toLowerCase() === name.toLowerCase(),
+                            );
+                            const allergen = existing ?? name;
+                            setRemovedAllergensByDish((current) => ({
+                              ...current,
+                              [dish.id]: (current[dish.id] ?? []).filter(
+                                (value) => value !== allergen,
+                              ),
+                            }));
+
+                            if (!existing) {
+                              setCustomAllergens((current) => [
+                                ...current,
+                                allergen,
+                              ]);
+                            }
+
+                            if (!dish.allergens.includes(allergen)) {
+                              updateDish(dish.id, {
+                                allergens: [...dish.allergens, allergen],
+                              });
+                            }
+
+                            form.reset();
+                          }}
                         >
-                          <i
-                            className="bi bi-plus-lg fs-4"
-                            aria-hidden="true"
-                          />
-                          <span className="small">Add photo</span>
-                        </span>
-                      )}
-                    </Button>
-                  </div>
-                  <div className="d-flex justify-content-end mt-2">
-                    <Button
-                      variant="outline-danger"
-                      size="sm"
-                      aria-label={`Remove dish ${index + 1}`}
-                      onClick={() =>
-                        setDraft((current) => ({
-                          ...current,
-                          dishes: current.dishes.filter(
-                            (item) => item.id !== dish.id,
-                          ),
-                        }))
-                      }
-                    >
-                      Remove dish
-                    </Button>
-                  </div>
-                </fieldset>
-              ))}
+                          <Form.Group
+                            controlId={`custom-allergen-${dish.id}`}
+                            className="flex-grow-1"
+                          >
+                            <Form.Label className="small mb-1">
+                              New allergen
+                            </Form.Label>
+                            <Form.Control
+                              name="allergen"
+                              placeholder="e.g. Kiwi"
+                              size="sm"
+                              maxLength={60}
+                              required
+                            />
+                          </Form.Group>
+
+                          <Button
+                            type="submit"
+                            variant="outline-secondary"
+                            size="sm"
+                          >
+                            <i
+                              className="bi bi-plus-lg me-2"
+                              aria-hidden="true"
+                            />
+                            Add allergen
+                          </Button>
+                        </Form>
+                      </details>
+
+                      <div className="mt-3">
+                        <div className="form-label small mb-1">Dish photo</div>
+
+                        <Button
+                          type="button"
+                          variant="outline-secondary"
+                          className="d-inline-flex flex-column align-items-center gap-2 p-2"
+                          style={{ width: "10rem", maxWidth: "100%" }}
+                          disabled={isSubmitting}
+                          onClick={() => openLibrary(dish)}
+                        >
+                          {dish.imageId ? (
+                            <>
+                              <img
+                                src={getDishPhoto(dish.imageId)?.src}
+                                alt=""
+                                className="w-100 rounded object-fit-cover"
+                                style={{ aspectRatio: "10 / 7" }}
+                              />
+                              <span className="small">Edit photo</span>
+                            </>
+                          ) : (
+                            <span
+                              className="d-flex w-100 flex-column align-items-center justify-content-center gap-2"
+                              style={{ aspectRatio: "10 / 7" }}
+                            >
+                              <i
+                                className="bi bi-plus-lg fs-4"
+                                aria-hidden="true"
+                              />
+                              <span className="small">Add photo</span>
+                            </span>
+                          )}
+                        </Button>
+                      </div>
+                      <div className="d-flex justify-content-end mt-2">
+                        <Button
+                          variant="outline-danger"
+                          size="sm"
+                          aria-label={`Remove dish ${index + 1}`}
+                          onClick={() =>
+                            setDraft((current) => ({
+                              ...current,
+                              dishes: current.dishes.filter(
+                                (item) => item.id !== dish.id,
+                              ),
+                            }))
+                          }
+                        >
+                          Remove dish
+                        </Button>
+                      </div>
+                    </div>
+                  </fieldset>
+                );
+              })}
               <div className="py-2 mb-2">
                 <Button
                   type="button"
@@ -750,7 +824,9 @@ export default function MenuEditorModal({
             type="button"
             className="mh-staff-menu-footer-primary"
             disabled={
-              isSubmitting || confirmDelete || Boolean(saveBlockedReason)
+              isSubmitting ||
+              confirmDelete ||
+              (unnamedDishIndex === -1 && Boolean(saveBlockedReason))
             }
             aria-describedby={
               saveBlockedReason ? `${titleId}-save-help` : undefined
