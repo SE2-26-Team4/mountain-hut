@@ -5152,7 +5152,7 @@ details > summary {
 .mh-staff-menu-dish {
   min-width: 0;
   padding: var(--mh-space-3);
-  border: var(--mh-border-width) solid var(--mh-border);
+  border: var(--mh-border-width-accent) solid var(--mh-border-strong);
 }
 
 .mh-staff-menu-allergens {
