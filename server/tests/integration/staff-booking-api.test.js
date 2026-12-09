@@ -351,7 +351,14 @@ describe("PUT /api/staff/bookings/:id", () => {
           dietaryRequirements: proposed.dietaryRequirements,
           allocations: proposed.allocations,
         });
-        expect(emailMocks.send).not.toHaveBeenCalled();
+        expect(response.body.emailOutcome).toBe("accepted");
+        expect(emailMocks.send).toHaveBeenCalledTimes(1);
+        expect(emailMocks.send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            to: existingHiker.email,
+            subject: expect.stringContaining("Booking updated"),
+          }),
+        );
         const rows = await getAsync(
           "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
           [booking.id],
@@ -550,10 +557,19 @@ describe("PUT /api/staff/bookings/:id", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.booking).toMatchObject({ partySize: 3 });
+    expect(response.body.emailOutcome).toBe("skipped");
     expect(emailMocks.send).not.toHaveBeenCalled();
+    expect(await getAsync(
+      "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
+      [created.body.booking.id],
+    )).toEqual({ partySize: 3, dietaryRequirements: details().dietaryRequirements });
+    expect(await allAsync(
+      "SELECT table_id AS tableId, seats_reserved AS seatsReserved FROM booking_table_allocations WHERE booking_id = ?",
+      [created.body.booking.id],
+    )).toEqual([{ tableId, seatsReserved: 3 }]);
   });
 
-  it("saves a temporary hiker's change without sending an email", async () => {
+  it("saves a temporary hiker's change and notifies the saved email address", async () => {
     const email = `staff-api-update-${uniqueSuffix}@example.com`;
     const created = await employeeAgent
       .post("/api/staff/bookings")
@@ -569,7 +585,39 @@ describe("PUT /api/staff/bookings/:id", () => {
     expect(response.body.booking).toMatchObject({
       id: created.body.booking.id,
     });
-    expect(emailMocks.send).not.toHaveBeenCalled();
+    expect(response.body.emailOutcome).toBe("accepted");
+    expect(emailMocks.send).toHaveBeenCalledTimes(1);
+    expect(emailMocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: email, subject: expect.stringContaining("Booking updated") }),
+    );
+  });
+
+  it("returns failed but preserves the saved update when the provider rejects the email", async () => {
+    const booking = await createExistingBooking();
+    const proposed = details({ partySize: 3, allocations: [{ tableId, seatsReserved: 3 }] });
+    emailMocks.send.mockClear();
+    emailMocks.send.mockRejectedValueOnce(new Error("Email provider down"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await employeeAgent
+        .put(`/api/staff/bookings/${booking.id}`)
+        .send(proposed);
+      expect(response.status).toBe(200);
+      expect(response.body.emailOutcome).toBe("failed");
+      expect(response.body.booking).toMatchObject({ id: booking.id, ...proposed });
+      expect(emailMocks.send).toHaveBeenCalledTimes(1);
+      expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: existingHiker.email }));
+      expect(await getAsync(
+        "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
+        [booking.id],
+      )).toEqual({ partySize: proposed.partySize, dietaryRequirements: proposed.dietaryRequirements });
+      expect(await allAsync(
+        "SELECT table_id AS tableId, seats_reserved AS seatsReserved FROM booking_table_allocations WHERE booking_id = ?",
+        [booking.id],
+      )).toEqual(proposed.allocations);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it("rejects invalid IDs, missing bookings and missing bodies", async () => {

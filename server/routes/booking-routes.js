@@ -143,12 +143,12 @@ async function sendBookingConfirmation(
         ...dietaryRequirementsForEmail(booking.dietaryRequirements),
         ...(booking.specialRequests
           ? [
-              {
-                hasAllergies: false,
-                label: "Special requests",
-                description: booking.specialRequests,
-              },
-            ]
+            {
+              hasAllergies: false,
+              label: "Special requests",
+              description: booking.specialRequests,
+            },
+          ]
           : []),
       ],
     });
@@ -684,7 +684,36 @@ router.put(
 
     const booking = await updateBookingByStaff(bookingId, req.body);
 
-    return res.status(200).json({ booking });
+    // Notification is best-effort and must not invalidate a saved reservation.
+    /** @type {"accepted" | "skipped" | "failed"} */
+    let emailOutcome = "failed";
+    try {
+      const reservation = /** @type {{ hikerEmail: string | null, hikerName: string } | null} */ (
+        await getStaffReservationById(bookingId)
+      );
+      if (!reservation) {
+        throw new Error("Saved reservation could not be read for notification.");
+      }
+
+      const recipient = reservation.hikerEmail?.trim();
+      if (!recipient) {
+        emailOutcome = "skipped";
+      } else {
+        const accepted = await sendBookingConfirmation(
+          { full_name: reservation.hikerName, email: recipient },
+          booking,
+          { isEdit: true },
+        );
+        emailOutcome = accepted ? "accepted" : "failed";
+      }
+    } catch (emailError) {
+      console.error(
+        "Booking saved, but confirmation email could not be prepared:",
+        emailError,
+      );
+    }
+
+    return res.status(200).json({ booking, emailOutcome });
   }),
 );
 
