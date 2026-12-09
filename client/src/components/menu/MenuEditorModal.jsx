@@ -459,7 +459,7 @@ export default function MenuEditorModal({
                   : `Dish ${index + 1}`;
 
                 return (
-                  <fieldset key={dish.id} className="mh-staff-menu-dish mb-2">
+                  <fieldset key={dish.id} className="mh-staff-menu-dish mb-3">
                     <legend className="small fw-semibold mb-0">
                       <button
                         type="button"
