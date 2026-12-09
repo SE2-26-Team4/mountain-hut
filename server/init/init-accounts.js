@@ -9,6 +9,7 @@ export async function initializeAccounts() {
 
   await initializeEmployeeAccount();
   await initializeHikerAccounts();
+  await initializeWardenAccount();
 }
 
 async function initializeEmployeeAccount() {
@@ -19,6 +20,16 @@ async function initializeEmployeeAccount() {
     fullName: 'Test Employee',
     role: 'employee',
     label: 'Test employee',
+  });
+}
+
+async function initializeWardenAccount() {
+  await initializeAccount({
+    email: process.env.TEST_WARDEN_EMAIL ?? 'warden@example.com',
+    password: process.env.TEST_WARDEN_PASSWORD ?? 'WardenTest123!',
+    fullName: 'Test Warden',
+    role: 'warden',
+    label: 'Test warden',
   });
 }
 
@@ -90,7 +101,7 @@ async function initializeHikerAccounts() {
  * @param {string} account.email
  * @param {string} account.password
  * @param {string} account.fullName
- * @param {'hiker' | 'employee'} account.role
+ * @param {'hiker' | 'employee' | 'warden'} account.role
  * @param {string} account.label
  * @returns {Promise<void>}
  */
