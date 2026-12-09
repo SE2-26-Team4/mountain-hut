@@ -1,3 +1,4 @@
+import { withTransaction } from "../db.js";
 import {
   getMealSlotMenu,
   getPreviousMealSlotMenus,
@@ -150,4 +151,30 @@ function isValidMenuDish(value) {
 export async function deleteMenuForSlot(slotId) {
   validateSlotId(slotId, "Target");
   await deleteMealSlotMenu(slotId);
+}
+
+/** Returns one contact per confirmed reservation in the target slot.
+ * @param {unknown} slotId
+ * @returns {Promise<Array<{email: string | null, slotDate: string, slotName: string, startTime: string}>>}
+ */
+export async function getMenuReservationContacts(slotId) {
+  validateSlotId(slotId, "Target");
+  return withTransaction(({ allAsync }) => allAsync(
+    `SELECT u.email, s.slot_date AS slotDate, s.name AS slotName,
+            s.start_time AS startTime
+     FROM bookings b JOIN users u ON u.id = b.hiker_id
+     JOIN meal_slots s ON s.id = b.slot_id
+     WHERE b.slot_id = ? AND b.status = 'confirmed'
+     ORDER BY b.id`,
+    [slotId],
+  ));
+}
+
+/** @param {unknown} slotId */
+export async function getMenuReservationImpact(slotId) {
+  const contacts = await getMenuReservationContacts(slotId);
+  return {
+    confirmedReservations: contacts.length,
+    reservationsWithEmail: contacts.filter(({ email }) => email?.trim()).length,
+  };
 }
