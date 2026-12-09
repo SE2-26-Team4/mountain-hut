@@ -36,6 +36,10 @@ async function openLibrary(initialMenu) {
       onSave={vi.fn().mockResolvedValue(true)}
     />,
   );
+  if (initialMenu) {
+    fireEvent.click(screen.getByRole("button", { name: /^Dish 1\b/ }));
+  }
+
   fireEvent.click(
     screen.getByRole("button", {
       name: initialMenu ? "Edit photo" : "Add photo",
