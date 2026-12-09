@@ -85,11 +85,12 @@ function isValidBookingDate(value) {
 
 /**
  * Escapes values before inserting them into the HTML body.
+ * Shared with the other booking notification emails.
  *
  * @param {string | number} value
  * @returns {string}
  */
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -104,7 +105,7 @@ function escapeHtml(value) {
  * @param {string} bookingDate
  * @returns {string} E.g. "Thursday 5 November 2026".
  */
-function formatBookingDate(bookingDate) {
+export function formatBookingDate(bookingDate) {
   // Use UTC to preserve the calendar date and assemble a consistent layout.
   const parts = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",

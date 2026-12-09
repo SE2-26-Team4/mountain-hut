@@ -1,10 +1,26 @@
-import { withTransaction } from "../db.js";
+import { isDeepStrictEqual } from "node:util";
+
+import { listStaffReservations } from "../dao/booking-dao.js";
 import {
   getMealSlotMenu,
   getPreviousMealSlotMenus,
-  saveMealSlotMenu,
+  replaceMealSlotMenu,
   deleteMealSlotMenu,
 } from "../dao/menu-dao.js";
+import { sendBookingConfirmationEmail } from "./booking-confirmation-service.js";
+import { buildMenuUpdateEmail } from "./menu-update-content.js";
+
+/**
+ * Data types used when a saved menu is compared and announced.
+ *
+ * @typedef {import('../dao/menu-dao.js').StoredStaffMenu} StoredStaffMenu
+ * @typedef {import('./menu-update-content.js').StaffReservation} StaffReservation
+ *
+ * @typedef {Object} MenuEmailOutcomes
+ * @property {number} accepted - Emails accepted by the provider.
+ * @property {number} failed - Emails that could not be sent.
+ * @property {number} missingAddresses - Reservations without an email address.
+ */
 
 export class MenuServiceError extends Error {
   /**
@@ -89,10 +105,20 @@ export async function getMenuReuseDraft(sourceSlotId, targetSlotId) {
 
 /**
  * Saves the public menu text and the optional staff editor details.
+ * When an existing menu actually changes, emails the holders of the slot's
+ * confirmed reservations; a first save or an unchanged save sends nothing.
+ *
+ * menuChanged tells staff whether the save modified an existing menu, so a
+ * first or unchanged save is not mistaken for a slot without reservations.
  *
  * @param {unknown} targetSlotId
  * @param {unknown} content
  * @param {unknown} [details]
+ * @returns {Promise<{
+ *   menu: StoredStaffMenu,
+ *   menuChanged: boolean,
+ *   emailOutcomes: MenuEmailOutcomes,
+ * }>}
  */
 export async function saveMenuForSlot(targetSlotId, content, details) {
   validateSlotId(targetSlotId, "Target");
@@ -101,15 +127,109 @@ export async function saveMenuForSlot(targetSlotId, content, details) {
     throw new MenuServiceError("INVALID_MENU", "Menu text must not be empty.");
   }
 
-  if (details === undefined) {
-    return saveMealSlotMenu(targetSlotId, content);
-  }
-
-  if (!isValidMenuDetails(details)) {
+  if (details !== undefined && !isValidMenuDetails(details)) {
     throw new MenuServiceError("INVALID_MENU", "Menu details are invalid.");
   }
 
-  return saveMealSlotMenu(targetSlotId, content, JSON.stringify(details));
+  // Look up the reservations first: if this fails, nothing has been saved
+  // and staff can simply retry, rather than leaving hikers uninformed.
+  const reservations = await listConfirmedReservations(targetSlotId);
+
+  const { previousMenu, menu } = await replaceMealSlotMenu(
+    targetSlotId,
+    content,
+    details === undefined ? undefined : JSON.stringify(details),
+  );
+
+  const menuChanged = isMenuChange(previousMenu, menu);
+
+  // [REQUIREMENT] MH-14: Hikers with a confirmed reservation receive an
+  // update when the menu of their meal slot is modified.
+  const emailOutcomes = menuChanged
+    ? await notifyMenuUpdate(reservations, menu)
+    : { accepted: 0, failed: 0, missingAddresses: 0 };
+
+  return { menu, menuChanged, emailOutcomes };
+}
+
+/**
+ * Tells an actual change to an existing menu apart from a first save or a
+ * save that leaves both the text and the editor details as they were.
+ * Details are compared as values, so the order of their keys does not matter.
+ *
+ * @param {StoredStaffMenu | null} previousMenu
+ * @param {StoredStaffMenu} menu
+ */
+function isMenuChange(previousMenu, menu) {
+  if (previousMenu === null) {
+    return false;
+  }
+
+  return (
+    previousMenu.content !== menu.content ||
+    !isDeepStrictEqual(
+      parseDetails(previousMenu.detailsJson),
+      parseDetails(menu.detailsJson),
+    )
+  );
+}
+
+/** @param {string | undefined} detailsJson */
+function parseDetails(detailsJson) {
+  return detailsJson === undefined ? null : JSON.parse(detailsJson);
+}
+
+/**
+ * Lists the reservations affected by a change to the slot's menu.
+ * Cancelled reservations are left out.
+ *
+ * @param {number} slotId
+ * @returns {Promise<StaffReservation[]>}
+ */
+async function listConfirmedReservations(slotId) {
+  const reservations = await listStaffReservations({ slotId });
+
+  return reservations.filter(({ status }) => status === "confirmed");
+}
+
+/** @param {StaffReservation} reservation */
+function hasEmailAddress({ hikerEmail }) {
+  return typeof hikerEmail === "string" && hikerEmail.trim().length > 0;
+}
+
+/**
+ * Emails the updated menu to each reservation that has an address.
+ * A failed email is logged and counted, and never undoes the saved menu.
+ *
+ * @param {StaffReservation[]} reservations
+ * @param {StoredStaffMenu} menu
+ * @returns {Promise<MenuEmailOutcomes>}
+ */
+async function notifyMenuUpdate(reservations, menu) {
+  const outcomes = { accepted: 0, failed: 0, missingAddresses: 0 };
+
+  // Send one email at a time to stay within the provider's rate limit.
+  for (const reservation of reservations) {
+    if (!hasEmailAddress(reservation)) {
+      outcomes.missingAddresses++;
+      continue;
+    }
+
+    try {
+      await sendBookingConfirmationEmail(
+        buildMenuUpdateEmail({ reservation, menu }),
+      );
+      outcomes.accepted++;
+    } catch (error) {
+      console.error(
+        `Menu saved, but the update email for booking #${reservation.id} could not be sent:`,
+        error,
+      );
+      outcomes.failed++;
+    }
+  }
+
+  return outcomes;
 }
 
 /** @param {unknown} value */
@@ -153,28 +273,19 @@ export async function deleteMenuForSlot(slotId) {
   await deleteMealSlotMenu(slotId);
 }
 
-/** Returns one contact per confirmed reservation in the target slot.
+/**
+ * Counts the confirmed reservations a change to the slot's menu would
+ * affect, and how many of them can be told by email.
+ *
  * @param {unknown} slotId
- * @returns {Promise<Array<{email: string | null, slotDate: string, slotName: string, startTime: string}>>}
  */
-export async function getMenuReservationContacts(slotId) {
-  validateSlotId(slotId, "Target");
-  return withTransaction(({ allAsync }) => allAsync(
-    `SELECT u.email, s.slot_date AS slotDate, s.name AS slotName,
-            s.start_time AS startTime
-     FROM bookings b JOIN users u ON u.id = b.hiker_id
-     JOIN meal_slots s ON s.id = b.slot_id
-     WHERE b.slot_id = ? AND b.status = 'confirmed'
-     ORDER BY b.id`,
-    [slotId],
-  ));
-}
-
-/** @param {unknown} slotId */
 export async function getMenuReservationImpact(slotId) {
-  const contacts = await getMenuReservationContacts(slotId);
+  validateSlotId(slotId, "Target");
+
+  const reservations = await listConfirmedReservations(slotId);
+
   return {
-    confirmedReservations: contacts.length,
-    reservationsWithEmail: contacts.filter(({ email }) => email?.trim()).length,
+    confirmedReservations: reservations.length,
+    reservationsWithEmail: reservations.filter(hasEmailAddress).length,
   };
 }

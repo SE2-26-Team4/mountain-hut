@@ -938,7 +938,12 @@ export async function getBookingsByDateAndSlot(bookingDate, slotId) {
  * Unlike getBookingsByDateAndSlot, this is not an occupancy query.
  *
  * @param {{ bookingDate?: string, slotId?: number }} [filters]
- * @returns {Promise<object[]>}
+ * @returns {Promise<{
+ *   id: number, bookingDate: string, slotId: number, slotName: string,
+ *   slotStartTime: string, slotEndTime: string, hikerId: number,
+ *   hikerName: string, hikerEmail: string | null, isTemporaryHiker: boolean,
+ *   partySize: number, status: 'confirmed' | 'cancelled'
+ * }[]>}
  */
 export async function listStaffReservations({ bookingDate, slotId } = {}) {
   return withTransaction(async ({ allAsync }) => {

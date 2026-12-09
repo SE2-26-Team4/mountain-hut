@@ -6,6 +6,7 @@ import {
   getMealSlotMenu,
   getPreviousMealSlotMenus,
   MealSlotNotFoundError,
+  replaceMealSlotMenu,
   saveMealSlotMenu,
 } from "../../dao/menu-dao.js";
 
@@ -109,6 +110,27 @@ describe("meal-slot menu persistence", () => {
     );
 
     expect(rows).toEqual([{ id: created.id }]);
+  });
+
+  it("returns the menu it replaced, or null on a first save", async () => {
+    const slotId = await insertSlot("2091-03-11", "Dinner", "19:00", "21:00");
+    const detailsJson = JSON.stringify({ type: "Set menu", notes: "", dishes: [] });
+
+    const first = await replaceMealSlotMenu(slotId, "Soup", detailsJson);
+
+    expect(first.previousMenu).toBeNull();
+    expect(first.menu).toMatchObject({ slotId, content: "Soup", detailsJson });
+
+    const second = await replaceMealSlotMenu(slotId, "Soup and salad");
+
+    expect(second.previousMenu).toEqual(first.menu);
+    expect(second.menu).toEqual({
+      id: first.menu.id,
+      slotId,
+      content: "Soup and salad",
+      updatedAt: expect.stringMatching(isoTimestamp),
+    });
+    expect(await getMealSlotMenu(slotId)).toEqual(second.menu);
   });
 
   it("keeps each menu associated with its own slot", async () => {
@@ -310,8 +332,13 @@ describe("previous menu lookup", () => {
     expect(draft).toBe(source.content);
     expect(await getMealSlotMenu(targetId)).toBeNull();
 
-    const saved = await saveMenuForSlot(targetId, `${draft}\n- Cheese`);
+    const { menu: saved, menuChanged, emailOutcomes } = await saveMenuForSlot(
+      targetId,
+      `${draft}\n- Cheese`,
+    );
     expect(saved).toMatchObject({ slotId: targetId, content: `${draft}\n- Cheese` });
+    expect(menuChanged).toBe(false);
+    expect(emailOutcomes).toEqual({ accepted: 0, failed: 0, missingAddresses: 0 });
     expect(await getMealSlotMenu(sourceId)).toEqual(source);
     await expect(getMenuReuseDraft(targetId, sourceId)).rejects.toMatchObject({
       code: "MENU_NOT_REUSABLE",
