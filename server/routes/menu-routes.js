@@ -17,6 +17,8 @@ import { demoMenuImages } from "../init/demo-menus.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   getMenuForSlot,
+  getMenuReservationContacts,
+  getMenuReservationImpact,
   getPreviousMenusForSlot,
   MenuServiceError,
   saveMenuForSlot,
@@ -77,15 +79,24 @@ function toStaffMenu(storedMenu) {
     : { ...menu, details: JSON.parse(detailsJson) };
 }
 
+import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
+
+/** @param {string} value */
+function escapeHtml(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 /* READ */
 
 router.get(
   "/capacity/meal-slots/:slotId/menu",
   requireStaff,
   asyncRoute(async (req, res) => {
-    const menu = await getMenuForSlot(toSlotId(req.params.slotId));
+    const slotId = toSlotId(req.params.slotId);
+    const menu = await getMenuForSlot(slotId);
+    const impact = await getMenuReservationImpact(slotId);
 
-    return res.json({ menu: menu === null ? null : toStaffMenu(menu) });
+    return res.json({ menu: menu === null ? null : toStaffMenu(menu), impact });
   }),
 );
 
@@ -116,7 +127,29 @@ router.put(
       body?.details,
     );
 
-    return res.json({ menu: toStaffMenu(menu) });
+    const contacts = await getMenuReservationContacts(menu.slotId);
+    const emailOutcomes = { accepted: 0, failed: 0, missingAddresses: 0 };
+    for (const contact of contacts) {
+      const to = contact.email?.trim();
+      if (!to) {
+        emailOutcomes.missingAddresses++;
+        continue;
+      }
+      const text = `The menu for ${contact.slotName} on ${contact.slotDate} at ${contact.startTime} has been updated.\n\n${menu.content}`;
+      try {
+        await sendBookingConfirmationEmail({
+          to,
+          subject: "Mountain Hut – Menu updated",
+          text,
+          html: `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`,
+        });
+        emailOutcomes.accepted++;
+      } catch (error) {
+        console.error("Menu saved, but notification email could not be sent:", error);
+        emailOutcomes.failed++;
+      }
+    }
+    return res.json({ menu: toStaffMenu(menu), emailOutcomes });
   }),
 );
 
