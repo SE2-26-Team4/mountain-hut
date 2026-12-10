@@ -375,6 +375,7 @@ describe("PUT /api/staff/bookings/:id", () => {
           allocations: proposed.allocations,
         });
         expect(response.body.emailSent).toBe(true);
+        expect(response.body.emailOutcome).toBe("accepted");
         expect(response.body.emailRecipient).toBe(existingHiker.email);
         expect(emailMocks.send).toHaveBeenCalledTimes(1);
         expect(persistedAtSend).toBe(true);
@@ -592,7 +593,21 @@ describe("PUT /api/staff/bookings/:id", () => {
     expect(response.status).toBe(200);
     expect(response.body.booking).toMatchObject({ partySize: 3 });
     expect(response.body).toMatchObject({ emailSent: false, emailRecipient: null });
+    expect(response.body.emailOutcome).toBe("skipped");
     expect(emailMocks.send).not.toHaveBeenCalled();
+
+    expect(await getAsync(
+      "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
+      [created.body.booking.id],
+    )).toEqual({
+      partySize: 3,
+      dietaryRequirements: details().dietaryRequirements,
+    });
+
+    expect(await allAsync(
+      "SELECT table_id AS tableId, seats_reserved AS seatsReserved FROM booking_table_allocations WHERE booking_id = ?",
+      [created.body.booking.id],
+    )).toEqual([{ tableId, seatsReserved: 3 }]);
   });
 
   it("sends an update to a temporary hiker's stored email", async () => {
@@ -612,6 +627,8 @@ describe("PUT /api/staff/bookings/:id", () => {
       id: created.body.booking.id,
     });
     expect(response.body).toMatchObject({ emailSent: true, emailRecipient: email });
+    expect(response.body.emailOutcome).toBe("accepted");
+    expect(emailMocks.send).toHaveBeenCalledTimes(1);
     expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({
       to: email,
       subject: expect.stringContaining("Booking updated"),
@@ -624,13 +641,15 @@ describe("PUT /api/staff/bookings/:id", () => {
     const error = new Error("Email service unavailable");
     emailMocks.send.mockReset();
     emailMocks.send.mockRejectedValueOnce(error);
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => { });
 
     try {
       const response = await employeeAgent
         .put(`/api/staff/bookings/${booking.id}`)
         .send(details({ partySize: 3, allocations: [{ tableId, seatsReserved: 3 }] }));
       expect(response.status).toBe(200);
+      expect(response.body.emailOutcome).toBe("failed");
+      expect(emailMocks.send).toHaveBeenCalledTimes(1);
       expect(response.body).toMatchObject({
         booking: { partySize: 3 },
         emailSent: false,
@@ -655,6 +674,7 @@ describe("PUT /api/staff/bookings/:id", () => {
 
   it.each(["lookup failure", "missing reservation"])(
     "preserves the saved edit after an owner %s",
+
     async (scenario) => {
       const booking = await createExistingBooking();
       const lookup = vi.mocked(getStaffReservationById);
@@ -664,26 +684,36 @@ describe("PUT /api/staff/bookings/:id", () => {
         lookup.mockResolvedValueOnce(null);
       }
       emailMocks.send.mockClear();
-      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => { });
       try {
         const response = await employeeAgent
           .put(`/api/staff/bookings/${booking.id}`)
           .send(details({ partySize: 3, allocations: [{ tableId, seatsReserved: 3 }] }));
         expect(response.status).toBe(200);
+        expect(response.body.emailOutcome).toBe("failed");
         expect(response.body).toMatchObject({
           booking: { partySize: 3 },
           emailSent: false,
           emailRecipient: null,
         });
+
         expect(await getAsync(
           "SELECT party_size AS partySize FROM bookings WHERE id = ?",
           [booking.id],
         )).toEqual({ partySize: 3 });
+
         expect(emailMocks.send).not.toHaveBeenCalled();
+
         expect(errorSpy).toHaveBeenCalledWith(
           "Booking saved, but its owner could not be retrieved:",
           expect.any(Error),
         );
+
+
+
+
+
+
       } finally {
         errorSpy.mockRestore();
       }
@@ -857,7 +887,7 @@ describe("POST /api/staff/hikers", () => {
   it("keeps the account when the initial password email fails", async () => {
     const consoleError = vi
       .spyOn(console, "error")
-      .mockImplementation(() => {});
+      .mockImplementation(() => { });
 
     emailMocks.send.mockRejectedValue(new Error("Email provider down"));
 
@@ -1208,7 +1238,7 @@ describe("POST /api/staff/bookings", () => {
   it("keeps the booking when the confirmation email fails", async () => {
     const consoleError = vi
       .spyOn(console, "error")
-      .mockImplementation(() => {});
+      .mockImplementation(() => { });
 
     emailMocks.send.mockRejectedValue(new Error("Email provider down"));
 

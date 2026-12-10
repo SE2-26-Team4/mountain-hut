@@ -144,12 +144,12 @@ async function sendBookingConfirmation(
         ...dietaryRequirementsForEmail(booking.dietaryRequirements),
         ...(booking.specialRequests
           ? [
-              {
-                hasAllergies: false,
-                label: "Special requests",
-                description: booking.specialRequests,
-              },
-            ]
+            {
+              hasAllergies: false,
+              label: "Special requests",
+              description: booking.specialRequests,
+            },
+          ]
           : []),
       ],
     });
@@ -685,27 +685,48 @@ router.put(
 
     const booking = await updateBookingByStaff(bookingId, req.body);
 
-    let reservation;
+    // Notification is best-effort and must not invalidate a saved reservation.
+    /** @type {"accepted" | "skipped" | "failed"} */
+    let emailOutcome = "failed";
+    let emailSent = false;
+    /** @type {string | null} */
+    let emailRecipient = null;
+
     try {
-      reservation = await getStaffReservationById(bookingId);
+      const reservation = /** @type {{ hikerEmail: string | null, hikerName: string } | null} */ (
+        await getStaffReservationById(bookingId)
+      );
+
       if (!reservation) {
         throw new Error(`Reservation ${bookingId} not found after update.`);
       }
-    } catch (error) {
-      console.error("Booking saved, but its owner could not be retrieved:", error);
-      return res.status(200).json({ booking, emailSent: false, emailRecipient: null });
-    }
 
-    const emailSent = await sendBookingConfirmation(
-      { full_name: reservation.hikerName, email: reservation.hikerEmail },
-      booking,
-      { isEdit: true },
-    );
+      emailRecipient = reservation.hikerEmail;
+      const recipient = emailRecipient?.trim();
+
+      if (!recipient) {
+        emailOutcome = "skipped";
+      } else {
+        emailSent = await sendBookingConfirmation(
+          { full_name: reservation.hikerName, email: recipient },
+          booking,
+          { isEdit: true },
+        );
+
+        emailOutcome = emailSent ? "accepted" : "failed";
+      }
+    } catch (emailError) {
+      console.error(
+        "Booking saved, but its owner could not be retrieved:",
+        emailError,
+      );
+    }
 
     return res.status(200).json({
       booking,
       emailSent,
-      emailRecipient: reservation.hikerEmail,
+      emailRecipient,
+      emailOutcome,
     });
   }),
 );
