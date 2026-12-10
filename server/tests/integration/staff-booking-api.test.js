@@ -1641,3 +1641,103 @@ describe("staff reservation access after the session changes", () => {
     ).toEqual({ partySize: 2 });
   });
 });
+
+
+describe("DELETE /api/staff/bookings/:id", () => {
+  async function createReservation(hiker = { type: "existing", hikerId: existingHikerId }) {
+    const response = await employeeAgent.post("/api/staff/bookings")
+      .send(staffBooking(hiker));
+    expect(response.status).toBe(201);
+    emailMocks.send.mockClear();
+    return response.body.booking;
+  }
+
+  async function availableSeats() {
+    const response = await request(app).get("/api/bookings/availability")
+      .query({ bookingDate, slotId });
+    expect(response.status).toBe(200);
+    return response.body.availability.totalAvailableSeats;
+  }
+
+  async function expectCancelled(id) {
+    expect(await getAsync("SELECT status FROM bookings WHERE id = ?", [id]))
+      .toEqual({ status: "cancelled" });
+    expect(await availableSeats()).toBe(4);
+  }
+
+  it("rejects unauthenticated users, hikers and employees without changing the booking", async () => {
+    const booking = await createReservation();
+    const path = `/api/staff/bookings/${booking.id}`;
+    expect((await request(app).delete(path)).status).toBe(401);
+    expect((await hikerAgent.delete(path)).status).toBe(403);
+    expect((await employeeAgent.delete(path)).status).toBe(403);
+    expect(await getAsync("SELECT status FROM bookings WHERE id = ?", [booking.id]))
+      .toEqual({ status: "confirmed" });
+    expect(await availableSeats()).toBe(2);
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
+  it("cancels, releases seats, emails the owner once and rejects a repeat request", async () => {
+    const booking = await createReservation();
+    expect(await availableSeats()).toBe(2);
+    const path = `/api/staff/bookings/${booking.id}`;
+    const response = await wardenAgent.delete(path);
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      booking: { id: booking.id, status: "cancelled" },
+      emailSent: true, emailRecipient: existingHiker.email, emailOutcome: "accepted",
+    });
+    await expectCancelled(booking.id);
+    expect(emailMocks.send).toHaveBeenCalledTimes(1);
+    expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({
+      to: existingHiker.email,
+      subject: expect.stringContaining("Booking cancelled"),
+    }));
+    expect((await wardenAgent.delete(path)).status).toBe(404);
+    expect(emailMocks.send).toHaveBeenCalledTimes(1);
+    await expectCancelled(booking.id);
+  });
+
+  it("preserves cancellation for an owner without email", async () => {
+    const booking = await createReservation(temporaryHikerInput());
+    const response = await wardenAgent.delete(`/api/staff/bookings/${booking.id}`);
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      booking: { status: "cancelled" }, emailSent: false,
+      emailRecipient: null, emailOutcome: "skipped",
+    });
+    await expectCancelled(booking.id);
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
+  it("preserves cancellation after provider failure and does not retry on repeat DELETE", async () => {
+    const booking = await createReservation();
+    emailMocks.send.mockRejectedValueOnce(new Error("Email provider unavailable"));
+    const path = `/api/staff/bookings/${booking.id}`;
+    const response = await wardenAgent.delete(path);
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      booking: { status: "cancelled" }, emailSent: false,
+      emailRecipient: existingHiker.email, emailOutcome: "failed",
+    });
+    await expectCancelled(booking.id);
+    expect((await wardenAgent.delete(path)).status).toBe(404);
+    expect(emailMocks.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves cancellation when the owner lookup fails", async () => {
+    const booking = await createReservation();
+    vi.mocked(getStaffReservationById).mockRejectedValueOnce(new Error("Lookup unavailable"));
+    const response = await wardenAgent.delete(`/api/staff/bookings/${booking.id}`);
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ booking: { status: "cancelled" }, emailOutcome: "failed" });
+    await expectCancelled(booking.id);
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid and missing booking IDs without sending email", async () => {
+    expect((await wardenAgent.delete("/api/staff/bookings/01")).status).toBe(400);
+    expect((await wardenAgent.delete("/api/staff/bookings/2147483647")).status).toBe(404);
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+});

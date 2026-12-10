@@ -40,6 +40,7 @@ export function requireRole(...allowedRoles) {
 }
 
 export const requireStaff = requireRole('employee', 'warden');
+export const requireWarden = requireRole('warden');
 
 /**
  * Prevents hiker features until the initial password has been replaced.
