@@ -7,7 +7,7 @@ import {
   it,
 } from 'vitest';
 
-import { requireStaff } from '../../middleware/require-role.js';
+import { requireStaff, requireWarden } from '../../middleware/require-role.js';
 
 // Create a minimal application for testing staff authorization.
 const app = express();
@@ -157,4 +157,26 @@ it('rejects authenticated users with a missing role property', async () => {
 
   expect(response.status).toBe(403);
   expect(response.body.error.code).toBe('FORBIDDEN');
+});
+
+app.delete('/api/staff/bookings/:id', requireWarden, (_req, res) => {
+  res.json({ access: 'granted' });
+});
+
+describe('warden-only cancellation access', () => {
+  it('requires authentication', async () => {
+    const response = await request(app).delete('/api/staff/bookings/1');
+    expect(response.status).toBe(401);
+  });
+
+  it.each(['employee', 'hiker', 'guest'])('rejects %s', async (role) => {
+    const response = await request(app).delete('/api/staff/bookings/1').set('x-test-role', role);
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('allows wardens', async () => {
+    const response = await request(app).delete('/api/staff/bookings/1').set('x-test-role', 'warden');
+    expect(response.status).toBe(200);
+  });
 });

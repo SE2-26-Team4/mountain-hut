@@ -11,6 +11,7 @@ import {
   requirePasswordChanged,
   requireRole,
   requireStaff,
+  requireWarden,
 } from "../middleware/require-role.js";
 import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
 import { buildBookingConfirmationEmail } from "../services/booking-confirmation-content.js";
@@ -705,6 +706,53 @@ router.put(
       booking,
       emailSent,
       emailRecipient: reservation.hikerEmail,
+    });
+  }),
+);
+
+// Only wardens may cancel reservations on behalf of their owners.
+router.delete(
+  "/staff/bookings/:id",
+  requireWarden,
+  asyncRoute(async (req, res) => {
+    const rawBookingId = req.params.id;
+    const bookingId = Number(rawBookingId);
+    if (
+      typeof rawBookingId !== "string" ||
+      !/^[1-9]\d*$/.test(rawBookingId) ||
+      !Number.isSafeInteger(bookingId)
+    ) {
+      throw new BookingError("INVALID_BOOKING", "A valid booking ID is required.");
+    }
+
+    // Omitting the owner restriction is safe only behind the warden guard.
+    const booking = await cancelBooking(bookingId);
+    if (!booking) {
+      throw new BookingError("BOOKING_NOT_FOUND", "The requested booking was not found.");
+    }
+
+    // Cancellation is already committed. Notification failures must not undo it.
+    let reservation;
+    try {
+      reservation = await getStaffReservationById(bookingId);
+      if (!reservation) {
+        throw new Error(`Reservation ${bookingId} not found after cancellation.`);
+      }
+    } catch (error) {
+      console.error("Booking cancelled, but its owner could not be retrieved:", error);
+      return res.status(200).json({ booking, emailSent: false, emailRecipient: null, emailOutcome: "failed" });
+    }
+
+    const emailSent = await sendBookingConfirmation(
+      { full_name: reservation.hikerName, email: reservation.hikerEmail },
+      booking,
+      { isCancellation: true },
+    );
+    return res.status(200).json({
+      booking,
+      emailSent,
+      emailRecipient: reservation.hikerEmail,
+      emailOutcome: emailSent ? "accepted" : reservation.hikerEmail ? "failed" : "skipped",
     });
   }),
 );
