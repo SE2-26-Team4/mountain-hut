@@ -156,7 +156,7 @@ async function getStaffReservation(bookingId) {
  *
  * @param {number} bookingId
  * @param {UpdateStaffBookingDetailsDTO} details
- * @returns {Promise<{ booking: BookingDTO }>}
+ * @returns {Promise<{ booking: BookingDTO, emailSent: boolean, emailRecipient: string | null }>}
  */
 function updateStaffBooking(bookingId, details) {
   return request(`/staff/bookings/${bookingId}`, {

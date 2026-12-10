@@ -684,7 +684,28 @@ router.put(
 
     const booking = await updateBookingByStaff(bookingId, req.body);
 
-    return res.status(200).json({ booking });
+    let reservation;
+    try {
+      reservation = await getStaffReservationById(bookingId);
+      if (!reservation) {
+        throw new Error(`Reservation ${bookingId} not found after update.`);
+      }
+    } catch (error) {
+      console.error("Booking saved, but its owner could not be retrieved:", error);
+      return res.status(200).json({ booking, emailSent: false, emailRecipient: null });
+    }
+
+    const emailSent = await sendBookingConfirmation(
+      { full_name: reservation.hikerName, email: reservation.hikerEmail },
+      booking,
+      { isEdit: true },
+    );
+
+    return res.status(200).json({
+      booking,
+      emailSent,
+      emailRecipient: reservation.hikerEmail,
+    });
   }),
 );
 

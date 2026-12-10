@@ -22,7 +22,16 @@ vi.mock("../../services/booking-confirmation-service.js", () => ({
   sendBookingConfirmationEmail: emailMocks.send,
 }));
 
+vi.mock("../../dao/booking-dao.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    getStaffReservationById: vi.fn(actual.getStaffReservationById),
+  };
+});
+
 import app from "../../app.js";
+import { getStaffReservationById } from "../../dao/booking-dao.js";
 import { allAsync, getAsync, initializeDatabase, runAsync } from "../../db.js";
 import { initializeAccounts } from "../../init/init-accounts.js";
 import { hashPassword, verifyPassword } from "../../services/password.js";
@@ -302,7 +311,10 @@ describe("PUT /api/staff/bookings/:id", () => {
   async function createExistingBooking() {
     const response = await employeeAgent
       .post("/api/staff/bookings")
-      .send(staffBooking({ type: "existing", hikerId: existingHikerId }));
+      .send(staffBooking(
+        { type: "existing", hikerId: existingHikerId },
+        { specialRequests: "Window seat" },
+      ));
     expect(response.status).toBe(201);
     return response.body.booking;
   }
@@ -340,6 +352,17 @@ describe("PUT /api/staff/bookings/:id", () => {
         });
         const agent = role === "employee" ? employeeAgent : wardenAgent;
         emailMocks.send.mockClear();
+        let persistedAtSend = false;
+        emailMocks.send.mockImplementationOnce(async () => {
+          const stored = await getAsync(
+            "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
+            [booking.id],
+          );
+          persistedAtSend =
+            stored.partySize === 3 &&
+            stored.dietaryRequirements === proposed.dietaryRequirements;
+          return { id: "test-email-id" };
+        });
         const response = await agent
           .put(`/api/staff/bookings/${booking.id}`)
           .send(proposed);
@@ -351,7 +374,25 @@ describe("PUT /api/staff/bookings/:id", () => {
           dietaryRequirements: proposed.dietaryRequirements,
           allocations: proposed.allocations,
         });
-        expect(emailMocks.send).not.toHaveBeenCalled();
+        expect(response.body.emailSent).toBe(true);
+        expect(response.body.emailRecipient).toBe(existingHiker.email);
+        expect(emailMocks.send).toHaveBeenCalledTimes(1);
+        expect(persistedAtSend).toBe(true);
+        expect(emailMocks.send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            to: existingHiker.email,
+            subject: expect.stringContaining(`Booking updated #${booking.id}`),
+            text: expect.stringContaining(`Hello ${existingHiker.fullName},`),
+          }),
+        );
+        const message = emailMocks.send.mock.calls[0][0];
+        expect(message.text).toContain(`Booking reference: #${booking.id}`);
+        expect(message.text).toContain("Date: Tuesday 15 September 2099");
+        expect(message.text).toContain(`Staff API slot ${uniqueSuffix}, 19:00-21:00`);
+        expect(message.text).toContain("Party size: 3");
+        expect(message.text).toContain(`Staff API second table ${uniqueSuffix}: 3 seats`);
+        expect(message.text).toContain("[FOOD ALLERGY] Peanuts");
+        expect(message.text).toContain("Window seat");
         const rows = await getAsync(
           "SELECT party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = ?",
           [booking.id],
@@ -550,10 +591,11 @@ describe("PUT /api/staff/bookings/:id", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.booking).toMatchObject({ partySize: 3 });
+    expect(response.body).toMatchObject({ emailSent: false, emailRecipient: null });
     expect(emailMocks.send).not.toHaveBeenCalled();
   });
 
-  it("saves a temporary hiker's change without sending an email", async () => {
+  it("sends an update to a temporary hiker's stored email", async () => {
     const email = `staff-api-update-${uniqueSuffix}@example.com`;
     const created = await employeeAgent
       .post("/api/staff/bookings")
@@ -569,8 +611,84 @@ describe("PUT /api/staff/bookings/:id", () => {
     expect(response.body.booking).toMatchObject({
       id: created.body.booking.id,
     });
-    expect(emailMocks.send).not.toHaveBeenCalled();
+    expect(response.body).toMatchObject({ emailSent: true, emailRecipient: email });
+    expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({
+      to: email,
+      subject: expect.stringContaining("Booking updated"),
+      text: expect.stringContaining(`Hello ${temporaryHikerInput().fullName},`),
+    }));
   });
+
+  it("preserves the saved edit when email delivery fails", async () => {
+    const booking = await createExistingBooking();
+    const error = new Error("Email service unavailable");
+    emailMocks.send.mockReset();
+    emailMocks.send.mockRejectedValueOnce(error);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const response = await employeeAgent
+        .put(`/api/staff/bookings/${booking.id}`)
+        .send(details({ partySize: 3, allocations: [{ tableId, seatsReserved: 3 }] }));
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        booking: { partySize: 3 },
+        emailSent: false,
+        emailRecipient: existingHiker.email,
+      });
+      expect(await getAsync(
+        "SELECT party_size AS partySize FROM bookings WHERE id = ?",
+        [booking.id],
+      )).toEqual({ partySize: 3 });
+      expect(await allAsync(
+        "SELECT table_id AS tableId, seats_reserved AS seatsReserved FROM booking_table_allocations WHERE booking_id = ?",
+        [booking.id],
+      )).toEqual([{ tableId, seatsReserved: 3 }]);
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Booking saved, but confirmation email could not be sent:",
+        error,
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it.each(["lookup failure", "missing reservation"])(
+    "preserves the saved edit after an owner %s",
+    async (scenario) => {
+      const booking = await createExistingBooking();
+      const lookup = vi.mocked(getStaffReservationById);
+      if (scenario === "lookup failure") {
+        lookup.mockRejectedValueOnce(new Error("Lookup unavailable"));
+      } else {
+        lookup.mockResolvedValueOnce(null);
+      }
+      emailMocks.send.mockClear();
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const response = await employeeAgent
+          .put(`/api/staff/bookings/${booking.id}`)
+          .send(details({ partySize: 3, allocations: [{ tableId, seatsReserved: 3 }] }));
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+          booking: { partySize: 3 },
+          emailSent: false,
+          emailRecipient: null,
+        });
+        expect(await getAsync(
+          "SELECT party_size AS partySize FROM bookings WHERE id = ?",
+          [booking.id],
+        )).toEqual({ partySize: 3 });
+        expect(emailMocks.send).not.toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalledWith(
+          "Booking saved, but its owner could not be retrieved:",
+          expect.any(Error),
+        );
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
 
   it("rejects invalid IDs, missing bookings and missing bodies", async () => {
     const invalid = await employeeAgent
