@@ -65,6 +65,8 @@ beforeEach(async () => {
     'TEST_HIKER_PASSWORD',
     'TEST_EMPLOYEE_EMAIL',
     'TEST_EMPLOYEE_PASSWORD',
+    'TEST_WARDEN_EMAIL',
+    'TEST_WARDEN_PASSWORD',
   ]) {
     vi.stubEnv(key, undefined);
   }
@@ -114,7 +116,7 @@ describe('demo account initialization', () => {
   });
 
   // Default seeding must create the expected accounts without overwriting them.
-  it('creates one employee and six hikers and preserves existing records', async () => {
+  it('creates one employee, one warden and six hikers and preserves existing records', async () => {
     const { initializeAccounts } = await import(
       '../../init/init-accounts.js'
     );
@@ -140,11 +142,16 @@ describe('demo account initialization', () => {
         role: 'hiker',
         password: 'HikerTest123!',
       },
+      {
+        email: 'warden@example.com',
+        role: 'warden',
+        password: 'WardenTest123!',
+      },
       ...universityAccounts,
     ];
 
     // Verify the total number of accounts and their role distribution.
-    expect(before).toHaveLength(7);
+    expect(before).toHaveLength(8);
 
     expect(
       before.filter((user) => user.role === 'hiker'),
@@ -152,6 +159,10 @@ describe('demo account initialization', () => {
 
     expect(
       before.filter((user) => user.role === 'employee'),
+    ).toHaveLength(1);
+
+    expect(
+      before.filter((user) => user.role === 'warden'),
     ).toHaveLength(1);
 
     // Verify each account's email, role, and hashed password.
@@ -181,6 +192,8 @@ describe('demo account initialization', () => {
       'TEST_EMPLOYEE_PASSWORD',
       'ChangedEmployeePassword123!',
     );
+
+    vi.stubEnv('TEST_WARDEN_PASSWORD', 'ChangedWardenPassword123!');
 
     await initializeAccounts();
 
@@ -214,6 +227,9 @@ describe('demo account initialization', () => {
       'CustomEmployee!',
     );
 
+    vi.stubEnv('TEST_WARDEN_EMAIL', '  WARDEN-OVERRIDE@example.com  ');
+    vi.stubEnv('TEST_WARDEN_PASSWORD', 'CustomWarden!');
+
     const { initializeAccounts } = await import(
       '../../init/init-accounts.js'
     );
@@ -237,10 +253,15 @@ describe('demo account initialization', () => {
         role: 'hiker',
         password: 'CustomHiker!',
       },
+      {
+        email: 'warden-override@example.com',
+        role: 'warden',
+        password: 'CustomWarden!',
+      },
       ...universityAccounts,
     ];
 
-    expect(users).toHaveLength(7);
+    expect(users).toHaveLength(8);
 
     // Verify normalized emails, assigned roles, and configured passwords.
     for (const expected of expectedAccounts) {
@@ -259,6 +280,8 @@ describe('demo account initialization', () => {
       ).toBe(true);
     }
 
+    expect(users.some((user) => user.email === 'warden@example.com')).toBe(false);
+
     // Overridden demo accounts must not also be created with default emails.
     expect(
       users.some((user) => user.email === 'hiker@example.com'),
@@ -269,6 +292,22 @@ describe('demo account initialization', () => {
     ).toBe(false);
   });
 
+  it.each(['employee', 'hiker'])('does not promote an existing %s with the warden email', async (role) => {
+    const { initializeAccounts } = await import('../../init/init-accounts.js');
+    const { hashPassword } = await import('../../services/password.js');
+    const email = 'existing@example.com';
+    await db.runAsync(
+      'INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)',
+      ['Existing account', email, await hashPassword('ExistingPassword123!'), role],
+    );
+    const before = await db.getAsync('SELECT * FROM users WHERE email = ?', [email]);
+    vi.stubEnv('TEST_WARDEN_EMAIL', '  EXISTING@example.com  ');
+    await initializeAccounts();
+    await initializeAccounts();
+    expect(await db.getAsync('SELECT * FROM users WHERE email = ?', [email])).toEqual(before);
+    expect(await db.allAsync("SELECT * FROM users WHERE role = 'warden'")).toEqual([]);
+  });
+
   // Empty passwords and empty or whitespace-only emails must be rejected.
   it.each([
     ['TEST_HIKER_EMAIL', '', 'hiker'],
@@ -277,6 +316,9 @@ describe('demo account initialization', () => {
     ['TEST_EMPLOYEE_EMAIL', '', 'employee'],
     ['TEST_EMPLOYEE_EMAIL', '   ', 'employee'],
     ['TEST_EMPLOYEE_PASSWORD', '', 'employee'],
+    ['TEST_WARDEN_EMAIL', '', 'warden'],
+    ['TEST_WARDEN_EMAIL', '   ', 'warden'],
+    ['TEST_WARDEN_PASSWORD', '', 'warden'],
   ])(
     'rejects invalid %s (%j)',
     async (variable, value, role) => {

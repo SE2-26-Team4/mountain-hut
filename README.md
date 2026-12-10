@@ -245,6 +245,16 @@ docker info
 
 When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. The steps below use the default credentials.
 
+**Demo warden:** Use the same staff sign-in page as the employee, with
+`warden@example.com` / `WardenTest123!`. This is a separate account with
+role `warden`. Override its credentials using `TEST_WARDEN_EMAIL` and
+`TEST_WARDEN_PASSWORD` in `.env` (Docker) or the backend process environment
+(local development). Use a distinct email from other accounts. Seeding
+preserves existing accounts and does not change their roles or passwords,
+even if their email matches the configured warden email. Use these demo
+credentials only in development or demo environments; disable demo seeding
+in real deployments.
+
 1. **Choose how to set up the booking schedule.**
    - **Use the demo data.** Set `SEED_DEMO_ACCOUNTS=true` and
      `SEED_DEMO_DATA=true` before starting with a fresh database. Demo data
