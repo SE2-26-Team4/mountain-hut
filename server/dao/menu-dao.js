@@ -283,15 +283,17 @@ export async function getPreviousMealSlotMenus(slotId) {
 /* CREATE / UPDATE */
 
 /**
- * Creates or replaces a slot's menu and returns the saved menu.
+ * Creates or replaces a slot's menu.
+ * Also returns the menu it replaced, read in the same transaction, so the
+ * caller can tell a first save, an unchanged save and an actual change apart.
  *
  * @param {number} slotId
  * @param {string} content
  * @param {string} [detailsJson]
- * @returns {Promise<StoredStaffMenu>}
+ * @returns {Promise<{ previousMenu: StoredStaffMenu | null, menu: StoredStaffMenu }>}
  * @throws {MealSlotNotFoundError} If the slot does not exist.
  */
-export async function saveMealSlotMenu(slotId, content, detailsJson) {
+export async function replaceMealSlotMenu(slotId, content, detailsJson) {
   return withTransaction(async ({ runAsync, getAsync }) => {
     const slot = await readExistingSlot(getAsync, slotId);
 
@@ -303,6 +305,9 @@ export async function saveMealSlotMenu(slotId, content, detailsJson) {
     if (detailsJson !== undefined) {
       await assertMenuImagesAvailable(getAsync, slotId, detailsJson);
     }
+
+    // Null when the slot had no menu, that is, on a first save.
+    const previousMenu = await readMealSlotMenu(getAsync, slotId);
 
     // [REQUIREMENT] MH-10: Modifying a menu affects only the menu of that specific slot.
     await runAsync(
@@ -328,10 +333,28 @@ export async function saveMealSlotMenu(slotId, content, detailsJson) {
       ]);
     }
 
-    return /** @type {StoredStaffMenu} */ (
+    const menu = /** @type {StoredStaffMenu} */ (
       await readMealSlotMenu(getAsync, slotId)
     );
+
+    return { previousMenu, menu };
   });
+}
+
+/**
+ * Creates or replaces a slot's menu and returns the saved menu.
+ * For callers that do not need the menu it replaced.
+ *
+ * @param {number} slotId
+ * @param {string} content
+ * @param {string} [detailsJson]
+ * @returns {Promise<StoredStaffMenu>}
+ * @throws {MealSlotNotFoundError} If the slot does not exist.
+ */
+export async function saveMealSlotMenu(slotId, content, detailsJson) {
+  const { menu } = await replaceMealSlotMenu(slotId, content, detailsJson);
+
+  return menu;
 }
 
 /**

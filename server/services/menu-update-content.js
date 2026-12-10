@@ -1,0 +1,383 @@
+import {
+  escapeHtml,
+  formatBookingDate,
+} from "./booking-confirmation-content.js";
+
+/**
+ * Data types used to prepare the email sent when a menu changes.
+ *
+ * @typedef {Awaited<ReturnType<
+ *   typeof import('../dao/booking-dao.js').listStaffReservations
+ * >>[number]} StaffReservation
+ */
+
+/**
+ * Reservation and menu needed to build the email.
+ *
+ * @typedef {Object} MenuUpdateEmailInput
+ * @property {Pick<StaffReservation,
+ *   'id' | 'bookingDate' | 'slotName' | 'slotStartTime' | 'slotEndTime' |
+ *   'hikerName' | 'hikerEmail' | 'partySize'
+ * >} reservation - Confirmed reservation in the slot whose menu changed.
+ * @property {{ content: string }} menu - Menu as saved after the change.
+ */
+
+/**
+ * Prepared email content passed to the sending service.
+ *
+ * @typedef {Object} MenuUpdateEmail
+ * @property {string} to
+ * @property {string} subject
+ * @property {string} html
+ * @property {string} text
+ */
+
+/* MENU FORMATTING */
+
+// The menu editor offers bold, italic, item lists and sub-items (MH-10).
+const LIST_ITEM = /^(\s*)[-*+]\s+(.*)$/;
+const HEADING_MARKER = /^#{1,6}\s+/;
+const ESCAPED_CHARACTER = /\\([!-/:-@[-`{-~])/g;
+const PROTECTED_CHARACTER = /[-]/g;
+
+/**
+ * Moves characters escaped with a backslash, such as "\*", to the Unicode
+ * Private Use Area, so the emphasis rules leave them alone.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function protectEscapes(text) {
+  return text.replace(ESCAPED_CHARACTER, (_, character) =>
+    String.fromCodePoint(0xe000 + character.codePointAt(0)),
+  );
+}
+
+/**
+ * Restores the characters hidden by protectEscapes.
+ *
+ * @param {string} text
+ * @param {(character: string) => string} [format]
+ * @returns {string}
+ */
+function restoreEscapes(text, format = (character) => character) {
+  return text.replace(PROTECTED_CHARACTER, (character) =>
+    format(
+      String.fromCodePoint(/** @type {number} */ (character.codePointAt(0)) - 0xe000),
+    ),
+  );
+}
+
+/**
+ * Applies a formatter to **bold** and *italic* runs (underscores also work).
+ *
+ * @param {string} text
+ * @param {{ bold: (value: string) => string, italic: (value: string) => string }} format
+ * @returns {string}
+ */
+function formatEmphasis(text, { bold, italic }) {
+  return text
+    .replace(/\*\*(\S(?:.*?\S)?)\*\*|__(\S(?:.*?\S)?)__/g, (_, star, line) =>
+      bold(star ?? line),
+    )
+    .replace(
+      /\*(\S(?:.*?\S)?)\*|(?<![\p{L}\p{N}])_(\S(?:.*?\S)?)_(?![\p{L}\p{N}])/gu,
+      (_, star, line) => italic(star ?? line),
+    );
+}
+
+/**
+ * Splits the menu into lines, recognising list items and their nesting.
+ * A null entry marks a blank line between paragraphs.
+ *
+ * @param {string} content
+ * @returns {Array<{ depth: number, isItem: boolean, text: string } | null>}
+ */
+function parseMenuLines(content) {
+  return content.split(/\r\n|\r|\n/).map((line) => {
+    if (!line.trim()) {
+      return null;
+    }
+
+    const item = LIST_ITEM.exec(line);
+
+    if (item) {
+      const indent = item[1].replaceAll("\t", "  ").length;
+
+      return { depth: Math.floor(indent / 2), isItem: true, text: item[2].trim() };
+    }
+
+    return {
+      depth: 0,
+      isItem: false,
+      text: line.trim().replace(HEADING_MARKER, ""),
+    };
+  });
+}
+
+/**
+ * Formats the menu for the plain-text body, removing the formatting marks.
+ *
+ * @param {string} content
+ * @returns {string}
+ */
+function formatMenuText(content) {
+  return parseMenuLines(content)
+    .map((line) => {
+      if (line === null) {
+        return "";
+      }
+
+      const text = restoreEscapes(
+        formatEmphasis(protectEscapes(line.text), {
+          bold: (value) => value,
+          italic: (value) => value,
+        }),
+      );
+
+      return line.isItem ? `${"  ".repeat(line.depth)}- ${text}` : text;
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Formats the menu as escaped HTML paragraphs, indenting list items.
+ *
+ * @param {string} content
+ * @returns {string}
+ */
+function formatMenuHtml(content) {
+  /** @type {string[]} */
+  const paragraphs = [];
+  let followsBlankLine = false;
+
+  for (const line of parseMenuLines(content)) {
+    if (line === null) {
+      followsBlankLine = paragraphs.length > 0;
+      continue;
+    }
+
+    const html = restoreEscapes(
+      formatEmphasis(escapeHtml(protectEscapes(line.text)), {
+        bold: (value) => `<strong>${value}</strong>`,
+        italic: (value) => `<em>${value}</em>`,
+      }),
+      escapeHtml,
+    );
+
+    const marginTop = followsBlankLine ? 12 : 0;
+    const marginLeft = line.isItem ? 18 * line.depth : 0;
+    const bullet = line.isItem ? "&bull;&nbsp;" : "";
+
+    paragraphs.push(
+      `<p style="margin:${marginTop}px 0 4px ${marginLeft}px;">${bullet}${html}</p>`,
+    );
+    followsBlankLine = false;
+  }
+
+  return paragraphs.join("\n");
+}
+
+/* VALIDATION */
+
+/**
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/**
+ * Rejects missing data before building the email.
+ *
+ * @param {MenuUpdateEmailInput} input
+ */
+function validateInput({ reservation, menu }) {
+  if (
+    !isNonEmptyString(reservation?.hikerEmail) ||
+    !isNonEmptyString(reservation.hikerName)
+  ) {
+    throw new Error("Hiker name and email are required.");
+  }
+
+  if (
+    !Number.isSafeInteger(reservation.id) ||
+    reservation.id <= 0 ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(reservation.bookingDate) ||
+    !Number.isSafeInteger(reservation.partySize) ||
+    reservation.partySize <= 0
+  ) {
+    throw new Error("Booking ID, date and party size are required.");
+  }
+
+  if (
+    !isNonEmptyString(reservation.slotName) ||
+    !isNonEmptyString(reservation.slotStartTime) ||
+    !isNonEmptyString(reservation.slotEndTime)
+  ) {
+    throw new Error("Meal service name and times are required.");
+  }
+
+  if (!isNonEmptyString(menu?.content)) {
+    throw new Error("The updated menu is required.");
+  }
+}
+
+/* BUILD */
+
+/**
+ * Prepares the email that tells the holder of a confirmed reservation that
+ * the menu of their meal slot has changed. The sender is configured by the
+ * email service.
+ *
+ * @param {MenuUpdateEmailInput} input
+ * @returns {MenuUpdateEmail}
+ */
+export function buildMenuUpdateEmail(input) {
+  validateInput(input);
+
+  const { reservation, menu } = input;
+  const recipient = /** @type {string} */ (reservation.hikerEmail).trim();
+  const hikerName = reservation.hikerName.trim();
+  const reference = `#${reservation.id}`;
+  const date = formatBookingDate(reservation.bookingDate);
+  const slotName = reservation.slotName.trim();
+  const service = `${slotName}, ${reservation.slotStartTime}-${reservation.slotEndTime}`;
+
+  /** @type {[string, string | number][]} */
+  const details = [
+    ["Booking reference", reference],
+    ["Date", date],
+    ["Meal service", service],
+    ["Party size", reservation.partySize],
+  ];
+
+  const greeting = `Hello ${hikerName},`;
+  // [REQUIREMENT] MH-14: The email gives the updated menu, so the hiker can
+  // re-plan the trip.
+  const intro =
+    "The menu of your meal at the Mountain Hut has changed. Please check the updated menu below, especially if anyone in your party has allergies or dietary requirements.";
+  const closing = `Please quote booking reference ${reference} if you need to contact the hut.`;
+
+  const text = [
+    greeting,
+    "",
+    intro,
+    "",
+    ...details.map(([label, value]) => `${label}: ${value}`),
+    "",
+    "Updated menu:",
+    formatMenuText(menu.content),
+    "",
+    closing,
+    "",
+    "See you soon,",
+    "The Mountain Hut team",
+  ].join("\n");
+
+  const detailRows = details
+    .map(
+      ([label, value]) => `
+      <tr>
+        <th style="padding:14px 18px;text-align:left;vertical-align:top;width:40%;font-size:14px;font-weight:400;color:#596873;border-bottom:1px solid #e3e3de;">
+          ${escapeHtml(label)}
+        </th>
+        <td style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;font-weight:500;border-bottom:1px solid #e3e3de;overflow-wrap:anywhere;">
+          ${escapeHtml(value)}
+        </td>
+      </tr>
+    `,
+    )
+    .join("");
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The menu of your meal has changed</title>
+</head>
+<body style="margin:0;padding:0;background:#f7f8fa;color:#172c38;font-family:Arial,Helvetica,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
+    The menu for your Mountain Hut booking ${escapeHtml(reference)} has changed.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+    bgcolor="#f7f8fa" style="width:100%;background-color:#f7f8fa;">
+    <tr>
+      <td align="center" bgcolor="#f7f8fa"
+        style="padding:32px 12px;background-color:#f7f8fa;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0"
+          style="width:100%;max-width:600px;border-spacing:0;">
+
+          <tr>
+            <td align="center" bgcolor="#ffffff"
+              style="padding:28px 28px 12px;border-radius:20px 20px 0 0;background:#ffffff;">
+              <p style="margin:0 0 20px;color:#172c38;font-size:12px;font-weight:400;letter-spacing:3px;">
+                MOUNTAIN HUT
+              </p>
+              <h1 style="margin:0;color:#172c38;font-size:28px;line-height:1.25;font-weight:600;">
+                The menu of your meal has changed
+              </h1>
+            </td>
+          </tr>
+
+          <tr>
+            <td bgcolor="#ffffff"
+              style="background:#ffffff;padding:28px;border-radius:0 0 20px 20px;font-size:15px;line-height:1.65;">
+              <p style="margin:0 0 12px;">
+                ${escapeHtml(greeting)}
+              </p>
+              <p style="margin:0 0 24px;color:#596873;">
+                ${escapeHtml(intro)}
+              </p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                style="table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
+                ${detailRows}
+              </table>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                style="margin-top:16px;table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
+                <tr>
+                  <td style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;line-height:1.6;color:#172c38;overflow-wrap:anywhere;word-wrap:break-word;">
+                    <div style="margin-bottom:8px;color:#596873;">Updated menu</div>
+                    ${formatMenuHtml(menu.content)}
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:24px 0;color:#596873;font-size:14px;">
+                ${escapeHtml(closing)}
+              </p>
+              <p style="margin:0;">
+                See you soon,<br>
+                <strong>The Mountain Hut team</strong>
+              </p>
+
+              <img src="cid:mountain-hut-logo"
+                width="84" height="49" alt="Mountain Hut"
+                style="display:block;width:84px;height:49px;margin:14px auto 0;border:0;">
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin:18px 0 0;color:#6b7479;font-size:12px;">
+          Good food, higher horizons.
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    to: recipient,
+    subject: `Menu updated for booking ${reference} - ${slotName}, ${date}`,
+    html,
+    text,
+  };
+}
