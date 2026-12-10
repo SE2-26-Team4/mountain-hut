@@ -9,6 +9,11 @@ import {
   vi,
 } from "vitest";
 
+const emailMocks = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock("../../services/booking-confirmation-service.js", () => ({
+  sendBookingConfirmationEmail: emailMocks.send,
+}));
+
 import app from "../../app.js";
 import { updateMealSlot } from "../../dao/capacity-dao.js";
 import * as MenuDAO from "../../dao/menu-dao.js";
@@ -154,7 +159,7 @@ describe("menu read API: staff access", () => {
     const missingMenu = await employeeAgent.get(menuPath(missingId));
 
     expect(emptyMenu.status).toBe(200);
-    expect(emptyMenu.body).toEqual({ menu: null });
+    expect(emptyMenu.body).toEqual({ menu: null, impact: { confirmedReservations: 0, reservationsWithEmail: 0 } });
     expect(missingMenu.status).toBe(404);
     expect(missingMenu.body.error.code).toBe("MEAL_SLOT_NOT_FOUND");
   });
@@ -251,6 +256,7 @@ describe("menu write API: staff access", () => {
       content,
       updatedAt: expect.any(String),
     });
+    expect(response.body.menuChanged).toBe(false);
     expect(await getMealSlotMenu(slotId)).toEqual(response.body.menu);
   });
 
@@ -267,6 +273,13 @@ describe("menu write API: staff access", () => {
       id: existing.id,
       slotId,
       content: "Soup and salad",
+    });
+    // A changed menu is reported as such even when no hiker can be told.
+    expect(response.body.menuChanged).toBe(true);
+    expect(response.body.emailOutcomes).toEqual({
+      accepted: 0,
+      failed: 0,
+      missingAddresses: 0,
     });
     expect(await getMealSlotMenu(slotId)).toEqual(response.body.menu);
   });
@@ -484,7 +497,7 @@ describe("menu write API: slot state", () => {
     const slotId = await insertSlot("2091-10-08", "Dinner", "19:00", "21:00");
 
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(MenuDAO, "saveMealSlotMenu").mockRejectedValueOnce(
+    vi.spyOn(MenuDAO, "replaceMealSlotMenu").mockRejectedValueOnce(
       new Error("Database unavailable"),
     );
 
@@ -1035,5 +1048,184 @@ describe("staff menu image library", () => {
         [imageId],
       );
     }
+  });
+});
+
+
+describe("menu edit reservation impact and email outcomes", () => {
+  it("counts only confirmed reservations for the slot and preserves the menu after failed sends", async () => {
+    const date = "2091-11-01";
+    const slotId = await insertSlot(date, "Lunch", "12:00", "14:00");
+    const otherSlotId = await insertSlot(date, "Dinner", "19:00", "21:00");
+    const userIds = [];
+    const accepted = `menu-accepted-${uniqueSuffix}@example.com`;
+    const failed = `menu-failed-${uniqueSuffix}@example.com`;
+    try {
+      for (const [email, status, target] of [
+        [accepted, "confirmed", slotId],
+        [failed, "confirmed", slotId],
+        [null, "confirmed", slotId],
+        [`menu-cancelled-${uniqueSuffix}@example.com`, "cancelled", slotId],
+        [`menu-other-${uniqueSuffix}@example.com`, "confirmed", otherSlotId],
+      ]) {
+        const user = await runAsync(
+          "INSERT INTO users (full_name, email, role, is_temporary) VALUES (?, ?, 'hiker', 1)",
+          ["Menu impact hiker", email],
+        );
+        userIds.push(user.lastID);
+        await runAsync(
+          "INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status) VALUES (?, ?, ?, 1, ?)",
+          [user.lastID, date, target, status],
+        );
+      }
+      await saveMealSlotMenu(slotId, "Old menu");
+      const read = await employeeAgent.get(menuPath(slotId));
+      expect(read.status).toBe(200);
+      expect(read.body.impact).toEqual({ confirmedReservations: 3, reservationsWithEmail: 2 });
+      expect(read.body.menu.content).toBe("Old menu");
+      emailMocks.send.mockReset();
+      emailMocks.send.mockImplementation(async ({ to }) => {
+        if (to === failed) throw new Error("Provider unavailable");
+        return { id: "accepted-id" };
+      });
+      const saved = await employeeAgent.put(menuPath(slotId)).send({ content: "New menu" });
+      expect(saved.status).toBe(200);
+      expect(saved.body.emailOutcomes).toEqual({ accepted: 1, failed: 1, missingAddresses: 1 });
+      expect(saved.body.menu.content).toBe("New menu");
+      expect(await getMealSlotMenu(slotId)).toEqual(saved.body.menu);
+      expect(emailMocks.send).toHaveBeenCalledTimes(2);
+      expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: accepted, text: expect.stringContaining("New menu") }));
+      expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({ to: failed }));
+    } finally {
+      emailMocks.send.mockReset();
+      for (const id of userIds) {
+        await runAsync("DELETE FROM bookings WHERE hiker_id = ?", [id]);
+        await runAsync("DELETE FROM users WHERE id = ?", [id]);
+      }
+    }
+  });
+});
+
+describe("menu edit notifications", () => {
+  const noEmails = { accepted: 0, failed: 0, missingAddresses: 0 };
+  const insertedUserIds = [];
+
+  /** Adds a reservation for a new hiker and returns the booking ID. */
+  async function insertReservation(slotId, bookingDate, email, status = "confirmed") {
+    const user = await runAsync(
+      "INSERT INTO users (full_name, email, role, is_temporary) VALUES (?, ?, 'hiker', 1)",
+      ["Menu Update Hiker", email],
+    );
+    insertedUserIds.push(user.lastID);
+
+    const booking = await runAsync(
+      "INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status) VALUES (?, ?, ?, 2, ?)",
+      [user.lastID, bookingDate, slotId, status],
+    );
+
+    return booking.lastID;
+  }
+
+  afterEach(async () => {
+    emailMocks.send.mockReset();
+
+    for (const id of insertedUserIds.splice(0)) {
+      await runAsync("DELETE FROM bookings WHERE hiker_id = ?", [id]);
+      await runAsync("DELETE FROM users WHERE id = ?", [id]);
+    }
+  });
+
+  it("emails nobody on a first save or on a save that changes nothing", async () => {
+    const date = "2091-11-02";
+    const slotId = await insertSlot(date, "Dinner", "19:00", "21:00");
+    await insertReservation(slotId, date, `menu-unchanged-${uniqueSuffix}@example.com`);
+    emailMocks.send.mockResolvedValue({ id: "email-id" });
+
+    const payload = {
+      content: "- **Barley Soup**",
+      details: {
+        type: "Set menu",
+        notes: "",
+        dishes: [
+          {
+            id: "soup",
+            name: "Barley Soup",
+            ingredients: "",
+            imageId: "",
+            allergens: [],
+          },
+        ],
+      },
+    };
+
+    const created = await employeeAgent.put(menuPath(slotId)).send(payload);
+    const unchanged = await employeeAgent.put(menuPath(slotId)).send(payload);
+
+    expect(created.status).toBe(200);
+    expect(created.body.menuChanged).toBe(false);
+    expect(created.body.emailOutcomes).toEqual(noEmails);
+    expect(unchanged.status).toBe(200);
+    expect(unchanged.body.menuChanged).toBe(false);
+    expect(unchanged.body.emailOutcomes).toEqual(noEmails);
+    expect(emailMocks.send).not.toHaveBeenCalled();
+
+    const changed = await employeeAgent.put(menuPath(slotId)).send({
+      ...payload,
+      details: { ...payload.details, type: "À la carte" },
+    });
+
+    expect(changed.status).toBe(200);
+    expect(changed.body.menuChanged).toBe(true);
+    expect(changed.body.emailOutcomes).toEqual({ ...noEmails, accepted: 1 });
+    expect(emailMocks.send).toHaveBeenCalledOnce();
+  });
+
+  it("emails each confirmed reservation the updated menu with its reference and meal slot", async () => {
+    const date = "2091-11-03";
+    const slotId = await insertSlot(date, "Lunch", "12:00", "14:00");
+    const otherSlotId = await insertSlot(date, "Dinner", "19:00", "21:00");
+    const email = `menu-update-${uniqueSuffix}@example.com`;
+    const bookingId = await insertReservation(slotId, date, email);
+    await insertReservation(slotId, date, `menu-cancelled-${uniqueSuffix}@example.com`, "cancelled");
+    await insertReservation(otherSlotId, date, `menu-other-slot-${uniqueSuffix}@example.com`);
+    await saveMealSlotMenu(slotId, "Soup");
+    emailMocks.send.mockResolvedValue({ id: "email-id" });
+
+    const response = await wardenAgent
+      .put(menuPath(slotId))
+      .send({ content: "**Polenta**\n- Mountain cheese" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.emailOutcomes).toEqual({ ...noEmails, accepted: 1 });
+    expect(emailMocks.send).toHaveBeenCalledOnce();
+
+    const [message] = emailMocks.send.mock.calls[0];
+    expect(message.to).toBe(email);
+    expect(message.subject).toContain(`Menu updated for booking #${bookingId} - Lunch`);
+    expect(message.text).toContain(`Booking reference: #${bookingId}`);
+    expect(message.text).toContain("Meal service: Lunch");
+    expect(message.text).toContain("12:00-14:00");
+    expect(message.text).toContain("Updated menu:\nPolenta\n- Mountain cheese");
+    expect(message.html).toContain("<strong>Polenta</strong>");
+  });
+
+  it("keeps the changed menu saved when every email fails", async () => {
+    const date = "2091-11-04";
+    const slotId = await insertSlot(date, "Dinner", "19:00", "21:00");
+    await insertReservation(slotId, date, `menu-failed-a-${uniqueSuffix}@example.com`);
+    await insertReservation(slotId, date, `menu-failed-b-${uniqueSuffix}@example.com`);
+    await saveMealSlotMenu(slotId, "Soup");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    emailMocks.send.mockRejectedValue(new Error("Provider unavailable"));
+
+    const response = await employeeAgent
+      .put(menuPath(slotId))
+      .send({ content: "Soup and salad" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.menuChanged).toBe(true);
+    expect(response.body.emailOutcomes).toEqual({ ...noEmails, failed: 2 });
+    expect(await getMealSlotMenu(slotId)).toEqual(response.body.menu);
+    expect(response.body.menu.content).toBe("Soup and salad");
   });
 });

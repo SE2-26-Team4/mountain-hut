@@ -361,7 +361,7 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
 
    See [First booking and demo accounts](#first-booking-and-demo-accounts) for the default credentials and booking examples.
 
-4. **Enable email delivery.** Set `RESEND_API_KEY` to a valid Resend API key and `EMAIL_FROM` to a sender address authorized for that key. Mountain Hut uses email for booking confirmations, password resets, and first-login credentials for staff-created hiker accounts. A booking remains valid even if its confirmation email cannot be delivered.
+4. **Enable email delivery.** Set `RESEND_API_KEY` to a valid Resend API key and `EMAIL_FROM` to a sender address authorized for that key. Mountain Hut uses email for booking confirmations and staff reservation edits, password resets, and first-login credentials for staff-created hiker accounts. A booking or edit remains valid if the hiker has no email address or the notification cannot be delivered.
 
 ## Tests and code checks
 

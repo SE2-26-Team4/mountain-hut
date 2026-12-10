@@ -938,7 +938,12 @@ export async function getBookingsByDateAndSlot(bookingDate, slotId) {
  * Unlike getBookingsByDateAndSlot, this is not an occupancy query.
  *
  * @param {{ bookingDate?: string, slotId?: number }} [filters]
- * @returns {Promise<object[]>}
+ * @returns {Promise<{
+ *   id: number, bookingDate: string, slotId: number, slotName: string,
+ *   slotStartTime: string, slotEndTime: string, hikerId: number,
+ *   hikerName: string, hikerEmail: string | null, isTemporaryHiker: boolean,
+ *   partySize: number, status: 'confirmed' | 'cancelled'
+ * }[]>}
  */
 export async function listStaffReservations({ bookingDate, slotId } = {}) {
   return withTransaction(async ({ allAsync }) => {
@@ -992,7 +997,15 @@ export async function listStaffReservations({ bookingDate, slotId } = {}) {
  * Includes cancelled bookings and temporary hikers, without exposing passwords.
  *
  * @param {number} id
- * @returns {Promise<object | null>}
+ * @returns {Promise<{
+ *   id: number, bookingDate: string, slotId: number, slotName: string,
+ *   slotStartTime: string, slotEndTime: string, hikerId: number,
+ *   hikerName: string, hikerEmail: string | null, isTemporaryHiker: boolean,
+ *   partySize: number, dietaryRequirements: string | null,
+ *   specialRequests: string | null, status: 'confirmed' | 'cancelled',
+ *   allocations: { tableId: number, tableName: string, seatCount: number,
+ *     isActive: boolean, seatsReserved: number }[]
+ * } | null>}
  */
 export async function getStaffReservationById(id) {
   return withTransaction(async ({ getAsync, allAsync }) => {

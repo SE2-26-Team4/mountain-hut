@@ -17,6 +17,7 @@ import { demoMenuImages } from "../init/demo-menus.js";
 import { requireStaff } from "../middleware/require-role.js";
 import {
   getMenuForSlot,
+  getMenuReservationImpact,
   getPreviousMenusForSlot,
   MenuServiceError,
   saveMenuForSlot,
@@ -83,9 +84,11 @@ router.get(
   "/capacity/meal-slots/:slotId/menu",
   requireStaff,
   asyncRoute(async (req, res) => {
-    const menu = await getMenuForSlot(toSlotId(req.params.slotId));
+    const slotId = toSlotId(req.params.slotId);
+    const menu = await getMenuForSlot(slotId);
+    const impact = await getMenuReservationImpact(slotId);
 
-    return res.json({ menu: menu === null ? null : toStaffMenu(menu) });
+    return res.json({ menu: menu === null ? null : toStaffMenu(menu), impact });
   }),
 );
 
@@ -110,13 +113,15 @@ router.put(
     /** @type {(Partial<SaveMealSlotMenuRequestDTO> & { details?: unknown }) | undefined} */
     const body = req.body;
 
-    const menu = await saveMenuForSlot(
+    // menuChanged is false after a first save or an unchanged save,
+    // and then no email is sent.
+    const { menu, menuChanged, emailOutcomes } = await saveMenuForSlot(
       toSlotId(req.params.slotId),
       body?.content,
       body?.details,
     );
 
-    return res.json({ menu: toStaffMenu(menu) });
+    return res.json({ menu: toStaffMenu(menu), menuChanged, emailOutcomes });
   }),
 );
 
