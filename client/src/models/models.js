@@ -153,6 +153,26 @@
  */
 
 /**
+ * @typedef {Object} MenuReservationImpactDTO
+ * @property {number} confirmedReservations
+ * @property {number} reservationsWithEmail
+ */
+
+/**
+ * @typedef {Object} StaffMenuResponseDTO
+ * @property {MealSlotMenuDTO | null} menu
+ * @property {MenuReservationImpactDTO} impact
+ */
+
+/**
+ * @typedef {Object} StaffMenuSaveResultDTO
+ * @property {MealSlotMenuDTO} menu
+ * @property {boolean} menuChanged
+ * @property {"published" | "updated" | "unchanged"} menuEvent
+ * @property {{ accepted: number, failed: number, missingAddresses: number }} emailOutcomes
+ */
+
+/**
  * Menu of an earlier slot that staff can copy into another slot.
  *
  * @typedef {MealSlotMenuDTO & {
