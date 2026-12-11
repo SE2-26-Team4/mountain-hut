@@ -1797,6 +1797,17 @@ describe("POST /api/staff/bookings/:id/update-email", () => {
     },
   );
 
+  it("does not allow a hiker to resend a reservation update email", async () => {
+    const id = await createTemporaryBooking(
+      `staff-api-resend-${uniqueSuffix}@example.com`,
+    );
+
+    const response = await hikerAgent.post(resendPath(id));
+
+    expect(response.status).toBe(403);
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
   it("rejects a reservation that does not exist", async () => {
     const response = await employeeAgent.post(resendPath(9007199254740991));
 
