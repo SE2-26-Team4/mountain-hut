@@ -1135,7 +1135,7 @@ describe("menu edit notifications", () => {
     }
   });
 
-  it("emails nobody on a first save or on a save that changes nothing", async () => {
+  it("emails on publication and changes, and skips an unchanged save", async () => {
     const date = "2091-11-02";
     const slotId = await insertSlot(date, "Dinner", "19:00", "21:00");
     await insertReservation(slotId, date, `menu-unchanged-${uniqueSuffix}@example.com`);
@@ -1163,11 +1163,14 @@ describe("menu edit notifications", () => {
 
     expect(created.status).toBe(200);
     expect(created.body.menuChanged).toBe(false);
-    expect(created.body.emailOutcomes).toEqual(noEmails);
+    expect(created.body.menuEvent).toBe("published");
+    expect(created.body.emailOutcomes).toEqual({ ...noEmails, accepted: 1 });
     expect(unchanged.status).toBe(200);
     expect(unchanged.body.menuChanged).toBe(false);
+    expect(unchanged.body.menuEvent).toBe("unchanged");
     expect(unchanged.body.emailOutcomes).toEqual(noEmails);
-    expect(emailMocks.send).not.toHaveBeenCalled();
+    expect(emailMocks.send).toHaveBeenCalledTimes(1);
+    expect(emailMocks.send.mock.calls[0][0].subject).toContain("Menu available");
 
     const changed = await employeeAgent.put(menuPath(slotId)).send({
       ...payload,
@@ -1176,8 +1179,10 @@ describe("menu edit notifications", () => {
 
     expect(changed.status).toBe(200);
     expect(changed.body.menuChanged).toBe(true);
+    expect(changed.body.menuEvent).toBe("updated");
     expect(changed.body.emailOutcomes).toEqual({ ...noEmails, accepted: 1 });
-    expect(emailMocks.send).toHaveBeenCalledOnce();
+    expect(emailMocks.send).toHaveBeenCalledTimes(2);
+    expect(emailMocks.send.mock.calls[1][0].subject).toContain("Menu updated");
   });
 
   it("emails each confirmed reservation the updated menu with its reference and meal slot", async () => {
