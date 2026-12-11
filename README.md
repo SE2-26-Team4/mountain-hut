@@ -332,11 +332,12 @@ in real deployments.
 
      **As a warden**, sign in through the staff login with
      `warden@example.com` and `WardenTest123!`.
-     - **Review a reservation before cancellation.** In **Reservations**,
-       choose **Lunch (12:00–13:00)** two days after the demo database was
-       first initialized. Before the meal service ends, select the trash
-       icon on a confirmed reservation. Review the details, select
-       **Keep reservation**, and verify that the status stays **Confirmed**.
+     - **Cancel a reservation.** In **Reservations**, choose
+       **Lunch (12:00–13:00)** two days after the demo database was first
+       initialized. Before the meal service ends, select the trash icon on
+       a confirmed reservation. Review the details and select
+       **Cancel reservation**. With **Status** set to **All**, verify that
+       the reservation shows **Cancelled** and check the email outcome.
 
    - **If you started without demo data**
 
