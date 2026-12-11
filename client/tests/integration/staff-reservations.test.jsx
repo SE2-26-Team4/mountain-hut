@@ -757,6 +757,8 @@ it("summarizes the hiker requests and lets the warden keep the reservation", asy
   const modal = screen.getByRole("dialog", { name: "Cancel reservation #101?" });
   expect(within(modal).getByText("Anna Rossi")).toBeTruthy();
   expect(modal.querySelector(".mh-cancellation-mark")).toBeTruthy();
+  expect(within(modal).getByRole("button", { name: "Cancel reservation" }).disabled).toBe(true);
+  fireEvent.click(within(modal).getByRole("radio", { name: "Requested by the hiker" }));
   expect(within(modal).getByRole("button", { name: "Cancel reservation" }).disabled).toBe(false);
   const provided = await within(modal).findByText("Provided");
   const summary = provided.closest(".mh-reservation-summary");
@@ -843,6 +845,7 @@ async function openWardenCancellation() {
   const name = "Cancel reservation #101?";
   const modal = within(screen.getByRole("dialog", { name }));
   await waitFor(() => expect(modal.queryByRole("status")).toBeNull());
+  fireEvent.click(modal.getByRole("radio", { name: "Requested by the hiker" }));
   return { table, modal, name };
 }
 
@@ -862,7 +865,7 @@ it.each([
   fireEvent.click(modal.getByRole("button", { name: "Cancel reservation" }));
 
   expect(await screen.findByText(`Reservation cancelled successfully. ${message}`)).toBeTruthy();
-  expect(BookingAPI.cancelStaffBooking).toHaveBeenCalledExactlyOnceWith(101);
+  expect(BookingAPI.cancelStaffBooking).toHaveBeenCalledExactlyOnceWith(101, { requestedBy: "hiker" });
   const row = within(table).getByRole("row", { name: /Anna Rossi/ });
   expect(within(row).getByText("Cancelled")).toBeTruthy();
   expect(within(row).queryByRole("button", { name: /cancel reservation/i })).toBeNull();
@@ -883,7 +886,7 @@ it("blocks a second cancellation while pending and keeps the dialog open after f
     fireEvent.click(confirm);
   });
 
-  expect(BookingAPI.cancelStaffBooking).toHaveBeenCalledExactlyOnceWith(101);
+  expect(BookingAPI.cancelStaffBooking).toHaveBeenCalledExactlyOnceWith(101, { requestedBy: "hiker" });
   expect(modal.getByRole("button", { name: "Cancelling…" }).disabled).toBe(true);
   expect(modal.getByRole("button", { name: "Keep reservation" }).disabled).toBe(true);
 
@@ -916,9 +919,40 @@ it("handles an expired session when the warden confirms cancellation", async () 
 
   const modal = within(screen.getByRole("dialog", { name: "Cancel reservation #101?" }));
   await waitFor(() => expect(modal.queryByRole("status")).toBeNull());
+  fireEvent.click(modal.getByRole("radio", { name: "Cancelled by Mountain Hut" }));
   fireEvent.click(modal.getByRole("button", { name: "Cancel reservation" }));
 
   await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
-  expect(BookingAPI.cancelStaffBooking).toHaveBeenCalledExactlyOnceWith(101);
+  expect(BookingAPI.cancelStaffBooking).toHaveBeenCalledExactlyOnceWith(101, { requestedBy: "mountain_hut" });
   expect(modal.queryByRole("alert")).toBeNull();
+});
+
+it.each([
+  [
+    lunchReservation,
+    `The system will attempt to send a cancellation email to ${lunchReservation.hikerEmail}.`,
+  ],
+  [
+    dinnerReservation,
+    "No cancellation email will be sent because the hiker has no email address.",
+  ],
+])("previews the cancellation email for $hikerName", async (reservation, message) => {
+  BookingAPI.getStaffReservation.mockResolvedValueOnce({
+    ...reservation,
+    dietaryRequirements: null,
+    specialRequests: null,
+    allocations: [],
+  });
+
+  const table = await renderDemoReservations(true);
+  fireEvent.click(within(table).getByRole("button", {
+    name: `Cancel reservation for ${reservation.hikerName}, reservation ${reservation.id}`,
+  }));
+
+  const modal = within(screen.getByRole("dialog", {
+    name: `Cancel reservation #${reservation.id}?`,
+  }));
+  await waitFor(() => expect(modal.queryByRole("status")).toBeNull());
+  expect(modal.getByText((text) => text.includes(message))).toBeTruthy();
+  expect(BookingAPI.cancelStaffBooking).not.toHaveBeenCalled();
 });
