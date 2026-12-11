@@ -167,6 +167,19 @@ function updateStaffBooking(bookingId, details) {
 
 /**
  * @param {number} bookingId
+ * @returns {Promise<Omit<
+ *   import("../models/models.js").StaffReservationUpdateResultDTO,
+ *   "booking"
+ * >>}
+ */
+function resendReservationUpdateEmail(bookingId) {
+  return request(`/staff/bookings/${bookingId}/update-email`, {
+    method: "POST",
+  });
+}
+
+/**
+ * @param {number} bookingId
  * @param {CreateBookingRequestDTO} booking
  * @returns {Promise<{ booking: BookingDTO, emailSent: boolean }>}
  */
@@ -187,6 +200,7 @@ const BookingAPI = {
   resendInitialPasswordEmail,
   createStaffBooking,
   updateStaffBooking,
+  resendReservationUpdateEmail,
   listStaffReservations,
   getStaffReservation,
 };
