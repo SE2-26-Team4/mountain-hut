@@ -33,6 +33,7 @@ describe("menu update email", () => {
     });
 
     expect(email.subject).toContain("Menu available for booking #42");
+    expect(email.html).not.toContain("cid:menu-update-warning");
     expect(email.html).toContain("The menu for your reservation is now available");
     expect(email.html).toContain("/menu?slotId=7");
     expect(email.html).toContain("/my-bookings?bookingId=42");
@@ -45,6 +46,7 @@ describe("menu update email", () => {
     const email = buildMenuUpdateEmail({ reservation, menu: { content } });
 
     expect(email.to).toBe("ada@example.com");
+    expect(email.html).toContain('src="cid:menu-update-warning"');
     expect(email.subject).toBe(
       "Menu updated for booking #42 - Dinner, Thursday 5 November 2026",
     );
