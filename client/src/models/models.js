@@ -182,6 +182,12 @@
  * @property {boolean} menuChanged
  * @property {"published" | "updated" | "unchanged"} menuEvent
  * @property {{ accepted: number, failed: number, missingAddresses: number }} emailOutcomes
+ * @property {{
+ *   bookingId: number,
+ *   hikerName: string,
+ *   hikerPhone: string | null,
+ *   outcome: "accepted" | "failed" | "skipped"
+ * }[]} [notificationRecipients]
  */
 
 /**
