@@ -313,6 +313,23 @@ in real deployments.
        fills the dinner slot used in the hiker example.
      - **Menu.** Review the menus for **Lunch** one day after startup and
        **Dinner** seven days after startup.
+     - **Menu notifications.** In **Tables & Slots**, try these two demo slots:
+       - **Add menu — Lunch (12:00–13:00), two days after startup.** The
+         warning shows four confirmed reservations, three with an email
+         address. Open the reservations link in a new tab to find
+         **Anna Rossi (Demo)**, who has a clickable phone number and no
+         email address. Return to the warning and try **Cancel**. Then
+         reopen it, continue to the editor, and publish the menu to see
+         **Menu published** and the notification results.
+       - **Edit menu — Dinner (19:00–20:00), eight days after startup.**
+         This slot already has a published menu and one confirmed
+         reservation with an email address. Select **Edit menu** to see
+         the warning, then save a change to see **Menu updated**. Saving
+         the same menu shows **No changes to save** and sends no emails.
+       - **Test failed and skipped notifications.** Run the demo without
+         configuring Resend. The menu is still saved. Publishing the
+         lunch menu shows three failed sends and one skipped reservation.
+         Updating the dinner menu shows one failed send.
      - **Reservations.** Open **Lunch (12:00–13:00)** two days after startup.
        Filter or sort reservations, or search for `Anna`, Anna Riva’s email,
        or her phone number.

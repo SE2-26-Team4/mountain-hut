@@ -100,6 +100,9 @@ it("saves a formatted menu, reopens it and restores Add menu after deletion", as
   });
   fireEvent.click(screen.getByRole("button", { name: "Save menu" }));
 
+  const saved = await screen.findByRole("dialog", { name: "Menu published" });
+  fireEvent.click(within(saved).getByRole("button", { name: "Done" }));
+
   const edit = await screen.findByRole("button", { name: "Edit menu" });
   expect(menu.content).toBe("- **Barley Soup** — pearl barley");
   fireEvent.click(edit);
@@ -154,6 +157,138 @@ it("treats a photo already removed as success but surfaces other failures", asyn
     status: 403,
     message: "Access denied",
   });
+});
+
+it("warns before editing a booked slot and reports partial email failures", async () => {
+  const menu = {
+    content: "- **Barley Soup**",
+    details: {
+      type: "Set menu",
+      notes: "",
+      dishes: [{
+        id: "soup",
+        name: "Barley Soup",
+        ingredients: "",
+        allergens: [],
+        imageId: "",
+      }],
+    },
+  };
+  const impact = { confirmedReservations: 3, reservationsWithEmail: 2 };
+  const save = vi.fn();
+
+  vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+    if (url.endsWith("/previous-menus")) return Response.json({ menus: [] });
+    if (url.endsWith("/menu-images")) return Response.json({ images: [] });
+
+    if (url.endsWith("/42/menu") && options?.method === "PUT") {
+      const payload = JSON.parse(options.body);
+      save(payload);
+      return Response.json({
+        menu: { ...menu, ...payload },
+        menuChanged: true,
+        menuEvent: "updated",
+        emailOutcomes: { accepted: 1, failed: 1, missingAddresses: 1 },
+        notificationRecipients: [
+          { bookingId: 11, hikerName: "Ada Rossi", hikerPhone: null, outcome: "accepted" },
+          { bookingId: 12, hikerName: "Luca Bianchi", hikerPhone: "+39 333 123 4567", outcome: "failed" },
+          { bookingId: 13, hikerName: "Anna Conti", hikerPhone: "+39 333 765 4321", outcome: "skipped" },
+        ],
+      });
+    }
+
+    if (url.endsWith("/42/menu")) return Response.json({ menu, impact });
+
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+
+  const previousHasMenu = slot.hasMenu;
+  slot.hasMenu = true;
+
+  try {
+    render(<MemoryRouter><StaffCapacityPage /></MemoryRouter>);
+
+    const warningName = "Edit menu for a booked meal slot?";
+    fireEvent.click(screen.getByRole("button", { name: "Edit menu" }));
+
+    const warning = await screen.findByRole("dialog", { name: warningName });
+    expect(within(warning).getByText("3 confirmed reservations")).toBeTruthy();
+
+    const contacts = within(warning).getByRole("link", {
+      name: "Click here to open all confirmed reservations for this meal slot in a new tab",
+    });
+    expect(contacts.textContent.trim()).toBe("Click here");
+    expect(contacts.getAttribute("href")).toBe(
+      "/staff/reservations?bookingDate=2092-12-02&slotId=42&status=confirmed",
+    );
+    expect(contacts.getAttribute("target")).toBe("_blank");
+
+    fireEvent.click(within(warning).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: warningName })).toBeNull();
+    expect(screen.queryByLabelText("Dish name")).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit menu" }));
+    const reopened = await screen.findByRole("dialog", { name: warningName });
+    fireEvent.click(within(reopened).getByRole("button", { name: "Continue to edit" }));
+
+    const dishName = await screen.findByLabelText("Dish name");
+
+    // The original menu remains unchanged after cancelling the warning.
+    expect(dishName.value).toBe("Barley Soup");
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.change(dishName, {
+      target: { value: "Mushroom Soup" },
+    });
+
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save menu" }));
+
+    const result = await screen.findByRole("dialog", { name: "Menu updated" });
+    for (const label of [
+      "Accepted by the email provider",
+      "Failed to send",
+      "Skipped because no email address was available",
+    ]) {
+      const term = within(result).getByText(label);
+      expect(term.nextElementSibling?.textContent).toBe("1");
+    }
+
+    for (const [outcome, label, name, reference] of [
+      ["accepted", "Accepted by the email provider", "Ada Rossi", "#11"],
+      ["failed", "Failed to send", "Luca Bianchi", "#12"],
+      ["skipped", "Skipped because no email address was available", "Anna Conti", "#13"],
+    ]) {
+      const summary = within(result).getByText(`View ${outcome} reservations (1)`);
+      const details = summary.closest("details");
+
+      expect(details?.open).toBe(false);
+      fireEvent.click(summary);
+      expect(details?.open).toBe(true);
+
+      const list = within(result).getByRole("region", {
+        name: `${label} — reservation details`,
+      });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+      expect(list.textContent).toContain(name);
+      expect(list.textContent).toContain(reference);
+
+      if (outcome === "failed") {
+        expect(
+          within(list).getByRole("link", { name: "+39 333 123 4567" }).getAttribute("href"),
+        ).toBe("tel:+393331234567");
+      }
+
+      fireEvent.click(summary);
+      expect(details?.open).toBe(false);
+    }
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0].content).toContain("Mushroom Soup");
+  } finally {
+    slot.hasMenu = previousHasMenu;
+  }
 });
 
 it.each([

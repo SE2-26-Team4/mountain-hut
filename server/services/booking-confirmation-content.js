@@ -24,6 +24,7 @@
  * @property {Pick<MealSlotDTO, 'name' | 'startTime' | 'endTime'>} mealSlot - Booked meal service.
  * @property {Pick<DiningTableDTO, 'id' | 'name'>[]} [tables] - Used to show table names instead of IDs.
  * @property {PartyRequirement[]} [requirements] - Listed only when provided.
+ * @property {boolean} [hasPublishedMenu] - Whether the booked slot has a published menu.
  * @property {boolean} [isEdit] - Whether the email follows an update to an existing booking.
  * @property {boolean} [isCancellation] - Whether the email follows a cancellation; it takes precedence over isEdit.
  */
@@ -255,6 +256,11 @@ export function buildBookingConfirmationEmail(input) {
     : input.isEdit
       ? "updated"
       : "confirmed";
+  const showMenuLink = !isCancellation && (input.isEdit || input.hasPublishedMenu);
+  const menuUrl = showMenuLink ? new URL("/menu", reservationUrl) : null;
+  menuUrl?.searchParams.set("slotId", String(booking.slotId));
+  const menuLink = menuUrl?.toString();
+
   const intro = isCancellation
     ? "Your table booking at the Mountain Hut has been cancelled and your seats have been released."
     : `Your table booking at the Mountain Hut is ${action}.`;
@@ -368,6 +374,7 @@ export function buildBookingConfirmationEmail(input) {
   textLines.push(
     "",
     `View reservation: ${reservationLink}`,
+    ...(menuLink ? [`View menu: ${menuLink}`] : []),
     "",
     closing,
     "",
@@ -476,6 +483,15 @@ ${allocationHtml}
                   </td>
                 </tr>
               </table>
+
+              ${menuLink ? `
+                <p style="margin:12px 0 0;text-align:center;">
+                  <a href="${escapeHtml(menuLink)}"
+                    style="color:#c6531b;font-size:15px;font-weight:400;">
+                    View menu
+                  </a>
+                </p>
+              ` : ""}
 
               <p style="margin:24px 0;color:#596873;font-size:14px;">
                 ${escapeHtml(closing)}
