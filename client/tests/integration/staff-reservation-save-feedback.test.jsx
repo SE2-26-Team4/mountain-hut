@@ -83,6 +83,29 @@ it.each([
 
     expect(within(modal).getByRole("status").textContent).toContain(message);
 
+    if (outcome === "failed") {
+      const resend = vi
+        .spyOn(BookingAPI, "resendReservationUpdateEmail")
+        .mockResolvedValueOnce({
+          emailSent: true,
+          emailRecipient: reservation.hikerEmail,
+          emailOutcome: "accepted",
+        });
+
+      fireEvent.click(
+        within(modal).getByRole("button", { name: "Try sending again" }),
+      );
+
+      await within(modal).findByText(
+        "The email provider accepted the notification.",
+      );
+      expect(resend).toHaveBeenCalledExactlyOnceWith(31);
+    }
+
+    expect(
+      within(modal).queryByRole("button", { name: "Try sending again" }),
+    ).toBeNull();
+
     fireEvent.click(within(modal).getByRole("button", { name: "Done" }));
     await waitFor(() => {
       expect(

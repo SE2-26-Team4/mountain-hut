@@ -6,6 +6,7 @@ import {
   getBookingsByHiker,
   listStaffReservations,
   getStaffReservationById,
+  getBookingById,
 } from "../dao/booking-dao.js";
 import {
   requirePasswordChanged,
@@ -144,12 +145,12 @@ async function sendBookingConfirmation(
         ...dietaryRequirementsForEmail(booking.dietaryRequirements),
         ...(booking.specialRequests
           ? [
-            {
-              hasAllergies: false,
-              label: "Special requests",
-              description: booking.specialRequests,
-            },
-          ]
+              {
+                hasAllergies: false,
+                label: "Special requests",
+                description: booking.specialRequests,
+              },
+            ]
           : []),
       ],
     });
@@ -693,9 +694,10 @@ router.put(
     let emailRecipient = null;
 
     try {
-      const reservation = /** @type {{ hikerEmail: string | null, hikerName: string } | null} */ (
-        await getStaffReservationById(bookingId)
-      );
+      const reservation =
+        /** @type {{ hikerEmail: string | null, hikerName: string } | null} */ (
+          await getStaffReservationById(bookingId)
+        );
 
       if (!reservation) {
         throw new Error(`Reservation ${bookingId} not found after update.`);
@@ -731,6 +733,58 @@ router.put(
   }),
 );
 
+router.post(
+  "/staff/bookings/:id/update-email",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const rawBookingId = req.params.id;
+    const bookingId = Number(rawBookingId);
+
+    if (
+      typeof rawBookingId !== "string" ||
+      !/^[1-9]\d*$/.test(rawBookingId) ||
+      !Number.isSafeInteger(bookingId)
+    ) {
+      throw new BookingError(
+        "INVALID_BOOKING",
+        "A valid booking ID is required.",
+      );
+    }
+
+    const booking = await getBookingById(bookingId);
+    const reservation = await getStaffReservationById(bookingId);
+
+    if (!booking || !reservation || booking.status !== "confirmed") {
+      throw new BookingError(
+        "BOOKING_NOT_FOUND",
+        "The requested booking was not found.",
+      );
+    }
+
+    const emailRecipient = reservation.hikerEmail?.trim() || null;
+
+    if (!emailRecipient) {
+      return res.json({
+        emailSent: false,
+        emailRecipient: null,
+        emailOutcome: "skipped",
+      });
+    }
+
+    const emailSent = await sendBookingConfirmation(
+      { full_name: reservation.hikerName, email: emailRecipient },
+      booking,
+      { isEdit: true },
+    );
+
+    return res.json({
+      emailSent,
+      emailRecipient,
+      emailOutcome: emailSent ? "accepted" : "failed",
+    });
+  }),
+);
+
 // Only wardens may cancel reservations on behalf of their owners.
 router.delete(
   "/staff/bookings/:id",
@@ -743,13 +797,19 @@ router.delete(
       !/^[1-9]\d*$/.test(rawBookingId) ||
       !Number.isSafeInteger(bookingId)
     ) {
-      throw new BookingError("INVALID_BOOKING", "A valid booking ID is required.");
+      throw new BookingError(
+        "INVALID_BOOKING",
+        "A valid booking ID is required.",
+      );
     }
 
     // Omitting the owner restriction is safe only behind the warden guard.
     const booking = await cancelBooking(bookingId);
     if (!booking) {
-      throw new BookingError("BOOKING_NOT_FOUND", "The requested booking was not found.");
+      throw new BookingError(
+        "BOOKING_NOT_FOUND",
+        "The requested booking was not found.",
+      );
     }
 
     // Cancellation is already committed. Notification failures must not undo it.
@@ -757,11 +817,23 @@ router.delete(
     try {
       reservation = await getStaffReservationById(bookingId);
       if (!reservation) {
-        throw new Error(`Reservation ${bookingId} not found after cancellation.`);
+        throw new Error(
+          `Reservation ${bookingId} not found after cancellation.`,
+        );
       }
     } catch (error) {
-      console.error("Booking cancelled, but its owner could not be retrieved:", error);
-      return res.status(200).json({ booking, emailSent: false, emailRecipient: null, emailOutcome: "failed" });
+      console.error(
+        "Booking cancelled, but its owner could not be retrieved:",
+        error,
+      );
+      return res
+        .status(200)
+        .json({
+          booking,
+          emailSent: false,
+          emailRecipient: null,
+          emailOutcome: "failed",
+        });
     }
 
     const emailSent = await sendBookingConfirmation(
@@ -773,7 +845,11 @@ router.delete(
       booking,
       emailSent,
       emailRecipient: reservation.hikerEmail,
-      emailOutcome: emailSent ? "accepted" : reservation.hikerEmail ? "failed" : "skipped",
+      emailOutcome: emailSent
+        ? "accepted"
+        : reservation.hikerEmail
+          ? "failed"
+          : "skipped",
     });
   }),
 );

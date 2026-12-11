@@ -6,6 +6,8 @@ import ReservationEditDialog from "./ReservationEditDialog.jsx";
 import ReservationFilters from "./ReservationFilters.jsx";
 import ReservationResults from "./ReservationResults.jsx";
 import StaffBookingConfirmationModal from "../staff-booking/StaffBookingConfirmationModal.jsx";
+import BookingAPI from "../../API/booking-api.js";
+import { isAccessDenied } from "../../API/api-request.js";
 
 const emailFeedback = {
   accepted: "The email provider accepted the notification.",
@@ -34,6 +36,35 @@ export default function StaffReservations({ onSessionExpired }) {
      *   }
      * ) | null} */ (null),
   );
+  const [isResendingEmail, setIsResendingEmail] = useState(false);
+  const [resendError, setResendError] = useState("");
+
+  async function resendEmail() {
+    if (!confirmation || isResendingEmail) return;
+
+    setIsResendingEmail(true);
+    setResendError("");
+
+    try {
+      const result = await BookingAPI.resendReservationUpdateEmail(
+        confirmation.id,
+      );
+
+      setConfirmation((current) =>
+        current?.id === confirmation.id ? { ...current, ...result } : current,
+      );
+    } catch (error) {
+      if (isAccessDenied(error)) {
+        onSessionExpired?.();
+        return;
+      }
+
+      setResendError("Could not retry the email. Please try again.");
+    } finally {
+      setIsResendingEmail(false);
+    }
+  }
+
   return (
     <>
       <ReservationFilters {...filters} />
@@ -65,6 +96,7 @@ export default function StaffReservations({ onSessionExpired }) {
 
             applySavedReservation(booking);
             setEditId(null);
+            setResendError("");
             setConfirmation({
               id: booking.id,
               hikerName: row?.hikerName,
@@ -86,9 +118,18 @@ export default function StaffReservations({ onSessionExpired }) {
         <StaffBookingConfirmationModal
           reservation={confirmation}
           updated
-          emailMessage={emailFeedback[confirmation.emailOutcome]}
+          emailMessage={resendError || emailFeedback[confirmation.emailOutcome]}
           emailFailed={confirmation.emailOutcome === "failed"}
-          onClose={() => setConfirmation(null)}
+          isResendingEmail={isResendingEmail}
+          onResendEmail={
+            confirmation.emailOutcome === "failed" &&
+            confirmation.emailRecipient
+              ? resendEmail
+              : undefined
+          }
+          onClose={() => {
+            if (!isResendingEmail) setConfirmation(null);
+          }}
         />
       )}
     </>

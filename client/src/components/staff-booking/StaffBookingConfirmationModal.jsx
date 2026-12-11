@@ -14,6 +14,8 @@ import { formatBookingDate } from "../../utils/format-booking-date.js";
  *   updated?: boolean,
  *   emailMessage?: string,
  *   emailFailed?: boolean,
+ *   onResendEmail?: () => void,
+ *   isResendingEmail?: boolean,
  * }} props
  */
 export default function StaffBookingConfirmationModal({
@@ -22,6 +24,8 @@ export default function StaffBookingConfirmationModal({
   updated = false,
   emailMessage,
   emailFailed = false,
+  onResendEmail,
+  isResendingEmail = false,
 }) {
   const titleId = useId();
 
@@ -64,7 +68,9 @@ export default function StaffBookingConfirmationModal({
       centered
       scrollable
       aria-labelledby={titleId}
-      onHide={onClose}
+      onHide={() => {
+        if (!isResendingEmail) onClose();
+      }}
     >
       <Modal.Body className="text-center p-4">
         <SuccessCheck />
@@ -89,8 +95,21 @@ export default function StaffBookingConfirmationModal({
           }
           role="status"
         >
-          {emailMessage ?? confirmationMessage}
+          {isResendingEmail
+            ? "Sending email…"
+            : (emailMessage ?? confirmationMessage)}
         </p>
+
+        {onResendEmail && (
+          <button
+            type="button"
+            className="cap-outline"
+            onClick={onResendEmail}
+            disabled={isResendingEmail}
+          >
+            {isResendingEmail ? "Sending…" : "Try sending again"}
+          </button>
+        )}
 
         <dl className="text-start border rounded p-3 mt-3 mb-0">
           {details.map(([label, value]) => (
@@ -110,6 +129,7 @@ export default function StaffBookingConfirmationModal({
           type="button"
           className="cap-primary w-100 d-flex align-items-center justify-content-center"
           onClick={onClose}
+          disabled={isResendingEmail}
         >
           Done
         </button>
