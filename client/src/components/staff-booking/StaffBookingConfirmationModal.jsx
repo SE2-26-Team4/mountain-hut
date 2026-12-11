@@ -1,0 +1,119 @@
+import { useId } from "react";
+import { Modal } from "react-bootstrap";
+
+import SuccessCheck from "../common/SuccessCheck.jsx";
+import { formatBookingDate } from "../../utils/format-booking-date.js";
+
+/**
+ * @param {{
+ *   reservation: (
+ *     import("../booking/BookingConfirmationModal.jsx").BookingConfirmation &
+ *     { hikerName?: string }
+ *   ) | null,
+ *   onClose: () => void,
+ *   updated?: boolean,
+ *   emailMessage?: string,
+ *   emailFailed?: boolean,
+ * }} props
+ */
+export default function StaffBookingConfirmationModal({
+  reservation,
+  onClose,
+  updated = false,
+  emailMessage,
+  emailFailed = false,
+}) {
+  const titleId = useId();
+
+  if (!reservation) return null;
+
+  const confirmationMessage = reservation.emailSent
+    ? "The email provider accepted the confirmation email."
+    : reservation.emailRecipient
+      ? "The confirmation email could not be sent."
+      : "No email address is available for this reservation.";
+
+  const showEmailError =
+    emailFailed ||
+    (!updated && !reservation.emailSent && Boolean(reservation.emailRecipient));
+
+  const details = [
+    ["Reservation number", `#${reservation.id}`],
+    ["Date", formatBookingDate(reservation.bookingDate)],
+    ["Meal service", reservation.mealName],
+    [
+      "Time",
+      reservation.startTime && reservation.endTime
+        ? `${reservation.startTime} – ${reservation.endTime}`
+        : "—",
+    ],
+    ["Guests", reservation.partySize],
+  ];
+
+  if (reservation.dietaryRequirements?.trim()) {
+    details.push(["Dietary requirements", "Received"]);
+  }
+
+  if (reservation.specialRequests?.trim()) {
+    details.push(["Special requests", "Received"]);
+  }
+
+  return (
+    <Modal
+      show
+      centered
+      scrollable
+      aria-labelledby={titleId}
+      onHide={onClose}
+    >
+      <Modal.Body className="text-center p-4">
+        <SuccessCheck />
+
+        <h2 id={titleId} className="h4 mt-3">
+          {updated ? "Reservation updated" : "Reservation created"}
+        </h2>
+
+        {reservation.hikerName && (
+          <p className="fw-semibold mb-2">{reservation.hikerName}</p>
+        )}
+
+        {reservation.emailRecipient && (
+          <p className="text-body-secondary mb-2">
+            {reservation.emailRecipient}
+          </p>
+        )}
+
+        <p
+          className={
+            showEmailError ? "text-danger mb-2" : "text-body-secondary mb-2"
+          }
+          role="status"
+        >
+          {emailMessage ?? confirmationMessage}
+        </p>
+
+        <dl className="text-start border rounded p-3 mt-3 mb-0">
+          {details.map(([label, value]) => (
+            <div
+              key={label}
+              className="d-flex justify-content-between gap-3 py-1"
+            >
+              <dt className="text-body-secondary fw-normal">{label}</dt>
+              <dd className="text-end mb-0">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Modal.Body>
+
+      <Modal.Footer>
+        <button
+          type="button"
+          className="cap-primary w-100 d-flex align-items-center justify-content-center"
+          onClick={onClose}
+        >
+          Done
+        </button>
+      </Modal.Footer>
+    </Modal>
+  );
+}

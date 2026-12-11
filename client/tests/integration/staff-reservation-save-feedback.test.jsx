@@ -4,11 +4,16 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import BookingAPI from "../../src/API/booking-api.js";
 import StaffReservations from "../../src/components/staff-reservations/StaffReservations.jsx";
+
+const { savedEmailOutcome } = vi.hoisted(() => ({
+  savedEmailOutcome: vi.fn(),
+}));
 
 vi.mock(
   "../../src/components/staff-reservations/ReservationEditDialog.jsx",
@@ -17,7 +22,11 @@ vi.mock(
       <button
         type="button"
         onClick={() =>
-          onSaved({ id: bookingId, partySize: 3, status: "confirmed" })
+          onSaved(
+            { ...reservation, id: bookingId, partySize: 3 },
+            savedEmailOutcome(),
+            savedEmailOutcome() === "skipped" ? null : reservation.hikerEmail,
+          )
         }
       >
         Save reservation {bookingId}
@@ -45,27 +54,46 @@ const reservation = {
   status: "confirmed",
 };
 
-it("updates the reservation row and shows a success notice after saving", async () => {
-  vi.spyOn(BookingAPI, "listStaffReservations").mockResolvedValue([
-    reservation,
-  ]);
+it.each([
+  ["accepted", "The email provider accepted the notification."],
+  ["skipped", "No email address is available for this reservation."],
+  ["failed", "The notification email could not be sent."],
+])(
+  "shows the save confirmation and the %s email outcome",
+  async (outcome, message) => {
+    savedEmailOutcome.mockReturnValue(outcome);
+    vi.spyOn(BookingAPI, "listStaffReservations").mockResolvedValue([
+      reservation,
+    ]);
 
-  render(<StaffReservations />);
+    render(<StaffReservations />);
 
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: "Edit reservation for Anna Rossi, reservation 31",
-    }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Save reservation 31" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Edit reservation for Anna Rossi, reservation 31",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save reservation 31" }),
+    );
 
-  const notice = screen.getByText("Reservation updated successfully.");
-  expect(notice.classList.contains("alert-success")).toBe(true);
-  expect(notice.textContent.trim()).toBe("Reservation updated successfully.");
+    const modal = await screen.findByRole("dialog", {
+      name: "Reservation updated",
+    });
 
-  const row = screen.getByRole("row", { name: /Anna Rossi/ });
-  expect(within(row).getByText("3")).toBeTruthy();
-  expect(
-    screen.queryByRole("button", { name: "Save reservation 31" }),
-  ).toBeNull();
-});
+    expect(within(modal).getByRole("status").textContent).toContain(message);
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Done" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Reservation updated" }),
+      ).toBeNull();
+    });
+
+    const row = screen.getByRole("row", { name: /Anna Rossi/ });
+    expect(within(row).getByText("3")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Save reservation 31" }),
+    ).toBeNull();
+  },
+);
