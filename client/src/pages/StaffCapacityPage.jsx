@@ -16,6 +16,10 @@ import CopyWeekModal from "../components/capacity/CopyWeekModal.jsx";
 import ScheduleCopyActions from "../components/capacity/ScheduleCopyActions.jsx";
 import MenuEditorModal from "../components/menu/MenuEditorModal.jsx";
 import { formatPublicMenu } from "../utils/menu-draft.js";
+import MenuDetails from "../components/menu/MenuDetails.jsx";
+import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
+import MenuAPI from "../API/menu-api.js";
+import { canEditMenu } from "../utils/meal-slot-menu.js";
 
 /**
  * @typedef {import('../API/session-api.js').SessionUser} SessionUser
@@ -299,6 +303,39 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
             <Alert variant="danger">{loadError}</Alert>
           ) : (
             <p role="status">Loading menu…</p>
+          )}
+        </Modal.Body>
+      </Modal>
+    );
+  }
+
+  if (!canEditMenu(slot)) {
+    const details = menu?.details;
+
+    return (
+      <Modal show onHide={onHide} centered>
+        <Modal.Header closeButton>
+          <Modal.Title>Menu for {slot.name}</Modal.Title>
+        </Modal.Header>
+
+        <Modal.Body>
+          {details ? (
+            <MenuDetails
+              menu={{
+                ...details,
+                dishes: details.dishes.map(({ imageId, ...dish }) => ({
+                  ...dish,
+                  photoUrl:
+                    imageId && !imageId.startsWith("demo-")
+                      ? MenuAPI.getMenuImageUrl(imageId)
+                      : null,
+                })),
+              }}
+            />
+          ) : menu ? (
+            <MenuMarkdown content={menu.content} />
+          ) : (
+            <p className="mb-0">No menu has been published for this slot.</p>
           )}
         </Modal.Body>
       </Modal>
