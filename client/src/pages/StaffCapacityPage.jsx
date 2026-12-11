@@ -18,6 +18,10 @@ import MenuEditorModal from "../components/menu/MenuEditorModal.jsx";
 import MenuReservationWarningModal from "../components/menu/MenuReservationWarningModal.jsx";
 import MenuSaveFeedbackModal from "../components/menu/MenuSaveFeedbackModal.jsx";
 import { formatPublicMenu } from "../utils/menu-draft.js";
+import MenuDetails from "../components/menu/MenuDetails.jsx";
+import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
+import MenuAPI from "../API/menu-api.js";
+import { canEditMenu } from "../utils/meal-slot-menu.js";
 
 /**
  * @typedef {import('../API/session-api.js').SessionUser} SessionUser
@@ -319,6 +323,39 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
             <Alert variant="danger">{loadError}</Alert>
           ) : (
             <p role="status">Loading menu…</p>
+          )}
+        </Modal.Body>
+      </Modal>
+    );
+  }
+
+  if (!canEditMenu(slot)) {
+    const details = menu?.details;
+
+    return (
+      <Modal show onHide={onHide} centered aria-labelledby="past-menu-title">
+        <Modal.Header closeButton>
+          <Modal.Title id="past-menu-title">Menu for {slot.name}</Modal.Title>
+        </Modal.Header>
+
+        <Modal.Body>
+          {details ? (
+            <MenuDetails
+              menu={{
+                ...details,
+                dishes: details.dishes.map(({ imageId, ...dish }) => ({
+                  ...dish,
+                  photoUrl:
+                    imageId && !imageId.startsWith("demo-")
+                      ? MenuAPI.getMenuImageUrl(imageId)
+                      : null,
+                })),
+              }}
+            />
+          ) : menu ? (
+            <MenuMarkdown content={menu.content} />
+          ) : (
+            <p className="mb-0">No menu has been published for this slot.</p>
           )}
         </Modal.Body>
       </Modal>

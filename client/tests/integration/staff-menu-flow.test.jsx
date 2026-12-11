@@ -249,3 +249,92 @@ it("warns before editing a booked slot and reports partial email failures", asyn
     slot.hasMenu = previousHasMenu;
   }
 });
+
+it.each([
+  {
+    menu: {
+      content: "Published menu",
+      details: {
+        type: "Set menu",
+        notes: "",
+        dishes: [
+          {
+            id: "soup",
+            name: "Barley Soup",
+            ingredients: "",
+            allergens: [],
+            imageId: "soup-photo",
+          },
+          {
+            id: "polenta",
+            name: "Polenta",
+            ingredients: "",
+            allergens: [],
+            imageId: "demo-polenta",
+          },
+          {
+            id: "pie",
+            name: "Apple Pie",
+            ingredients: "",
+            allergens: [],
+            imageId: "",
+          },
+        ],
+      },
+    },
+    expectedText: "Barley Soup",
+    hasPhoto: true,
+  },
+  {
+    menu: { content: "**Historical soup**" },
+    expectedText: "Historical soup",
+    hasPhoto: false,
+  },
+])(
+  "opens a past menu in read-only mode: $expectedText",
+  async ({ menu, expectedText, hasPhoto }) => {
+    const previousDate = slot.slotDate;
+    const previousHasMenu = slot.hasMenu;
+    slot.slotDate = "2000-01-01";
+    slot.hasMenu = true;
+
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url) => {
+          if (url.endsWith("/previous-menus"))
+            return Response.json({ menus: [] });
+          if (url.endsWith("/42/menu")) return Response.json({ menu });
+          throw new Error(`Unexpected request: ${url}`);
+        }),
+      );
+
+      render(
+        <MemoryRouter>
+          <StaffCapacityPage />
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "View menu" }));
+
+      const modal = await screen.findByRole("dialog", {
+        name: "Menu for Lunch",
+      });
+      expect(await within(modal).findByText(expectedText)).toBeTruthy();
+      expect(
+        within(modal).queryByRole("button", { name: "Save menu" }),
+      ).toBeNull();
+      expect(
+        within(modal).queryByRole("button", { name: "Delete menu" }),
+      ).toBeNull();
+
+      if (hasPhoto) {
+        expect(
+          modal.querySelector('img[src$="/menu-images/soup-photo"]'),
+        ).toBeTruthy();
+      }
+    } finally {
+      slot.slotDate = previousDate;
+      slot.hasMenu = previousHasMenu;
+    }
+  },
+);
