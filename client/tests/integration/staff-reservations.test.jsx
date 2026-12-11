@@ -414,6 +414,9 @@ it("saves the selected reservation and updates its row", async () => {
   const table = await renderDemoReservations();
   BookingAPI.updateStaffBooking.mockResolvedValue({
     booking: { ...lunchReservation, partySize: 3 },
+    emailSent: true,
+    emailOutcome: "accepted",
+    emailRecipient: "anna.rossi@example.com",
   });
 
   const { dialog, guests } = await openReservationEditor();
@@ -451,7 +454,17 @@ it("saves the selected reservation and updates its row", async () => {
     ).toBeNull();
   });
 
-  expect(screen.getByText("Reservation updated successfully.")).toBeTruthy();
+  const confirmation = await screen.findByRole("dialog", {
+    name: "Reservation updated",
+  });
+
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Done" }));
+
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("dialog", { name: "Reservation updated" }),
+    ).toBeNull();
+  });
 
   const row = within(table).getByRole("row", { name: /Anna Rossi/ });
   expect(within(row).getByText("3")).toBeTruthy();
@@ -472,7 +485,9 @@ it("keeps the draft and allows retrying after a failed save", async () => {
   expect(guests.value).toBe("3");
 
   expect(error.textContent).toContain("Could not save the reservation");
-  expect(screen.queryByText("Reservation updated successfully.")).toBeNull();
+  expect(
+    screen.queryByRole("dialog", { name: "Reservation updated" }),
+  ).toBeNull();
   expect(guests.value).toBe("3");
 
   const row = within(table).getByRole("row", { name: /Anna Rossi/ });
