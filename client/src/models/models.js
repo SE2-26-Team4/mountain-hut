@@ -265,6 +265,10 @@
  */
 
 /**
+ * @typedef {{ requestedBy: "hiker" | "mountain_hut" }} StaffCancellationRequestDTO
+ */
+
+/**
  * @typedef {Object} StaffCancellationResultDTO
  * @property {BookingDTO} booking
  * @property {boolean} emailSent
