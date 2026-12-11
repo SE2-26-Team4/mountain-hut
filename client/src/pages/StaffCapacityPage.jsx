@@ -313,9 +313,9 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
     const details = menu?.details;
 
     return (
-      <Modal show onHide={onHide} centered>
+      <Modal show onHide={onHide} centered aria-labelledby="past-menu-title">
         <Modal.Header closeButton>
-          <Modal.Title>Menu for {slot.name}</Modal.Title>
+          <Modal.Title id="past-menu-title">Menu for {slot.name}</Modal.Title>
         </Modal.Header>
 
         <Modal.Body>
