@@ -8,6 +8,12 @@ import ReservationFilters from "./ReservationFilters.jsx";
 import ReservationResults from "./ReservationResults.jsx";
 import AutoDismissAlert from "../common/AutoDismissAlert.jsx";
 
+const cancellationEmailFeedback = {
+  accepted: "The email provider accepted the cancellation notification.",
+  failed: "The cancellation email could not be sent.",
+  skipped: "No email address is available for this reservation.",
+};
+
 /**
  * @param {{ isWarden?: boolean, onSessionExpired?: () => void }} props - onSessionExpired runs
  *   when the server no longer accepts the staff session.
@@ -21,6 +27,9 @@ export default function StaffReservations({ isWarden = false, onSessionExpired }
   );
   const [editId, setEditId] = useState(/** @type {number | null} */ (null));
   const [saveCount, setSaveCount] = useState(0);
+  const [cancellationResult, setCancellationResult] = useState(
+    /** @type {import("../../models/models.js").StaffCancellationResultDTO | null} */ (null),
+  );
   const [reservationToCancel, setReservationToCancel] = useState(
     /** @type {import("../../models/models.js").StaffReservationDTO | null} */ (null),
   );
@@ -30,6 +39,17 @@ export default function StaffReservations({ isWarden = false, onSessionExpired }
       {saveCount > 0 && (
         <AutoDismissAlert key={saveCount} variant="success" role="status">
           Reservation updated successfully.
+        </AutoDismissAlert>
+      )}
+
+      {cancellationResult && (
+        <AutoDismissAlert
+          key={`cancelled:${cancellationResult.booking.id}`}
+          variant={cancellationResult.emailOutcome === "failed" ? "warning" : "success"}
+          role="status"
+        >
+          Reservation cancelled successfully.{" "}
+          {cancellationEmailFeedback[cancellationResult.emailOutcome]}
         </AutoDismissAlert>
       )}
 
@@ -47,6 +67,11 @@ export default function StaffReservations({ isWarden = false, onSessionExpired }
           reservation={reservationToCancel}
           onSessionExpired={onSessionExpired}
           onClose={() => setReservationToCancel(null)}
+          onCancelled={(result) => {
+            applySavedReservation(result.booking);
+            setReservationToCancel(null);
+            setCancellationResult(result);
+          }}
         />
       )}
 
