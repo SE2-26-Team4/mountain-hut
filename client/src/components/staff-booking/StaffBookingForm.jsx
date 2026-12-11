@@ -8,7 +8,7 @@ import {
   toBookingRequestFields,
   dietaryRequirementsIncomplete,
 } from "../../utils/booking-requirements.js";
-import BookingConfirmationModal from "../booking/BookingConfirmationModal.jsx";
+import StaffBookingConfirmationModal from "./StaffBookingConfirmationModal.jsx";
 import ExistingHikerPicker from "./ExistingHikerPicker.jsx";
 import NewHikerModal from "./NewHikerModal.jsx";
 import StaffBookingDetails from "./StaffBookingDetails.jsx";
@@ -76,9 +76,10 @@ export default function StaffBookingForm({ onCancel }) {
   );
   const [availabilityVersion, setAvailabilityVersion] = useState(0);
   const [confirmedReservation, setConfirmedReservation] = useState(
-    /** @type {import("../booking/BookingConfirmationModal.jsx").BookingConfirmation | null} */ (
-      null
-    ),
+    /** @type {(
+     *   import("../booking/BookingConfirmationModal.jsx").BookingConfirmation &
+     *   { hikerName?: string }
+     * ) | null} */ (null),
   );
 
   /** @param {Exclude<import("../../models/models.js").StaffHikerInputDTO, { type: "existing" }>} hiker */
@@ -320,6 +321,8 @@ export default function StaffBookingForm({ onCancel }) {
         specialRequests: result.booking.specialRequests,
         emailSent: result.emailSent,
         emailRecipient: result.emailRecipient,
+        hikerName:
+          hiker.type === "temporary" ? hiker.fullName : selectedHiker?.fullName,
       });
 
       setHikerMode("existing");
@@ -514,7 +517,7 @@ export default function StaffBookingForm({ onCancel }) {
         </div>
       </Form>
 
-      <BookingConfirmationModal
+      <StaffBookingConfirmationModal
         reservation={confirmedReservation}
         onClose={() => setConfirmedReservation(null)}
       />

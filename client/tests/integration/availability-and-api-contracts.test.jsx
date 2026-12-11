@@ -267,6 +267,26 @@ describe("client API contracts", () => {
     });
   });
 
+  it("sends a staff reservation email retry as an authenticated POST", async () => {
+    const result = {
+      emailSent: true,
+      emailRecipient: "hiker@example.com",
+      emailOutcome: "accepted",
+    };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(result));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await BookingAPI.resendReservationUpdateEmail(12)).toEqual(result);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      `${API_URL}/staff/bookings/12/update-email`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {},
+      },
+    );
+  });
+
   it("encodes hiker search and only sends reservation filters when supplied", async () => {
     const fetchMock = vi
       .fn()

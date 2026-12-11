@@ -242,7 +242,11 @@ it("prevents duplicate saves and permits a retry after a network failure", async
   const save = vi
     .spyOn(BookingAPI, "updateStaffBooking")
     .mockRejectedValueOnce(new Error("Offline"))
-    .mockResolvedValueOnce({ booking: updated });
+    .mockResolvedValueOnce({
+      booking: updated,
+      emailOutcome: "accepted",
+      emailRecipient: "hiker@example.com",
+    });
   const onSaved = vi.fn();
 
   render(
@@ -270,7 +274,11 @@ it("prevents duplicate saves and permits a retry after a network failure", async
   });
 
   expect(save).toHaveBeenCalledTimes(2);
-  expect(onSaved).toHaveBeenCalledExactlyOnceWith(updated);
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith(
+    updated,
+    "accepted",
+    "hiker@example.com",
+  );
   expect(screen.queryByRole("alert")).toBeNull();
 });
 

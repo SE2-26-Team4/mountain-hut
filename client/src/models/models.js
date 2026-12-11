@@ -42,6 +42,18 @@
  */
 
 /**
+ * @typedef {"accepted" | "skipped" | "failed"} ReservationEditEmailOutcome
+ */
+
+/**
+ * @typedef {Object} StaffReservationUpdateResultDTO
+ * @property {BookingDTO} booking
+ * @property {boolean} emailSent
+ * @property {string | null} emailRecipient
+ * @property {ReservationEditEmailOutcome} emailOutcome
+ */
+
+/**
  * @typedef {Object} MealSlotDTO
  * @property {number} id
  * @property {string} slotDate - Calendar date in YYYY-MM-DD format.
