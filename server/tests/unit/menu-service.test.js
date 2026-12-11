@@ -122,6 +122,7 @@ describe("menu reuse and saving", () => {
       menuChanged: false,
       menuEvent: "published",
       emailOutcomes: noEmails,
+      notificationRecipients: [],
     });
     expect(mocks.replaceMealSlotMenu).toHaveBeenCalledOnce();
     expect(mocks.replaceMealSlotMenu).toHaveBeenCalledWith(2, finalText, undefined);
@@ -231,6 +232,7 @@ describe("menu update notifications", () => {
 
     expect(result.menuChanged).toBe(false);
     expect(result.menuEvent).toBe("unchanged");
+    expect(result.notificationRecipients).toEqual([]);
     expect(result.emailOutcomes).toEqual(noEmails);
     expect(bookingMocks.sendBookingConfirmationEmail).not.toHaveBeenCalled();
   });
@@ -258,6 +260,11 @@ describe("menu update notifications", () => {
       menuChanged: true,
       menuEvent: "updated",
       emailOutcomes: { accepted: 1, failed: 0, missingAddresses: 2 },
+      notificationRecipients: [
+        { bookingId: 1, hikerName: "Hiker 1", hikerPhone: null, outcome: "accepted" },
+        { bookingId: 3, hikerName: "Hiker 3", hikerPhone: null, outcome: "skipped" },
+        { bookingId: 4, hikerName: "Hiker 4", hikerPhone: null, outcome: "skipped" },
+      ],
     });
     expect(bookingMocks.sendBookingConfirmationEmail).toHaveBeenCalledOnce();
     expect(bookingMocks.sendBookingConfirmationEmail).toHaveBeenCalledWith(
@@ -285,6 +292,10 @@ describe("menu update notifications", () => {
       menuChanged: true,
       menuEvent: "updated",
       emailOutcomes: { accepted: 1, failed: 1, missingAddresses: 0 },
+      notificationRecipients: [
+        { bookingId: 1, hikerName: " ", hikerPhone: null, outcome: "failed" },
+        { bookingId: 2, hikerName: "Hiker 2", hikerPhone: null, outcome: "accepted" },
+      ],
     });
     expect(bookingMocks.sendBookingConfirmationEmail).toHaveBeenCalledOnce();
     expect(console.error).toHaveBeenCalledWith(
