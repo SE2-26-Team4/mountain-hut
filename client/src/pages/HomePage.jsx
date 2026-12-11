@@ -109,7 +109,7 @@ function HomePage() {
         searchParams.get("signIn") === "1" &&
         /^[1-9]\d*$/.test(linkedBookingId)
       ) {
-        navigate(`/my-bookings?bookingId=${linkedBookingId}`, {
+        await navigate(`/my-bookings?bookingId=${linkedBookingId}`, {
           replace: true,
         });
       }
