@@ -941,7 +941,8 @@ export async function getBookingsByDateAndSlot(bookingDate, slotId) {
  * @returns {Promise<{
  *   id: number, bookingDate: string, slotId: number, slotName: string,
  *   slotStartTime: string, slotEndTime: string, hikerId: number,
- *   hikerName: string, hikerEmail: string | null, isTemporaryHiker: boolean,
+ *   hikerName: string, hikerEmail: string | null, hikerPhone: string | null,
+ *   isTemporaryHiker: boolean,
  *   partySize: number, status: 'confirmed' | 'cancelled'
  * }[]>}
  */
@@ -973,6 +974,7 @@ export async function listStaffReservations({ bookingDate, slotId } = {}) {
          b.hiker_id AS hikerId,
          u.full_name AS hikerName,
          u.email AS hikerEmail,
+         u.phone AS hikerPhone,
          u.is_temporary AS isTemporaryHiker,
          b.party_size AS partySize,
          b.status
