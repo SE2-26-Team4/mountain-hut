@@ -113,7 +113,7 @@ describe("staff booking", () => {
     click("Confirm booking");
 
     expect(
-      await screen.findByRole("dialog", { name: "Your booking is confirmed" }),
+      await screen.findByRole("dialog", { name: "Reservation created" }),
     ).toBeTruthy();
     expect(BookingAPI.createStaffBooking).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -127,7 +127,7 @@ describe("staff booking", () => {
     click("Done");
     await waitFor(() => {
       expect(
-        screen.queryByRole("dialog", { name: "Your booking is confirmed" }),
+        screen.queryByRole("dialog", { name: "Reservation created" }),
       ).toBeNull();
     });
   });
