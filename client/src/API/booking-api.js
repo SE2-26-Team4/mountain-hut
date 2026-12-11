@@ -177,7 +177,17 @@ function updateBooking(bookingId, booking) {
   });
 }
 
+/**
+ * Cancels a reservation as a warden.
+ * @param {number} bookingId
+ * @returns {Promise<import("../models/models.js").StaffCancellationResultDTO>}
+ */
+function cancelStaffBooking(bookingId) {
+  return request(`/staff/bookings/${bookingId}`, { method: "DELETE" });
+}
+
 const BookingAPI = {
+  cancelStaffBooking,
   getMealSlots,
   getAvailability,
   createBooking,
