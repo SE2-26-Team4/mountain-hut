@@ -16,10 +16,11 @@ import {
  *
  * @typedef {Object} MenuUpdateEmailInput
  * @property {Pick<StaffReservation,
- *   'id' | 'bookingDate' | 'slotName' | 'slotStartTime' | 'slotEndTime' |
- *   'hikerName' | 'hikerEmail' | 'partySize'
- * >} reservation - Confirmed reservation in the slot whose menu changed.
- * @property {{ content: string }} menu - Menu as saved after the change.
+ *   'id' | 'slotId' | 'bookingDate' | 'slotName' | 'slotStartTime' |
+ *   'slotEndTime' | 'hikerName' | 'hikerEmail' | 'partySize'
+ * >} reservation
+ * @property {{ content: string }} menu
+ * @property {"published" | "updated"} [menuEvent]
  */
 
 /**
@@ -63,7 +64,9 @@ function protectEscapes(text) {
 function restoreEscapes(text, format = (character) => character) {
   return text.replace(PROTECTED_CHARACTER, (character) =>
     format(
-      String.fromCodePoint(/** @type {number} */ (character.codePointAt(0)) - 0xe000),
+      String.fromCodePoint(
+        /** @type {number} */ (character.codePointAt(0)) - 0xe000,
+      ),
     ),
   );
 }
@@ -104,7 +107,11 @@ function parseMenuLines(content) {
     if (item) {
       const indent = item[1].replaceAll("\t", "  ").length;
 
-      return { depth: Math.floor(indent / 2), isItem: true, text: item[2].trim() };
+      return {
+        depth: Math.floor(indent / 2),
+        isItem: true,
+        text: item[2].trim(),
+      };
     }
 
     return {
@@ -239,7 +246,20 @@ function validateInput({ reservation, menu }) {
 export function buildMenuUpdateEmail(input) {
   validateInput(input);
 
-  const { reservation, menu } = input;
+  const { reservation, menu, menuEvent = "updated" } = input;
+  const published = menuEvent === "published";
+  const title = published
+    ? "The menu for your reservation is now available"
+    : "The menu for your reservation has changed";
+  const menuHeading = published ? "Menu" : "Updated menu";
+  const menuLabel = published ? "View menu" : "View updated menu";
+  const clientOrigin = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
+
+  const menuUrl = new URL("/menu", clientOrigin);
+  menuUrl.searchParams.set("slotId", String(reservation.slotId));
+
+  const reservationUrl = new URL("/my-bookings", clientOrigin);
+  reservationUrl.searchParams.set("bookingId", String(reservation.id));
   const recipient = /** @type {string} */ (reservation.hikerEmail).trim();
   const hikerName = reservation.hikerName.trim();
   const reference = `#${reservation.id}`;
@@ -259,18 +279,23 @@ export function buildMenuUpdateEmail(input) {
   // [REQUIREMENT] MH-14: The email gives the updated menu, so the hiker can
   // re-plan the trip.
   const intro =
-    "The menu of your meal at the Mountain Hut has changed. Please check the updated menu below, especially if anyone in your party has allergies or dietary requirements.";
+    "Please review the menu and its allergen information. If anyone in your party has a food allergy or intolerance, please contact the hut before your visit so we can discuss suitable options.";
   const closing = `Please quote booking reference ${reference} if you need to contact the hut.`;
 
   const text = [
     greeting,
     "",
+    title,
+    "",
     intro,
     "",
     ...details.map(([label, value]) => `${label}: ${value}`),
     "",
-    "Updated menu:",
+    `${menuHeading}:`,
     formatMenuText(menu.content),
+    "",
+    `${menuLabel}: ${menuUrl.toString()}`,
+    `View reservation: ${reservationUrl.toString()}`,
     "",
     closing,
     "",
@@ -293,16 +318,30 @@ export function buildMenuUpdateEmail(input) {
     )
     .join("");
 
+  const warningIconHtml = published
+    ? ""
+    : `
+              <table role="presentation" align="center" cellpadding="0" cellspacing="0"
+                style="margin:0 auto 16px;">
+                <tr>
+                  <td align="center" valign="middle">
+                    <img src="cid:menu-update-warning" width="60" height="60"
+                      alt="" style="display:block;width:60px;height:60px;border:0;">
+                  </td>
+                </tr>
+              </table>
+`;
+
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The menu of your meal has changed</title>
+  <title>${escapeHtml(title)}</title>
 </head>
 <body style="margin:0;padding:0;background:#f7f8fa;color:#172c38;font-family:Arial,Helvetica,sans-serif;">
   <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
-    The menu for your Mountain Hut booking ${escapeHtml(reference)} has changed.
+    ${escapeHtml(title)} · Booking ${escapeHtml(reference)}
   </div>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
@@ -319,8 +358,9 @@ export function buildMenuUpdateEmail(input) {
               <p style="margin:0 0 20px;color:#172c38;font-size:12px;font-weight:400;letter-spacing:3px;">
                 MOUNTAIN HUT
               </p>
+${warningIconHtml}
               <h1 style="margin:0;color:#172c38;font-size:28px;line-height:1.25;font-weight:600;">
-                The menu of your meal has changed
+                ${escapeHtml(title)}
               </h1>
             </td>
           </tr>
@@ -344,8 +384,27 @@ export function buildMenuUpdateEmail(input) {
                 style="margin-top:16px;table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
                 <tr>
                   <td style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;line-height:1.6;color:#172c38;overflow-wrap:anywhere;word-wrap:break-word;">
-                    <div style="margin-bottom:8px;color:#596873;">Updated menu</div>
+                    <div style="margin-bottom:8px;color:#596873;">${escapeHtml(menuHeading)}</div>
                     ${formatMenuHtml(menu.content)}
+                  </td>
+                </tr>
+              </table>
+
+              <table role="presentation" align="center" cellpadding="0" cellspacing="0"
+                style="margin-top:24px;">
+                <tr>
+                  <td align="center">
+                    <a href="${escapeHtml(menuUrl.toString())}"
+                      style="display:inline-block;padding:10px 22px;background:#c6531b;border-radius:999px;color:#ffffff;font-weight:400;text-decoration:none;">
+                      ${escapeHtml(menuLabel)}
+                    </a>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding-top:12px;">
+                    <a href="${escapeHtml(reservationUrl.toString())}" style="color:#c6531b;">
+                      View reservation
+                    </a>
                   </td>
                 </tr>
               </table>
@@ -376,7 +435,7 @@ export function buildMenuUpdateEmail(input) {
 
   return {
     to: recipient,
-    subject: `Menu updated for booking ${reference} - ${slotName}, ${date}`,
+    subject: `Menu ${published ? "available" : "updated"} for booking ${reference} - ${slotName}, ${date}`,
     html,
     text,
   };

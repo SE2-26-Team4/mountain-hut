@@ -25,11 +25,12 @@ it.each(["resolve", "reject"])(
     const oldMenu = deferred();
     const oldHistory = deferred();
     const menu = { content: "Dinner menu" };
+    const impact = { confirmedReservations: 3, reservationsWithEmail: 2 };
     const history = [{ slotId: 7, content: "Previous dinner" }];
 
     vi.spyOn(MenuAPI, "getMealSlotMenu")
       .mockReturnValueOnce(oldMenu.promise)
-      .mockResolvedValueOnce(menu);
+      .mockResolvedValueOnce({ menu, impact });
     vi.spyOn(MenuAPI, "getPreviousMealSlotMenus")
       .mockReturnValueOnce(oldHistory.promise)
       .mockResolvedValueOnce(history);
@@ -46,11 +47,19 @@ it.each(["resolve", "reject"])(
     });
 
     await act(async () => {
-      oldMenu[finish](new Error("Stale menu response"));
+      if (finish === "resolve") {
+        oldMenu.resolve({
+          menu: { content: "Stale menu" },
+          impact: { confirmedReservations: 9, reservationsWithEmail: 8 },
+        });
+      } else {
+        oldMenu.reject(new Error("Stale menu response"));
+      }
       oldHistory[finish](new Error("Stale history response"));
     });
 
     expect(result.current.menu).toEqual(menu);
+    expect(result.current.impact).toEqual(impact);
     expect(result.current.previousMenus).toEqual(history);
     expect(result.current.loadError).toBe("");
     expect(result.current.previousMenusError).toBe("");
@@ -58,14 +67,23 @@ it.each(["resolve", "reject"])(
 );
 
 it("reports fallback errors for save and delete and clears the error after a retry", async () => {
-  vi.spyOn(MenuAPI, "getMealSlotMenu").mockResolvedValue(null);
+  vi.spyOn(MenuAPI, "getMealSlotMenu").mockResolvedValue({
+    menu: null,
+    impact: { confirmedReservations: 0, reservationsWithEmail: 0 },
+  });
   vi.spyOn(MenuAPI, "getPreviousMealSlotMenus").mockResolvedValue([]);
 
   const menu = { content: "Dinner menu" };
+  const savedMenu = {
+    menu,
+    menuChanged: false,
+    menuEvent: "published",
+    emailOutcomes: { accepted: 0, failed: 0, missingAddresses: 0 },
+  };
   const save = vi
     .spyOn(MenuAPI, "saveMealSlotMenu")
     .mockRejectedValueOnce("Unexpected failure")
-    .mockResolvedValueOnce(menu);
+    .mockResolvedValueOnce(savedMenu);
   const remove = vi
     .spyOn(MenuAPI, "deleteMealSlotMenu")
     .mockRejectedValueOnce("Unexpected failure")
@@ -81,7 +99,7 @@ it("reports fallback errors for save and delete and clears the error after a ret
   expect(result.current.isSaving).toBe(false);
 
   await act(async () => {
-    expect(await result.current.saveMenu(menu.content)).toEqual(menu);
+    expect(await result.current.saveMenu(menu.content)).toEqual(savedMenu);
   });
   expect(result.current.saveError).toBe("");
   expect(save).toHaveBeenNthCalledWith(2, 42, menu.content, undefined);
