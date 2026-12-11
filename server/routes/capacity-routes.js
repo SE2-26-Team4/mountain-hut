@@ -181,23 +181,49 @@ function readPublicMenuDetails(detailsJson) {
     : /** @type {StoredMenuDetails} */ (JSON.parse(detailsJson));
 }
 
+/**
+ * @param {import("../models/models.js").MealSlotDTO} slot
+ * @param {number} now
+ */
+function hasMealServiceEnded(slot, now) {
+  return getMealStartTimestamp(slot.slotDate, slot.endTime) <= now;
+}
+
+/**
+ * @param {import("../models/models.js").MealSlotDTO} slot
+ * @param {Set<number>} activeSlotIds
+ * @param {boolean} hasMenu
+ * @param {number} now
+ */
+function isMenuSlotVisible(slot, activeSlotIds, hasMenu, now) {
+  return (
+    activeSlotIds.has(slot.id) || (hasMenu && hasMealServiceEnded(slot, now))
+  );
+}
+
 // [REQUIREMENT] MH-11: Users can view meal times and menus without signing in.
 router.get(
   "/meal-slots",
   asyncRoute(async (req, res) => {
-    const mealSlots = await getMealSlots({ requireCapacity: true });
-    const activeMealSlots = mealSlots.filter((slot) => slot.isActive);
     const includeMenu = req.query.includeMenu === "true";
+    const bookableSlots = await getMealSlots({ requireCapacity: true });
+    const activeSlots = bookableSlots.filter((slot) => slot.isActive);
+    const activeSlotIds = new Set(activeSlots.map((slot) => slot.id));
+    const slots = includeMenu ? await getMealSlots() : activeSlots;
     const menus = includeMenu
       ? await getMenusBySlotIds(
-          activeMealSlots.map((slot) => slot.id),
+          slots.map((slot) => slot.id),
           { includeDetails: true },
         )
       : [];
     const menusBySlotId = new Map(menus.map((menu) => [menu.slotId, menu]));
+    const now = Date.now();
+    const visibleSlots = slots.filter((slot) =>
+      isMenuSlotVisible(slot, activeSlotIds, menusBySlotId.has(slot.id), now),
+    );
 
     return res.json({
-      mealSlots: activeMealSlots.map((slot) => {
+      mealSlots: visibleSlots.map((slot) => {
         const publicSlot = {
           ...slot,
           bookingClosesAt: new Date(
@@ -235,16 +261,25 @@ router.get(
   asyncRoute(async (req, res) => {
     const slotId = Number(req.params.slotId);
     const imageId = String(req.params.imageId);
-    const slots = await getMealSlots({ requireCapacity: true });
-    const isPublicSlot = slots.some(
-      (slot) => slot.id === slotId && slot.isActive,
+    const [slots, slotsWithCapacity, menus] = await Promise.all([
+      getMealSlots(),
+      getMealSlots({ requireCapacity: true }),
+      getMenusBySlotIds([slotId], { includeDetails: true }),
+    ]);
+    const slot = slots.find((entry) => entry.id === slotId);
+    const activeSlotIds = new Set(
+      slotsWithCapacity
+        .filter((entry) => entry.isActive)
+        .map((entry) => entry.id),
     );
+    const [menu] = menus;
 
-    if (isPublicSlot) {
-      const [menu] = await getMenusBySlotIds([slotId], {
-        includeDetails: true,
-      });
-      const details = readPublicMenuDetails(menu?.detailsJson);
+    if (
+      slot &&
+      menu &&
+      isMenuSlotVisible(slot, activeSlotIds, true, Date.now())
+    ) {
+      const details = readPublicMenuDetails(menu.detailsJson);
 
       if (details?.dishes.some((dish) => dish.imageId === imageId)) {
         const image = await getMenuImage(imageId);

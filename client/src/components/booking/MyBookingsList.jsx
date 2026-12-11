@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import MenuAPI from "../../API/menu-api.js";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -30,6 +31,33 @@ export default function MyBookingsList({ hikerId }) {
     useMyBookings(hikerId);
   const [searchParams] = useSearchParams();
   const linkedBookingId = searchParams.get("bookingId");
+  const [menuSlotIds, setMenuSlotIds] = useState(
+    () => new Set(/** @type {number[]} */ ([])),
+  );
+
+  useEffect(() => {
+    let active = true;
+
+    MenuAPI.getMealSlotsWithMenus()
+      .then((slots) => {
+        if (active) {
+          setMenuSlotIds(
+            new Set(
+              slots
+                .filter((slot) => slot.menuDetails || slot.menuContent?.trim())
+                .map((slot) => slot.id),
+            ),
+          );
+        }
+      })
+      .catch(() => {
+        if (active) setMenuSlotIds(new Set());
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Keep the booking details visible while the cancel modal fades out.
   const [bookingToCancel, setBookingToCancel] = useState(
@@ -271,12 +299,14 @@ export default function MyBookingsList({ hikerId }) {
         bookings={upcoming}
         onCancel={openCancelModal}
         onEdit={openEditModal}
+        menuSlotIds={menuSlotIds}
       />
 
       <BookingGroup
         key={`other:${filterKey}`}
         title="Past and cancelled bookings"
         bookings={other}
+        menuSlotIds={menuSlotIds}
       />
 
       {editing && (
@@ -312,8 +342,9 @@ export default function MyBookingsList({ hikerId }) {
  * @param {BookingWithStatus[]} props.bookings
  * @param {(booking: BookingDTO) => void} [props.onCancel]
  * @param {(booking: BookingDTO) => void} [props.onEdit]
+ * @param {Set<number>} props.menuSlotIds
  */
-function BookingGroup({ title, bookings, onCancel, onEdit }) {
+function BookingGroup({ title, bookings, onCancel, onEdit, menuSlotIds }) {
   const [visibleCount, setVisibleCount] = useState(BOOKINGS_PER_BATCH);
 
   if (bookings.length === 0) return null;
@@ -341,6 +372,7 @@ function BookingGroup({ title, bookings, onCancel, onEdit }) {
               status={status}
               onCancel={onCancel}
               onEdit={onEdit}
+              hasMenu={menuSlotIds.has(booking.slotId)}
             />
           </div>
         ))}
