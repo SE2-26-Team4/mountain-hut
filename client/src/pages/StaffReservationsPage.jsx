@@ -66,7 +66,10 @@ export default function StaffReservationsPage() {
             <div className="cap-panel-heading">
               <h1 id="staff-reservations-title">Reservations</h1>
             </div>
-            <StaffReservations onSessionExpired={handleSessionExpired} />
+            <StaffReservations
+              isWarden={user.role === "warden"}
+              onSessionExpired={handleSessionExpired}
+            />
           </section>
         </div>
       </Col>
