@@ -47,12 +47,24 @@ it("saves a formatted menu, reopens it and restores Add menu after deletion", as
     if (url.endsWith("/previous-menus")) return Response.json({ menus: [] });
     if (url.endsWith("/menu-images")) return Response.json({ images: [] });
     if (url.endsWith("/42/menu")) {
-      if (options.method === "PUT") menu = JSON.parse(options.body);
+      if (options.method === "PUT") {
+        const menuChanged = menu !== null;
+        menu = JSON.parse(options.body);
+        return Response.json({
+          menu,
+          menuChanged,
+          menuEvent: menuChanged ? "updated" : "published",
+          emailOutcomes: { accepted: 0, failed: 0, missingAddresses: 0 },
+        });
+      }
       if (options.method === "DELETE") {
         menu = null;
         return new Response(null, { status: 204 });
       }
-      return Response.json({ menu });
+      return Response.json({
+        menu,
+        impact: { confirmedReservations: 0, reservationsWithEmail: 0 },
+      });
     }
     throw new Error(`Unexpected request: ${url}`);
   });
