@@ -34,15 +34,19 @@ export default function MenuReservationWarningModal({
 
   return (
     <Modal show centered scrollable aria-labelledby={titleId} onHide={onClose}>
+      <Modal.Header className="justify-content-center text-center p-4">
+        <div>
+          <WarningMark triangle />
+
+          <h2 id={titleId} className="h4 mt-3 mb-0">
+            {hasMenu
+              ? "Edit menu for a booked meal slot?"
+              : "Add menu to a booked meal slot?"}
+          </h2>
+        </div>
+      </Modal.Header>
+
       <Modal.Body className="text-center p-4">
-        <WarningMark />
-
-        <h2 id={titleId} className="h4 mt-3">
-          {hasMenu
-            ? "Edit menu for a booked meal slot?"
-            : "Add menu to a booked meal slot?"}
-        </h2>
-
         <p className="fw-semibold mb-2">
           {formatCount(confirmedReservations, "confirmed reservation")}
         </p>
@@ -61,15 +65,16 @@ export default function MenuReservationWarningModal({
         </p>
 
         <p className="mb-2">
-          To review contact details and dietary requirements,{" "}
           <Link
+            className="link-primary"
             to={`/staff/reservations?${reservationFilters.toString()}`}
             target="_blank"
             rel="noopener noreferrer"
+            aria-label="Click here to open all confirmed reservations for this meal slot in a new tab"
           >
-            open all confirmed reservations for this meal slot in a new tab
-          </Link>
-          .
+            Click here
+          </Link>{" "}
+          to open all confirmed reservations for this meal slot in a new tab.
         </p>
 
         <p className="text-body-secondary mb-0">
