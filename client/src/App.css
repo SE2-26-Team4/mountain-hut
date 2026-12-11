@@ -3873,7 +3873,8 @@ button.mh-add-dietary-requirement:focus-visible {
   line-height: var(--mh-my-bookings-dietary-line-height);
 }
 
-.mh-my-bookings .mh-booking-card-actions > button {
+.mh-my-bookings .mh-booking-card-actions > button,
+.staff-reservation-action-cell .mh-cancel-booking-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5424,6 +5425,39 @@ details > summary {
   font-weight: var(--mh-weight-normal);
 }
 
+.staff-reservation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mh-space-2);
+}
+
+.staff-reservation-actions > button {
+  flex: 0 0 auto;
+}
+
+@media (width > 750px) {
+  .staff-reservation-actions {
+    display: grid;
+    grid-template-columns: 6.5rem 4rem var(--mh-my-bookings-action-size);
+    justify-content: start;
+  }
+
+  .staff-reservation-actions > .staff-reservation-details-button {
+    min-inline-size: 0;
+    block-size: var(--mh-my-bookings-action-size);
+    padding-inline: var(--mh-space-2);
+  }
+
+  .staff-reservation-actions > .mh-cancel-booking-button {
+    grid-column: 3;
+  }
+}
+
+.staff-reservation-action-icon {
+  display: none;
+}
+
 .staff-reservation-details-button {
   min-inline-size: 6.5rem;
   text-align: center;
@@ -5646,10 +5680,27 @@ details > summary {
 
   .staff-reservation-action-cell {
     grid-column: 1 / -1;
+    container: staff-reservation-actions / inline-size;
+  }
+}
+
+@container staff-reservation-actions (max-width: 17rem) {
+  .staff-reservation-actions .staff-reservation-action-label {
+    display: none;
   }
 
-  .staff-reservation-action-cell .staff-reservation-details-button {
-    width: 100%;
+  .staff-reservation-actions .staff-reservation-action-icon {
+    display: inline-block;
+  }
+
+  .staff-reservation-actions .staff-reservation-details-button {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--mh-my-bookings-action-size);
+    block-size: var(--mh-my-bookings-action-size);
+    min-inline-size: 0;
+    padding: 0;
+    border-radius: var(--mh-cap-size-11);
   }
 }
 
