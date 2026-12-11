@@ -902,6 +902,10 @@ button.mh-add-dietary-requirement:focus-visible {
   padding: var(--mh-booking-card-padding);
 }
 
+.mh-my-bookings .card-body > .mh-booking-menu-link {
+  margin-top: var(--mh-cap-size-16);
+}
+
 .mh-my-bookings .card h3 {
   margin-bottom: var(--mh-cap-size-22);
   padding-bottom: var(--mh-cap-size-16);
@@ -993,6 +997,10 @@ button.mh-add-dietary-requirement:focus-visible {
   .mh-my-bookings .mh-booking-ticket-column .card dl {
     grid-template-columns: max-content minmax(0, 1fr);
     row-gap: var(--mh-cap-size-8);
+  }
+
+  .mh-my-bookings .mh-booking-ticket-column .card-body > .mh-booking-menu-link {
+    margin-top: 0;
   }
 
   .mh-my-bookings .mh-booking-ticket-column .mh-booking-card-actions {

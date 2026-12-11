@@ -136,7 +136,7 @@ export default function BookingCard({
         </dl>
 
         {hasMenu && (
-          <div className="mh-booking-menu-link mt-3">
+          <div className="mh-booking-menu-link">
             <Link to={`/menu?slotId=${booking.slotId}`}>View menu</Link>
           </div>
         )}
