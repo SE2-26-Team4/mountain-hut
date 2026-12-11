@@ -1183,6 +1183,11 @@ button.mh-add-dietary-requirement:focus-visible {
   justify-content: center;
 }
 
+.mh-reservation-modal .mh-reservation-footer .cap-primary {
+  border-radius: var(--mh-radius-pill);
+  font-weight: var(--mh-weight-medium);
+}
+
 .mh-reservation-modal .mh-reservation-done {
   margin: 0;
   width: var(--mh-cap-size-200);
