@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -128,15 +128,18 @@ it.each([
       ).toBeTruthy();
 
       const scroll = HTMLElement.prototype.scrollIntoView;
-      expect(matchMedia).toHaveBeenCalledWith(
-        "(prefers-reduced-motion: reduce)",
-      );
-      expect(scroll).toHaveBeenLastCalledWith({ behavior, block: "start" });
-      expect(
-        scroll.mock.contexts
-          .at(-1)
-          .classList.contains("mh-booking-availability-anchor"),
-      ).toBe(true);
+
+      await waitFor(() => {
+        expect(matchMedia).toHaveBeenCalledWith(
+          "(prefers-reduced-motion: reduce)",
+        );
+        expect(scroll).toHaveBeenLastCalledWith({ behavior, block: "start" });
+        expect(
+          scroll.mock.contexts
+            .at(-1)
+            .classList.contains("mh-booking-availability-anchor"),
+        ).toBe(true);
+      });
     } finally {
       cleanup();
       vi.unstubAllGlobals();
