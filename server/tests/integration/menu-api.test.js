@@ -895,6 +895,11 @@ describe("staff menu image library", () => {
       expect(photo.headers["content-type"]).toMatch(/^image\/jpeg/);
       expect(photo.body).toEqual(jpeg);
 
+      const unassignedPhoto = await request(app).get(
+        `/api/meal-slots/${slotId}/menu-images/${id}-unassigned`,
+      );
+      expect(unassignedPhoto.status).toBe(404);
+
       const unrelatedPhoto = await request(app).get(
         `/api/meal-slots/${otherSlotId}/menu-images/${id}`,
       );
