@@ -4,6 +4,7 @@ import { buildMenuUpdateEmail } from "../../services/menu-update-content.js";
 
 const reservation = {
   id: 42,
+  slotId: 7,
   bookingDate: "2026-11-05",
   slotName: " Dinner ",
   slotStartTime: "19:00",
@@ -24,10 +25,28 @@ const content = [
 ].join("\n");
 
 describe("menu update email", () => {
+  it("announces the first publication and links to the menu and reservation", () => {
+    const email = buildMenuUpdateEmail({
+      reservation,
+      menu: { content },
+      menuEvent: "published",
+    });
+
+    expect(email.subject).toContain("Menu available for booking #42");
+    expect(email.html).not.toContain("cid:menu-update-warning");
+    expect(email.html).toContain("The menu for your reservation is now available");
+    expect(email.html).toContain("/menu?slotId=7");
+    expect(email.html).toContain("/my-bookings?bookingId=42");
+    expect(email.text).toMatch(/View menu: https?:\/\/[^\s]+\/menu\?slotId=7/);
+    expect(email.text).toContain("/my-bookings?bookingId=42");
+    expect(email.text).toContain("please contact the hut before your visit");
+  });
+
   it("addresses the reservation holder with the reference and meal slot", () => {
     const email = buildMenuUpdateEmail({ reservation, menu: { content } });
 
     expect(email.to).toBe("ada@example.com");
+    expect(email.html).toContain('src="cid:menu-update-warning"');
     expect(email.subject).toBe(
       "Menu updated for booking #42 - Dinner, Thursday 5 November 2026",
     );
