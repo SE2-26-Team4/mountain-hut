@@ -232,7 +232,13 @@ it("warns before editing a booked slot and reports partial email failures", asyn
     const reopened = await screen.findByRole("dialog", { name: warningName });
     fireEvent.click(within(reopened).getByRole("button", { name: "Continue to edit" }));
 
-    fireEvent.change(await screen.findByLabelText("Dish name"), {
+    const dishName = await screen.findByLabelText("Dish name");
+
+    // The original menu remains unchanged after cancelling the warning.
+    expect(dishName.value).toBe("Barley Soup");
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.change(dishName, {
       target: { value: "Mushroom Soup" },
     });
 
