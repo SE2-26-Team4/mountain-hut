@@ -257,11 +257,13 @@ describe("client API contracts", () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(payload));
     vi.stubGlobal("fetch", fetchMock);
 
-    expect(await BookingAPI.cancelStaffBooking(12)).toEqual(payload);
+    const cancellation = { requestedBy: "hiker" };
+    expect(await BookingAPI.cancelStaffBooking(12, cancellation)).toEqual(payload);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_URL}/staff/bookings/12`, {
       method: "DELETE",
       credentials: "include",
-      headers: {},
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cancellation),
     });
   });
 
