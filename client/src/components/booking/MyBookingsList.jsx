@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Form, Spinner } from "react-bootstrap";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { MyBookingsApiError } from "../../API/my-bookings-api.js";
 import useMyBookings from "../../hooks/useMyBookings.js";
@@ -28,6 +28,8 @@ const BOOKINGS_PER_BATCH = 6;
 export default function MyBookingsList({ hikerId }) {
   const { bookings, isLoading, errorMessage, retry, cancelBooking } =
     useMyBookings(hikerId);
+  const [searchParams] = useSearchParams();
+  const linkedBookingId = searchParams.get("bookingId");
 
   // Keep the booking details visible while the cancel modal fades out.
   const [bookingToCancel, setBookingToCancel] = useState(
@@ -152,8 +154,17 @@ export default function MyBookingsList({ hikerId }) {
   if (bookings.length === 0) {
     return (
       <div>
-        <p>You have no bookings yet.</p>
-        <Link to="/#reserve">Reserve a table</Link>
+        {linkedBookingId !== null ? (
+          <>
+            <p>This reservation is unavailable.</p>
+            <Link to="/my-bookings">View all bookings</Link>
+          </>
+        ) : (
+          <>
+            <p>You have no bookings yet.</p>
+            <Link to="/#reserve">Reserve a table</Link>
+          </>
+        )}
       </div>
     );
   }
@@ -161,11 +172,16 @@ export default function MyBookingsList({ hikerId }) {
   const now = new Date();
   const matchingBookings = bookings
     .map((booking) => ({ booking, status: getBookingStatus(booking, now) }))
-    .filter(
-      ({ booking, status }) =>
+    .filter(({ booking, status }) => {
+      if (linkedBookingId !== null) {
+        return String(booking.id) === linkedBookingId;
+      }
+
+      return (
         (statusFilter === "All" || status === statusFilter) &&
-        (!dateFilter || booking.bookingDate === dateFilter),
-    );
+        (!dateFilter || booking.bookingDate === dateFilter)
+      );
+    });
 
   /** @param {BookingWithStatus} a @param {BookingWithStatus} b */
   const compareMealDate = (a, b) =>
@@ -197,44 +213,56 @@ export default function MyBookingsList({ hikerId }) {
         </Alert>
       )}
 
-      <div className="d-flex flex-wrap gap-3 mb-4">
-        <Form.Group controlId="booking-status-filter">
-          <Form.Label>Status</Form.Label>
-          <Form.Select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-          >
-            <option>All</option>
-            <option>Upcoming</option>
-            <option>Past</option>
-            <option>Cancelled</option>
-          </Form.Select>
-        </Form.Group>
+      {linkedBookingId !== null && (
+        <p>
+          <Link to="/my-bookings">View all bookings</Link>
+        </p>
+      )}
 
-        <Form.Group controlId="booking-date-filter">
-          <Form.Label>Date</Form.Label>
-          <Form.Control
-            type="date"
-            value={dateFilter}
-            onChange={(event) => setDateFilter(event.target.value)}
-          />
-        </Form.Group>
+      {linkedBookingId === null && (
+        <div className="d-flex flex-wrap gap-3 mb-4">
+          <Form.Group controlId="booking-status-filter">
+            <Form.Label>Status</Form.Label>
+            <Form.Select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option>All</option>
+              <option>Upcoming</option>
+              <option>Past</option>
+              <option>Cancelled</option>
+            </Form.Select>
+          </Form.Group>
 
-        <Form.Group controlId="booking-sort-order">
-          <Form.Label>Sort by</Form.Label>
-          <Form.Select
-            value={sortOrder}
-            onChange={(event) => setSortOrder(event.target.value)}
-          >
-            <option value="default">Default</option>
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </Form.Select>
-        </Form.Group>
-      </div>
+          <Form.Group controlId="booking-date-filter">
+            <Form.Label>Date</Form.Label>
+            <Form.Control
+              type="date"
+              value={dateFilter}
+              onChange={(event) => setDateFilter(event.target.value)}
+            />
+          </Form.Group>
+
+          <Form.Group controlId="booking-sort-order">
+            <Form.Label>Sort by</Form.Label>
+            <Form.Select
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+            >
+              <option value="default">Default</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </Form.Select>
+          </Form.Group>
+        </div>
+      )}
 
       {matchingBookings.length === 0 && (
-        <p role="status">No bookings match these filters.</p>
+        <p role="status">
+          {linkedBookingId !== null
+            ? "This reservation is unavailable."
+            : "No bookings match these filters."}
+        </p>
       )}
 
       <BookingGroup
