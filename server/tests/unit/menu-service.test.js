@@ -120,6 +120,7 @@ describe("menu reuse and saving", () => {
     expect(await saveMenuForSlot(2, finalText)).toEqual({
       menu: expect.objectContaining({ slotId: 2, content: finalText }),
       menuChanged: false,
+      menuEvent: "published",
       emailOutcomes: noEmails,
     });
     expect(mocks.replaceMealSlotMenu).toHaveBeenCalledOnce();
@@ -229,6 +230,7 @@ describe("menu update notifications", () => {
     const result = await saveMenuForSlot(2, storedMenu.content, reordered);
 
     expect(result.menuChanged).toBe(false);
+    expect(result.menuEvent).toBe("unchanged");
     expect(result.emailOutcomes).toEqual(noEmails);
     expect(bookingMocks.sendBookingConfirmationEmail).not.toHaveBeenCalled();
   });
@@ -254,6 +256,7 @@ describe("menu update notifications", () => {
     expect(result).toEqual({
       menu,
       menuChanged: true,
+      menuEvent: "updated",
       emailOutcomes: { accepted: 1, failed: 0, missingAddresses: 2 },
     });
     expect(bookingMocks.sendBookingConfirmationEmail).toHaveBeenCalledOnce();
@@ -280,6 +283,7 @@ describe("menu update notifications", () => {
     expect(result).toEqual({
       menu,
       menuChanged: true,
+      menuEvent: "updated",
       emailOutcomes: { accepted: 1, failed: 1, missingAddresses: 0 },
     });
     expect(bookingMocks.sendBookingConfirmationEmail).toHaveBeenCalledOnce();

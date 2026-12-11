@@ -117,6 +117,7 @@ export async function getMenuReuseDraft(sourceSlotId, targetSlotId) {
  * @returns {Promise<{
  *   menu: StoredStaffMenu,
  *   menuChanged: boolean,
+ *   menuEvent: "published" | "updated" | "unchanged",
  *   emailOutcomes: MenuEmailOutcomes,
  * }>}
  */
@@ -142,14 +143,15 @@ export async function saveMenuForSlot(targetSlotId, content, details) {
   );
 
   const menuChanged = isMenuChange(previousMenu, menu);
+  const menuEvent =
+    previousMenu === null ? "published" : menuChanged ? "updated" : "unchanged";
 
-  // [REQUIREMENT] MH-14: Hikers with a confirmed reservation receive an
-  // update when the menu of their meal slot is modified.
-  const emailOutcomes = menuChanged
-    ? await notifyMenuUpdate(reservations, menu)
-    : { accepted: 0, failed: 0, missingAddresses: 0 };
+  const emailOutcomes =
+    menuEvent === "unchanged"
+      ? { accepted: 0, failed: 0, missingAddresses: 0 }
+      : await notifyMenuUpdate(reservations, menu, menuEvent);
 
-  return { menu, menuChanged, emailOutcomes };
+  return { menu, menuChanged, menuEvent, emailOutcomes };
 }
 
 /**
@@ -203,9 +205,10 @@ function hasEmailAddress({ hikerEmail }) {
  *
  * @param {StaffReservation[]} reservations
  * @param {StoredStaffMenu} menu
+ * @param {"published" | "updated"} menuEvent
  * @returns {Promise<MenuEmailOutcomes>}
  */
-async function notifyMenuUpdate(reservations, menu) {
+async function notifyMenuUpdate(reservations, menu, menuEvent) {
   const outcomes = { accepted: 0, failed: 0, missingAddresses: 0 };
 
   // Send one email at a time to stay within the provider's rate limit.
@@ -217,7 +220,7 @@ async function notifyMenuUpdate(reservations, menu) {
 
     try {
       await sendBookingConfirmationEmail(
-        buildMenuUpdateEmail({ reservation, menu }),
+        buildMenuUpdateEmail({ reservation, menu, menuEvent }),
       );
       outcomes.accepted++;
     } catch (error) {
