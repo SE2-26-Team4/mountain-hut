@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { Form } from "react-bootstrap";
 
 import BookingAPI, { BookingApiError } from "../../API/booking-api.js";
 import { isAccessDenied } from "../../API/api-request.js";
@@ -20,6 +21,10 @@ export default function ReservationCancelDialog({ reservation, onClose, onCancel
   const [cancelError, setCancelError] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
   const cancellationPending = useRef(false);
+  const reasonGroupId = useId();
+  const [requestedBy, setRequestedBy] = useState(
+    /** @type {import("../../models/models.js").StaffCancellationRequestDTO["requestedBy"] | null} */ (null),
+  );
   const endSession = useEffectEvent(() => onSessionExpired?.());
   const bookingId = reservation.id;
 
@@ -49,14 +54,14 @@ export default function ReservationCancelDialog({ reservation, onClose, onCancel
   }, [bookingId]);
 
   async function confirmCancellation() {
-    if (cancellationPending.current) return;
+    if (cancellationPending.current || !requestedBy) return;
 
     cancellationPending.current = true;
     setIsCancelling(true);
     setCancelError("");
 
     try {
-      const result = await BookingAPI.cancelStaffBooking(bookingId);
+      const result = await BookingAPI.cancelStaffBooking(bookingId, { requestedBy });
       onCancelled(result);
     } catch (error) {
       if (isAccessDenied(error)) {
@@ -80,9 +85,36 @@ export default function ReservationCancelDialog({ reservation, onClose, onCancel
       show
       booking={reservation}
       hikerName={reservation.hikerName}
+      hikerEmail={reservation.hikerEmail}
       isCancelling={isCancelling}
       errorMessage={cancelError}
-      onConfirm={confirmCancellation}
+      onConfirm={requestedBy ? confirmCancellation : undefined}
+      confirmationFields={
+        <fieldset className="mb-3" disabled={isCancelling}>
+          <legend className="h6 mb-2">Who requested the cancellation?</legend>
+          <p className="small text-secondary mb-2">
+            {reservation.hikerEmail?.trim()
+              ? "Choose who requested the cancellation so the appropriate email can be sent to the hiker."
+              : "Choose who requested the cancellation."}
+          </p>
+          <Form.Check
+            type="radio"
+            id={`${reasonGroupId}-hiker`}
+            name={reasonGroupId}
+            label="Requested by the hiker"
+            checked={requestedBy === "hiker"}
+            onChange={() => setRequestedBy("hiker")}
+          />
+          <Form.Check
+            type="radio"
+            id={`${reasonGroupId}-hut`}
+            name={reasonGroupId}
+            label="Cancelled by Mountain Hut"
+            checked={requestedBy === "mountain_hut"}
+            onChange={() => setRequestedBy("mountain_hut")}
+          />
+        </fieldset>
+      }
       onHide={onClose}
     >
       {!details && (
