@@ -113,18 +113,24 @@ router.put(
     /** @type {(Partial<SaveMealSlotMenuRequestDTO> & { details?: unknown }) | undefined} */
     const body = req.body;
 
-    const { menu, menuChanged, menuEvent, emailOutcomes } =
-      await saveMenuForSlot(
-        toSlotId(req.params.slotId),
-        body?.content,
-        body?.details,
-      );
+    const {
+      menu,
+      menuChanged,
+      menuEvent,
+      emailOutcomes,
+      notificationRecipients,
+    } = await saveMenuForSlot(
+      toSlotId(req.params.slotId),
+      body?.content,
+      body?.details,
+    );
 
     return res.json({
       menu: toStaffMenu(menu),
       menuChanged,
       menuEvent,
       emailOutcomes,
+      notificationRecipients,
     });
   }),
 );
