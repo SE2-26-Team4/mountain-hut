@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Overlay, Tooltip } from "react-bootstrap";
+import { Link } from "react-router-dom";
 
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
@@ -17,8 +18,15 @@ import { formatCount } from "../../utils/format-count.js";
  *   Cancel booking button when provided.
  * @param {(booking: BookingDTO) => void} [props.onEdit]
  * @param {'Upcoming' | 'Past' | 'Cancelled'} props.status
+ * @param {boolean} [props.hasMenu]
  */
-export default function BookingCard({ booking, status, onCancel, onEdit }) {
+export default function BookingCard({
+  booking,
+  status,
+  onCancel,
+  onEdit,
+  hasMenu = false,
+}) {
   const [editButton, setEditButton] = useState(
     /** @type {HTMLButtonElement | null} */ (null),
   );
@@ -126,6 +134,12 @@ export default function BookingCard({ booking, status, onCancel, onEdit }) {
             </>
           )}
         </dl>
+
+        {hasMenu && (
+          <div className="mh-booking-menu-link">
+            <Link to={`/menu?slotId=${booking.slotId}`}>View menu</Link>
+          </div>
+        )}
 
         {(onEdit || onCancel) && (
           <div className="mh-booking-card-actions d-flex flex-wrap justify-content-end align-items-center gap-2 mt-auto pt-4">

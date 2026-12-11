@@ -213,6 +213,12 @@ export function buildBookingConfirmationEmail(input) {
   // Prepare the values shared by the subject, text body, and HTML body.
   const hikerName = hiker.full_name.trim();
   const reference = `#${booking.id}`;
+  const reservationUrl = new URL(
+    "/my-bookings",
+    process.env.CLIENT_ORIGIN ?? "http://localhost:5173",
+  );
+  reservationUrl.searchParams.set("bookingId", String(booking.id));
+  const reservationLink = reservationUrl.toString();
   const date = formatBookingDate(booking.bookingDate);
   const service = `${mealSlot.name.trim()}, ${mealSlot.startTime}-${mealSlot.endTime}`;
 
@@ -359,7 +365,15 @@ export function buildBookingConfirmationEmail(input) {
   }
 
   // Finish the plain-text message with the contact instruction and signature.
-  textLines.push("", closing, "", signOff, "The Mountain Hut team");
+  textLines.push(
+    "",
+    `View reservation: ${reservationLink}`,
+    "",
+    closing,
+    "",
+    signOff,
+    "The Mountain Hut team",
+  );
 
   // A success check does not suit a cancellation, so it is shown only
   // for confirmed or updated bookings.
@@ -449,6 +463,19 @@ ${allocationHtml}
               </table>
 
               ${requirementsHtml}
+
+              <table role="presentation" align="center" cellpadding="0" cellspacing="0"
+                style="margin-top:24px;">
+                <tr>
+                  <td bgcolor="#c6531b"
+                    style="background-color:#c6531b;border-radius:999px;">
+                    <a href="${escapeHtml(reservationLink)}"
+                      style="display:inline-block;padding:10px 22px;border-radius:999px;color:#ffffff;font-size:15px;font-weight:400;text-decoration:none;">
+                      View reservation
+                    </a>
+                  </td>
+                </tr>
+              </table>
 
               <p style="margin:24px 0;color:#596873;font-size:14px;">
                 ${escapeHtml(closing)}

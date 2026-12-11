@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Col, Row, Spinner } from "react-bootstrap";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../contexts/auth-context.js";
 import LoginModal from "../components/auth/LoginModal.jsx";
@@ -32,6 +32,8 @@ const diningFeatures = [
 
 function HomePage() {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const linkedBookingId = searchParams.get("bookingId") ?? "";
   const bookingDate = searchParams.get("bookingDate") ?? "";
   const bookingSlot = searchParams.get("bookingSlot") ?? "";
   const bookingSelection =
@@ -102,6 +104,15 @@ function HomePage() {
 
     if (signedIn) {
       setIsLoginOpen(false);
+
+      if (
+        searchParams.get("signIn") === "1" &&
+        /^[1-9]\d*$/.test(linkedBookingId)
+      ) {
+        await navigate(`/my-bookings?bookingId=${linkedBookingId}`, {
+          replace: true,
+        });
+      }
     }
 
     return signedIn;

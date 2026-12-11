@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -7,9 +13,14 @@ import MenuAPI from "../../src/API/menu-api.js";
 
 const { slot } = vi.hoisted(() => ({
   slot: {
-    id: 42, name: "Lunch", slotDate: "2092-12-02",
-    startTime: "12:00", endTime: "13:00",
-    tableIds: [], hasMenu: false, isActive: true,
+    id: 42,
+    name: "Lunch",
+    slotDate: "2092-12-02",
+    startTime: "12:00",
+    endTime: "13:00",
+    tableIds: [],
+    hasMenu: false,
+    isActive: true,
   },
 }));
 
@@ -27,9 +38,15 @@ vi.mock("../../src/hooks/useStaffCapacity.js", () => ({
   }),
 }));
 
-vi.mock("../../src/components/capacity/StaffSidebar.jsx", () => ({ default: () => null }));
-vi.mock("../../src/components/capacity/AssignTablesModal.jsx", () => ({ default: () => null }));
-vi.mock("../../src/components/capacity/CapacityFormModal.jsx", () => ({ default: () => null }));
+vi.mock("../../src/components/capacity/StaffSidebar.jsx", () => ({
+  default: () => null,
+}));
+vi.mock("../../src/components/capacity/AssignTablesModal.jsx", () => ({
+  default: () => null,
+}));
+vi.mock("../../src/components/capacity/CapacityFormModal.jsx", () => ({
+  default: () => null,
+}));
 
 afterEach(() => {
   cleanup();
@@ -37,7 +54,11 @@ afterEach(() => {
 });
 
 function openCapacity() {
-  render(<MemoryRouter><StaffCapacityPage /></MemoryRouter>);
+  render(
+    <MemoryRouter>
+      <StaffCapacityPage />
+    </MemoryRouter>,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Add menu" }));
 }
 
@@ -73,18 +94,28 @@ it("saves a formatted menu, reopens it and restores Add menu after deletion", as
   expect((await screen.findByLabelText("Dish name")).value).toBe("Barley Soup");
 
   fireEvent.click(screen.getByRole("button", { name: "Delete menu" }));
-  const confirmation = await screen.findByRole("dialog", { name: "Delete menu?" });
-  fireEvent.click(within(confirmation).getByRole("button", { name: "Delete menu" }));
+  const confirmation = await screen.findByRole("dialog", {
+    name: "Delete menu?",
+  });
+  fireEvent.click(
+    within(confirmation).getByRole("button", { name: "Delete menu" }),
+  );
 
   expect(await screen.findByRole("button", { name: "Add menu" })).toBeTruthy();
   expect(menu).toBeNull();
 });
 
 it("shows a menu load failure without opening an empty editor", async () => {
-  vi.stubGlobal("fetch", vi.fn(async (url) => {
-    if (url.endsWith("/previous-menus")) return Response.json({ menus: [] });
-    return Response.json({ error: { message: "Menu unavailable" } }, { status: 500 });
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url.endsWith("/previous-menus")) return Response.json({ menus: [] });
+      return Response.json(
+        { error: { message: "Menu unavailable" } },
+        { status: 500 },
+      );
+    }),
+  );
 
   openCapacity();
   expect(await screen.findByText("Menu unavailable")).toBeTruthy();
@@ -92,13 +123,14 @@ it("shows a menu load failure without opening an empty editor", async () => {
 });
 
 it("treats a photo already removed as success but surfaces other failures", async () => {
-  const request = vi.fn()
-    .mockResolvedValueOnce(Response.json(
-      { error: { code: "IMAGE_NOT_FOUND" } }, { status: 404 },
-    ))
-    .mockResolvedValueOnce(Response.json(
-      { error: { message: "Access denied" } }, { status: 403 },
-    ));
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ error: { code: "IMAGE_NOT_FOUND" } }, { status: 404 }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ error: { message: "Access denied" } }, { status: 403 }),
+    );
   vi.stubGlobal("fetch", request);
 
   await expect(MenuAPI.removeMenuImage("photo/1")).resolves.toBeUndefined();
@@ -107,6 +139,96 @@ it("treats a photo already removed as success but surfaces other failures", asyn
     expect.objectContaining({ method: "DELETE", credentials: "include" }),
   );
   await expect(MenuAPI.removeMenuImage("photo/1")).rejects.toMatchObject({
-    status: 403, message: "Access denied",
+    status: 403,
+    message: "Access denied",
   });
 });
+
+it.each([
+  {
+    menu: {
+      content: "Published menu",
+      details: {
+        type: "Set menu",
+        notes: "",
+        dishes: [
+          {
+            id: "soup",
+            name: "Barley Soup",
+            ingredients: "",
+            allergens: [],
+            imageId: "soup-photo",
+          },
+          {
+            id: "polenta",
+            name: "Polenta",
+            ingredients: "",
+            allergens: [],
+            imageId: "demo-polenta",
+          },
+          {
+            id: "pie",
+            name: "Apple Pie",
+            ingredients: "",
+            allergens: [],
+            imageId: "",
+          },
+        ],
+      },
+    },
+    expectedText: "Barley Soup",
+    hasPhoto: true,
+  },
+  {
+    menu: { content: "**Historical soup**" },
+    expectedText: "Historical soup",
+    hasPhoto: false,
+  },
+])(
+  "opens a past menu in read-only mode: $expectedText",
+  async ({ menu, expectedText, hasPhoto }) => {
+    const previousDate = slot.slotDate;
+    const previousHasMenu = slot.hasMenu;
+    slot.slotDate = "2000-01-01";
+    slot.hasMenu = true;
+
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url) => {
+          if (url.endsWith("/previous-menus"))
+            return Response.json({ menus: [] });
+          if (url.endsWith("/42/menu")) return Response.json({ menu });
+          throw new Error(`Unexpected request: ${url}`);
+        }),
+      );
+
+      render(
+        <MemoryRouter>
+          <StaffCapacityPage />
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "View menu" }));
+
+      const modal = await screen.findByRole("dialog", {
+        name: "Menu for Lunch",
+      });
+      expect(await within(modal).findByText(expectedText)).toBeTruthy();
+      expect(
+        within(modal).queryByRole("button", { name: "Save menu" }),
+      ).toBeNull();
+      expect(
+        within(modal).queryByRole("button", { name: "Delete menu" }),
+      ).toBeNull();
+
+      if (hasPhoto) {
+        expect(
+          modal.querySelector('img[src$="/menu-images/soup-photo"]'),
+        ).toBeTruthy();
+      }
+    } finally {
+      slot.slotDate = previousDate;
+      slot.hasMenu = previousHasMenu;
+    }
+  },
+);

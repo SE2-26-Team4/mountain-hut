@@ -1,4 +1,4 @@
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../contexts/auth-context.js";
 import MyBookingsList from "../components/booking/MyBookingsList.jsx";
@@ -9,12 +9,20 @@ export default function MyBookingsPage() {
   const { user, isLoading, handleLogout } = useAuth();
   const navigate = useNavigate();
 
+  const [searchParams] = useSearchParams();
+  const bookingId = searchParams.get("bookingId") ?? "";
+  const signInParams = new URLSearchParams({ signIn: "1" });
+
+  if (/^[1-9]\d*$/.test(bookingId)) {
+    signInParams.set("bookingId", bookingId);
+  }
+
   if (isLoading) {
     return <main role="status">Loading Mountain Hut…</main>;
   }
 
   if (!user) {
-    return <Navigate to="/?signIn=1" replace />;
+    return <Navigate to={`/?${signInParams.toString()}`} replace />;
   }
 
   if (user.role !== "hiker") {

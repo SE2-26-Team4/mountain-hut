@@ -311,17 +311,20 @@ export default function StaffTimeSlotsPanel({
                   Edit slot
                 </button>
                 */}
-                <button
-                  id={`edit-menu-${slot.id}`}
-                  type="button"
-                  className="cap-outline"
-                  disabled={!canEditMenu(slot)}
-                  onClick={() => {
-                    if (canEditMenu(slot)) onOpenMenu(slot);
-                  }}
-                >
-                  {hasMenu(slot) ? "Edit menu" : "Add menu"}
-                </button>
+                {(canEditMenu(slot) || hasMenu(slot)) && (
+                  <button
+                    id={`edit-menu-${slot.id}`}
+                    type="button"
+                    className="cap-outline"
+                    onClick={() => onOpenMenu(slot)}
+                  >
+                    {canEditMenu(slot)
+                      ? hasMenu(slot)
+                        ? "Edit menu"
+                        : "Add menu"
+                      : "View menu"}
+                  </button>
+                )}
               </Col>
             </Row>
           );
