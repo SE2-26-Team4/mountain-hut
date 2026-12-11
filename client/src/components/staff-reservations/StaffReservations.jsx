@@ -2,16 +2,17 @@ import { useState } from "react";
 
 import useStaffReservations from "../../hooks/useStaffReservations.js";
 import ReservationDetailsModal from "./ReservationDetailsModal.jsx";
+import ReservationCancelDialog from "./ReservationCancelDialog.jsx";
 import ReservationEditDialog from "./ReservationEditDialog.jsx";
 import ReservationFilters from "./ReservationFilters.jsx";
 import ReservationResults from "./ReservationResults.jsx";
 import AutoDismissAlert from "../common/AutoDismissAlert.jsx";
 
 /**
- * @param {{ onSessionExpired?: () => void }} props - onSessionExpired runs
+ * @param {{ isWarden?: boolean, onSessionExpired?: () => void }} props - onSessionExpired runs
  *   when the server no longer accepts the staff session.
  */
-export default function StaffReservations({ onSessionExpired }) {
+export default function StaffReservations({ isWarden = false, onSessionExpired }) {
   const { filters, results, applySavedReservation } = useStaffReservations({
     onSessionExpired,
   });
@@ -20,6 +21,9 @@ export default function StaffReservations({ onSessionExpired }) {
   );
   const [editId, setEditId] = useState(/** @type {number | null} */ (null));
   const [saveCount, setSaveCount] = useState(0);
+  const [reservationToCancel, setReservationToCancel] = useState(
+    /** @type {import("../../models/models.js").StaffReservationDTO | null} */ (null),
+  );
 
   return (
     <>
@@ -34,7 +38,17 @@ export default function StaffReservations({ onSessionExpired }) {
         {...results}
         onViewDetails={setDetailsId}
         onEdit={setEditId}
+        onCancel={isWarden ? setReservationToCancel : undefined}
       />
+
+      {isWarden && reservationToCancel && (
+        <ReservationCancelDialog
+          key={reservationToCancel.id}
+          reservation={reservationToCancel}
+          onSessionExpired={onSessionExpired}
+          onClose={() => setReservationToCancel(null)}
+        />
+      )}
 
       {detailsId !== null && (
         <ReservationDetailsModal
