@@ -1091,6 +1091,12 @@ describe("menu edit reservation impact and email outcomes", () => {
       const saved = await employeeAgent.put(menuPath(slotId)).send({ content: "New menu" });
       expect(saved.status).toBe(200);
       expect(saved.body.emailOutcomes).toEqual({ accepted: 1, failed: 1, missingAddresses: 1 });
+      expect(saved.body.notificationRecipients).toHaveLength(3);
+      expect(saved.body.notificationRecipients).toEqual(expect.arrayContaining([
+        expect.objectContaining({ bookingId: expect.any(Number), outcome: "accepted" }),
+        expect.objectContaining({ bookingId: expect.any(Number), outcome: "failed" }),
+        expect.objectContaining({ bookingId: expect.any(Number), outcome: "skipped" }),
+      ]));
       expect(saved.body.menu.content).toBe("New menu");
       expect(await getMealSlotMenu(slotId)).toEqual(saved.body.menu);
       expect(emailMocks.send).toHaveBeenCalledTimes(2);
@@ -1169,6 +1175,7 @@ describe("menu edit notifications", () => {
     expect(unchanged.body.menuChanged).toBe(false);
     expect(unchanged.body.menuEvent).toBe("unchanged");
     expect(unchanged.body.emailOutcomes).toEqual(noEmails);
+    expect(unchanged.body.notificationRecipients).toEqual([]);
     expect(emailMocks.send).toHaveBeenCalledTimes(1);
     expect(emailMocks.send.mock.calls[0][0].subject).toContain("Menu available");
 
