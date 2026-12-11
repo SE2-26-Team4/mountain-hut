@@ -272,6 +272,7 @@
  *   slotEndTime: string,
  *   hikerName: string,
  *   hikerEmail: string | null,
+ *   hikerPhone?: string | null,
  *   isTemporaryHiker: boolean,
  * }} StaffReservationDTO
  */
