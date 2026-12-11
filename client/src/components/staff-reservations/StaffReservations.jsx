@@ -8,12 +8,24 @@ import ReservationResults from "./ReservationResults.jsx";
 import AutoDismissAlert from "../common/AutoDismissAlert.jsx";
 
 /**
- * @param {{ onSessionExpired?: () => void }} props - onSessionExpired runs
- *   when the server no longer accepts the staff session.
+ * @param {{
+ *   onSessionExpired?: () => void,
+ *   initialDate?: string,
+ *   initialSlotId?: string,
+ *   initialStatus?: string,
+ * }} props
  */
-export default function StaffReservations({ onSessionExpired }) {
+export default function StaffReservations({
+  onSessionExpired,
+  initialDate,
+  initialSlotId,
+  initialStatus,
+}) {
   const { filters, results, applySavedReservation } = useStaffReservations({
     onSessionExpired,
+    initialDate,
+    initialSlotId,
+    initialStatus,
   });
   const [detailsId, setDetailsId] = useState(
     /** @type {number | null} */ (null),
