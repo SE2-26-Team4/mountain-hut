@@ -290,6 +290,23 @@ it.each([123, "not-a-date", "2026-02-30", "2026-13-01", "0000-01-01"])(
 // [REQUIREMENT] MH-08: Any change to the reservation, including its
 // cancellation, should be notified by email.
 describe("booking cancellation email content", () => {
+  it.each([
+    ["hiker", "Your cancellation request is confirmed", "As requested, your reservation"],
+    ["mountain_hut", "Mountain Hut has cancelled your reservation", "Mountain Hut has cancelled your reservation and released your seats."],
+  ])("uses the cancellation wording for %s", (cancellationRequestedBy, title, intro) => {
+    const email = buildBookingConfirmationEmail({
+      ...createInput(),
+      isCancellation: true,
+      cancellationRequestedBy,
+    });
+
+    expect(email.subject).toContain(title);
+    expect(email.html).toContain(title);
+    expect(email.html).toContain('src="cid:booking-cancellation-mark"');
+    expect(email.html).not.toContain("cid:booking-success-check");
+    expect(email.text).toContain(intro);
+  });
+
   it("reports the cancellation with the booking details from MH-03", () => {
     const email = buildBookingConfirmationEmail({
       ...createInput(),
