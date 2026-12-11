@@ -4466,6 +4466,16 @@ button.staff-hiker-option:focus-visible {
   color: var(--mh-copper);
 }
 
+.mh-warning-mark-triangle {
+  background-color: var(--mh-warning-mark-triangle-background);
+  color: var(--mh-warning-mark-triangle-color);
+}
+
+.mh-menu-notification-list {
+  max-height: var(--mh-menu-notification-list-max-height);
+  overflow-y: auto;
+}
+
 /* ==========================================================================
    Responsive layout for schedule copy dialogs
    ========================================================================== */
