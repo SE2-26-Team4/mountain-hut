@@ -1,5 +1,7 @@
 import { Alert, Table } from "react-bootstrap";
 
+import { getBookingStatus } from "../../utils/booking-status.js";
+
 import { formatMealSlot } from "../../utils/format-meal-slot.js";
 import StatusBadge from "../common/StatusBadge.jsx";
 import { isBeforeMealSlotStart } from "../../utils/meal-slot-menu.js";
@@ -7,6 +9,7 @@ import { isBeforeMealSlotStart } from "../../utils/meal-slot-menu.js";
 /** @param {ReturnType<typeof import("../../hooks/useStaffReservations.js").default>["results"] & {
  *   onViewDetails: (id: number) => void,
  *   onEdit: (id: number) => void,
+ *   onCancel?: (booking: import("../../models/models.js").StaffReservationDTO) => void,
  * }} props */
 export default function ReservationResults({
   bookingDate,
@@ -15,6 +18,7 @@ export default function ReservationResults({
   reservations,
   onViewDetails,
   onEdit,
+  onCancel,
 }) {
   return (
     <section
@@ -117,22 +121,38 @@ export default function ReservationResults({
                           </span>
                         </td>
                         <td className="staff-reservation-action-cell">
-                          <button
-                            type="button"
-                            className="cap-outline staff-reservation-details-button"
-                            aria-label={
-                              canEdit
-                                ? `Edit reservation for ${booking.hikerName}, reservation ${booking.id}`
-                                : `View details for ${booking.hikerName}, reservation ${booking.id}`
-                            }
-                            onClick={() =>
-                              canEdit
-                                ? onEdit(booking.id)
-                                : onViewDetails(booking.id)
-                            }
-                          >
-                            {canEdit ? "Edit" : "View details"}
-                          </button>
+                          <div className="staff-reservation-actions">
+                            <button
+                              type="button"
+                              className="cap-outline staff-reservation-details-button"
+                              aria-label={`View details for ${booking.hikerName}, reservation ${booking.id}`}
+                              onClick={() => onViewDetails(booking.id)}
+                            >
+                              <span className="staff-reservation-action-label">View details</span>
+                              <i className="bi bi-eye staff-reservation-action-icon" aria-hidden="true" />
+                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="cap-outline staff-reservation-details-button"
+                                aria-label={`Edit reservation for ${booking.hikerName}, reservation ${booking.id}`}
+                                onClick={() => onEdit(booking.id)}
+                              >
+                                <span className="staff-reservation-action-label">Edit</span>
+                                <i className="bi bi-pencil staff-reservation-action-icon" aria-hidden="true" />
+                              </button>
+                            )}
+                            {onCancel && booking.status === "confirmed" && getBookingStatus(booking) === "Upcoming" && (
+                              <button
+                                type="button"
+                                className="mh-cancel-booking-button"
+                                aria-label={`Cancel reservation for ${booking.hikerName}, reservation ${booking.id}`}
+                                onClick={() => onCancel(booking)}
+                              >
+                                <i className="bi bi-trash" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

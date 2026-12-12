@@ -9,7 +9,7 @@ const hutClock = new Intl.DateTimeFormat("en-GB", {
 });
 
 /**
- * @param {import('../models/models.js').BookingDTO} booking
+ * @param {Pick<import("../models/models.js").BookingDTO, "status" | "bookingDate" | "slotEndTime">} booking
  * @param {Date} [now]
  * @returns {'Upcoming' | 'Past' | 'Cancelled'}
  */
