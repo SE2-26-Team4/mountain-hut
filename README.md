@@ -107,6 +107,10 @@ With a local copy of the repository, follow [Docker Compose](#docker-compose). T
      docker compose up --no-build -d
      ```
 
+   Existing SQLite volumes are reused. The application does not migrate older
+   schemas: if required tables or columns are missing, startup fails without
+   deleting existing data. Back up the volume before making any changes to it.
+
 3. **Open Mountain Hut** at <http://localhost:8080>. The container serves both the frontend and the API.
 
 4. **Stop the application** when you are finished:
