@@ -71,6 +71,20 @@ describe("booking confirmation email service", () => {
     });
   });
 
+  it("attaches the cancellation mark when referenced by the email", async () => {
+    await sendBookingConfirmationEmail({
+      ...message,
+      html: '<img src="cid:mountain-hut-logo"><img src="cid:booking-cancellation-mark">',
+    });
+
+    const { attachments } = mocks.send.mock.calls[0][0];
+    expect(attachments.map(({ contentId }) => contentId)).toEqual([
+      "mountain-hut-logo",
+      "booking-cancellation-mark",
+    ]);
+    expect(attachments[1].content).toEqual(expect.any(Buffer));
+  });
+
   it("attaches the menu warning icon when referenced by the email", async () => {
     await sendBookingConfirmationEmail({
       ...message,
