@@ -766,10 +766,12 @@ export async function getScheduleCopyPreview(from, to) {
  * Replaces a destination week with a copy of a source week.
  * The source records and reusable dining tables are never modified.
  * Cancelled bookings of the destination week are deleted with its slots.
+ * Active waiting-list requests also prevent the destination from being replaced.
  *
  * @param {{ sourceWeekStart: string, destinationWeekStart: string }} input
  * @returns {Promise<Array<MealSlotDTO & { tableIds: number[] }>>}
  * @throws {WeeklyScheduleConflictError} If destination slots have confirmed bookings.
+ * @throws {CapacityConflictError} If destination slots have active waiting-list requests.
  * @throws {DuplicateMealSlotError} If a copied slot conflicts with another slot.
  */
 export async function copyWeeklySchedule(input) {
@@ -987,6 +989,22 @@ async function copyWeekWithinTransaction(
 
     if (booking) {
       throw new WeeklyScheduleConflictError();
+    }
+
+    const waitingRequest = await getAsync(
+      `SELECT 1
+         FROM waiting_list_requests
+         WHERE slot_id IN (${placeholders})
+           AND status IN ('waiting', 'offered')
+         LIMIT 1`,
+      destinationIds,
+    );
+
+    if (waitingRequest) {
+      const error = new CapacityConflictError();
+      error.message =
+        "The destination week contains active waiting-list requests and cannot be replaced.";
+      throw error;
     }
 
     // bookings.slot_id has no cascading delete, so remove the remaining
