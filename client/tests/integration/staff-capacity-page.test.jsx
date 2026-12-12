@@ -114,14 +114,21 @@ it("handles menu loading, failures, retries and successful saves and deletes", a
   page.rerender(<StaffCapacityPage />);
   expect(screen.getByText("Menu unavailable")).toBeTruthy();
   mocks.menu = { ...mocks.menu, loadError: "", menu: { content: "Old menu" } };
-  mocks.menu.saveMenu.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  mocks.menu.saveMenu.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    menu: { content: "Updated menu" },
+    menuChanged: true,
+    menuEvent: "updated",
+    emailOutcomes: { accepted: 0, failed: 0, missingAddresses: 0 },
+    notificationRecipients: [],
+  });
   mocks.menu.deleteMenu.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   page.rerender(<StaffCapacityPage />);
   expect(screen.getByText("Old menu")).toBeTruthy();
   await act(async () => fireEvent.click(screen.getByText("Save")));
-  expect(screen.queryByText("Menu saved successfully.")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Menu updated" })).toBeNull();
   await act(async () => fireEvent.click(screen.getByText("Save")));
-  expect(screen.getByText("Menu saved successfully.")).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Menu updated" })).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Done" })));
   fireEvent.click(screen.getByText("Edit menu"));
   await act(async () => fireEvent.click(screen.getByText("Delete")));
   expect(screen.queryByText("Menu deleted successfully.")).toBeNull();

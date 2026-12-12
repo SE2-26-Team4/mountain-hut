@@ -1755,15 +1755,23 @@ describe("DELETE /api/staff/bookings/:id", () => {
     expect(emailMocks.send).toHaveBeenCalledTimes(1);
   });
 
-  it("preserves cancellation when the owner lookup fails", async () => {
-    const booking = await createReservation();
-    vi.mocked(getStaffReservationById).mockRejectedValueOnce(new Error("Lookup unavailable"));
-    const response = await wardenAgent.delete(`/api/staff/bookings/${booking.id}`);
-    expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ booking: { status: "cancelled" }, emailOutcome: "failed" });
-    await expectCancelled(booking.id);
-    expect(emailMocks.send).not.toHaveBeenCalled();
-  });
+  it.each(["lookup failure", "missing reservation"])(
+    "preserves cancellation after an owner %s",
+    async (scenario) => {
+      const booking = await createReservation();
+      const lookup = vi.mocked(getStaffReservationById);
+      if (scenario === "lookup failure") {
+        lookup.mockRejectedValueOnce(new Error("Lookup unavailable"));
+      } else {
+        lookup.mockResolvedValueOnce(null);
+      }
+      const response = await wardenAgent.delete(`/api/staff/bookings/${booking.id}`);
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ booking: { status: "cancelled" }, emailOutcome: "failed" });
+      await expectCancelled(booking.id);
+      expect(emailMocks.send).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects invalid and missing booking IDs without sending email", async () => {
     expect((await wardenAgent.delete("/api/staff/bookings/01")).status).toBe(400);

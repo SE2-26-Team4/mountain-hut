@@ -71,6 +71,26 @@ describe("booking confirmation email service", () => {
     });
   });
 
+  it("attaches the menu warning icon when referenced by the email", async () => {
+    await sendBookingConfirmationEmail({
+      ...message,
+      subject: "Menu updated",
+      html: '<p>Menu updated</p><img src="cid:menu-update-warning">',
+    });
+
+    expect(mocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [
+          {
+            filename: "menu-update-warning.png",
+            content: expect.any(Buffer),
+            contentId: "menu-update-warning",
+          },
+        ],
+      }),
+    );
+  });
+
   it("sends only the logo when the HTML references only the logo", async () => {
     await sendBookingConfirmationEmail({
       ...message,

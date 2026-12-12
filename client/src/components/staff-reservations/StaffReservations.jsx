@@ -17,12 +17,26 @@ const emailFeedback = {
 };
 
 /**
- * @param {{ isWarden?: boolean, onSessionExpired?: () => void }} props - onSessionExpired runs
- *   when the server no longer accepts the staff session.
+ * @param {{
+ *   isWarden?: boolean,
+ *   onSessionExpired?: () => void,
+ *   initialDate?: string,
+ *   initialSlotId?: string,
+ *   initialStatus?: string,
+ * }} props
  */
-export default function StaffReservations({ isWarden = false, onSessionExpired }) {
+export default function StaffReservations({
+  isWarden = false,
+  onSessionExpired,
+  initialDate,
+  initialSlotId,
+  initialStatus,
+}) {
   const { filters, results, applySavedReservation } = useStaffReservations({
     onSessionExpired,
+    initialDate,
+    initialSlotId,
+    initialStatus,
   });
   const [detailsId, setDetailsId] = useState(
     /** @type {number | null} */ (null),

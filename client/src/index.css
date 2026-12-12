@@ -79,6 +79,7 @@
   --mh-menu-control-border: none;
   --mh-menu-dish-photo-width: 5.75rem;
   --mh-menu-dish-photo-ratio: 10 / 7;
+  --mh-menu-notification-list-max-height: 10rem;
 
   /* Login — components/auth/ */
   --mh-glass-layer: 1000;
@@ -414,6 +415,8 @@
 
   /* WarningMark — components/common/WarningMark.jsx */
   --mh-warning-mark-background: #fbdcc8;
+  --mh-warning-mark-triangle-background: #fdeed1;
+  --mh-warning-mark-triangle-color: #8a4b00;
 
   /* Background and border color for help popovers. */
   --mh-popover-bg: #151515;

@@ -497,3 +497,43 @@ describe("copy week selection boundaries", () => {
     expect(onCopyWeeks).not.toHaveBeenCalled();
   });
 });
+
+it.each(["confirmed", "cancelled"])(
+  "opens only the linked %s reservation and returns to the full list",
+  async (status) => {
+    getMyBookings.mockResolvedValue([
+      { ...booking, status },
+      { ...booking, id: 22 },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/my-bookings?bookingId=21"]}>
+        <MyBookingsList hikerId={11} />
+      </MemoryRouter>,
+    );
+
+    const details = await screen.findByRole("region", { name: "Reservation details" });
+    expect(within(details).getByRole("heading", { name: "Booking #21" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Booking #22" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "View all bookings" }));
+    expect(await screen.findByRole("heading", { name: "Booking #22" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Upcoming bookings" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "View all bookings" })).toBeNull();
+  },
+);
+
+it("shows the unavailable message when the linked reservation cannot be found", async () => {
+  getMyBookings.mockResolvedValue([booking]);
+
+  render(
+    <MemoryRouter initialEntries={["/my-bookings?bookingId=99"]}>
+      <MyBookingsList hikerId={11} />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("This reservation is unavailable.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Booking #21" })).toBeNull();
+  expect(screen.getByRole("link", { name: "View all bookings" }).getAttribute("href"))
+    .toBe("/my-bookings");
+});
