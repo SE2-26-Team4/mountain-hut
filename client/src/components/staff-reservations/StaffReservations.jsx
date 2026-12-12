@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import useStaffReservations from "../../hooks/useStaffReservations.js";
 import ReservationDetailsModal from "./ReservationDetailsModal.jsx";
+import ReservationCancelDialog from "./ReservationCancelDialog.jsx";
 import ReservationEditDialog from "./ReservationEditDialog.jsx";
 import ReservationFilters from "./ReservationFilters.jsx";
 import ReservationResults from "./ReservationResults.jsx";
@@ -17,6 +18,7 @@ const emailFeedback = {
 
 /**
  * @param {{
+ *   isWarden?: boolean,
  *   onSessionExpired?: () => void,
  *   initialDate?: string,
  *   initialSlotId?: string,
@@ -24,6 +26,7 @@ const emailFeedback = {
  * }} props
  */
 export default function StaffReservations({
+  isWarden = false,
   onSessionExpired,
   initialDate,
   initialSlotId,
@@ -39,6 +42,9 @@ export default function StaffReservations({
     /** @type {number | null} */ (null),
   );
   const [editId, setEditId] = useState(/** @type {number | null} */ (null));
+  const [reservationToCancel, setReservationToCancel] = useState(
+    /** @type {import("../../models/models.js").StaffReservationDTO | null} */ (null),
+  );
   const [confirmation, setConfirmation] = useState(
     /** @type {(
      *   import("../booking/BookingConfirmationModal.jsx").BookingConfirmation &
@@ -84,7 +90,17 @@ export default function StaffReservations({
         {...results}
         onViewDetails={setDetailsId}
         onEdit={setEditId}
+        onCancel={isWarden ? setReservationToCancel : undefined}
       />
+
+      {isWarden && reservationToCancel && (
+        <ReservationCancelDialog
+          key={reservationToCancel.id}
+          reservation={reservationToCancel}
+          onSessionExpired={onSessionExpired}
+          onClose={() => setReservationToCancel(null)}
+        />
+      )}
 
       {detailsId !== null && (
         <ReservationDetailsModal

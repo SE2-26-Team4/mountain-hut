@@ -15,22 +15,29 @@ import ModalActionError from "../common/ModalActionError.jsx";
  *
  * @param {Object} props
  * @param {boolean} props.show
- * @param {BookingDTO | null} props.booking
+ * @param {Pick<BookingDTO, "id" | "bookingDate" | "slotName" | "slotStartTime" | "slotEndTime" | "partySize"> | null} props.booking
+ * @param {string} [props.hikerName]
+ * @param {import("react").ReactNode} [props.children]
  * @param {boolean} props.isCancelling
  * @param {string} props.errorMessage
- * @param {() => void} props.onConfirm
+ * @param {() => void} [props.onConfirm]
  * @param {() => void} props.onHide
  * @param {() => void} [props.onExited]
  */
 export default function CancelBookingModal({
   show,
   booking,
+  hikerName,
+  children,
   isCancelling,
   errorMessage,
   onConfirm,
   onHide,
   onExited,
 }) {
+  const isStaff = hikerName !== undefined;
+  const bookingLabel = isStaff ? "reservation" : "booking";
+
   const handleHide = () => {
     if (!isCancelling) onHide();
   };
@@ -57,7 +64,7 @@ export default function CancelBookingModal({
             id="cancel-booking-title"
             className="mh-reservation-title mt-3"
           >
-            {booking ? `Cancel booking #${booking.id}?` : "Cancel booking?"}
+            {booking ? `Cancel ${bookingLabel} #${booking.id}?` : `Cancel ${bookingLabel}?`}
           </Modal.Title>
         </div>
         <ModalActionError message={errorMessage} />
@@ -66,23 +73,43 @@ export default function CancelBookingModal({
       <Modal.Body>
         {booking && (
           <>
-            <dl className="mb-3">
-              <dt className="fw-semibold">Date</dt>
-              <dd>{formatBookingDate(booking.bookingDate)}</dd>
+            {isStaff ? (
+              <dl className="mh-reservation-summary mb-3">
+                {[
+                  ["Hiker", hikerName],
+                  ["Reservation number", `#${booking.id}`],
+                  ["Date", formatBookingDate(booking.bookingDate)],
+                  ["Meal slot", formatMealSlot(booking) ?? "Meal details unavailable"],
+                  ["Party size", formatCount(booking.partySize, "guest")],
+                ].map(([label, value]) => (
+                  <div key={label} className="mh-reservation-detail">
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+                {children}
+              </dl>
+            ) : (
+              <dl className="mb-3">
+                <dt className="fw-semibold">Date</dt>
+                <dd>{formatBookingDate(booking.bookingDate)}</dd>
 
-              {/* A hiker can book lunch and dinner on the same date. */}
-              <dt className="fw-semibold">Meal slot</dt>
-              <dd>{formatMealSlot(booking) ?? "Meal details unavailable"}</dd>
+                {/* A hiker can book lunch and dinner on the same date. */}
+                <dt className="fw-semibold">Meal slot</dt>
+                <dd>{formatMealSlot(booking) ?? "Meal details unavailable"}</dd>
 
-              <dt className="fw-semibold">Party size</dt>
-              <dd className="mb-0">
-                {formatCount(booking.partySize, "guest")}
-              </dd>
-            </dl>
+                <dt className="fw-semibold">Party size</dt>
+                <dd className="mb-0">
+                  {formatCount(booking.partySize, "guest")}
+                </dd>
+              </dl>
+            )}
 
             <p className="text-secondary mb-0">
-              Your seats will be released for other guests and you will receive
-              a cancellation email. This action cannot be undone.
+              {isStaff
+                ? "The seats will be released. A cancellation email will be attempted if the hiker has an email address."
+                : "Your seats will be released for other guests and you will receive a cancellation email."}
+              {" "}This action cannot be undone.
             </p>
           </>
         )}
@@ -95,13 +122,13 @@ export default function CancelBookingModal({
           onClick={handleHide}
           disabled={isCancelling}
         >
-          Keep booking
+          Keep {bookingLabel}
         </Button>
         <Button
           type="button"
           variant="danger"
           onClick={onConfirm}
-          disabled={isCancelling || !booking}
+          disabled={isCancelling || !booking || !onConfirm}
         >
           {isCancelling && (
             <Spinner
@@ -112,7 +139,7 @@ export default function CancelBookingModal({
               aria-hidden="true"
             />
           )}
-          {isCancelling ? "Cancelling…" : "Cancel booking"}
+          {isCancelling ? "Cancelling…" : `Cancel ${bookingLabel}`}
         </Button>
       </Modal.Footer>
     </Modal>
