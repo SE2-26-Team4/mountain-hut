@@ -11,6 +11,8 @@ import {
 import {
   createDiningTable,
   createMealSlot,
+  copyScheduleSeries,
+  copySelectedWeeks,
   copyWeeklySchedule,
   DiningTablesNotFoundError,
   DuplicateMealSlotError,
@@ -268,8 +270,79 @@ describe("meal-slot and dining-table data access", () => {
     }
   });
 
+  it.each(["waiting", "offered"])(
+    "preserves %s waiting-list requests when copying a schedule",
+    async (status) => {
+      const sourceWeekStart = "2098-09-01";
+      const destinationWeekStart = "2098-09-08";
+      const sourceSlot = await createMealSlot({
+        slotDate: sourceWeekStart,
+        name: `Waiting source ${uniqueSuffix}`,
+        startTime: "12:00",
+        endTime: "13:00",
+      });
+      const destinationSlot = await createMealSlot({
+        slotDate: destinationWeekStart,
+        name: `Waiting destination ${uniqueSuffix}`,
+        startTime: "12:00",
+        endTime: "13:00",
+      });
+      const hiker = await runAsync(
+        `INSERT INTO users (full_name, email, password_hash, role)
+         VALUES (?, ?, 'hash', 'hiker')`,
+        [`Waiting hiker ${uniqueSuffix}`, `waiting-${uniqueSuffix}@example.com`],
+      );
+      const waitingRequest = await runAsync(
+        `INSERT INTO waiting_list_requests
+         (hiker_id, booking_date, slot_id, party_size, request_order, status)
+         VALUES (?, ?, ?, 2, 1, ?)`,
+        [hiker.lastID, destinationWeekStart, destinationSlot.id, status],
+      );
+      await runAsync(
+        `INSERT INTO waiting_list_table_allocations
+         (request_id, table_id, seats_reserved) VALUES (?, ?, 2)`,
+        [waitingRequest.lastID, tableId],
+      );
+
+      try {
+        const copyActions = [
+          () => copyWeeklySchedule({ sourceWeekStart, destinationWeekStart }),
+          () => copySelectedWeeks(sourceWeekStart, [destinationWeekStart]),
+          () => copyScheduleSeries(sourceWeekStart, [destinationWeekStart], [], []),
+        ];
+        for (const copy of copyActions) {
+          await expect(copy()).rejects.toMatchObject({
+            code: "CAPACITY_CONFLICT",
+            message: "The destination week contains active waiting-list requests and cannot be replaced.",
+          });
+        }
+
+        expect(await getAsync(
+          "SELECT slot_id, status FROM waiting_list_requests WHERE id = ?",
+          [waitingRequest.lastID],
+        )).toEqual({ slot_id: destinationSlot.id, status });
+        expect(await getAsync(
+          "SELECT table_id, seats_reserved FROM waiting_list_table_allocations WHERE request_id = ?",
+          [waitingRequest.lastID],
+        )).toEqual({ table_id: tableId, seats_reserved: 2 });
+        expect(await getAsync("SELECT id FROM meal_slots WHERE id = ?", [
+          destinationSlot.id,
+        ])).toEqual({ id: destinationSlot.id });
+      } finally {
+        await runAsync("DELETE FROM waiting_list_requests WHERE id = ?", [
+          waitingRequest.lastID,
+        ]);
+        await runAsync("DELETE FROM meal_slots WHERE id IN (?, ?)", [
+          sourceSlot.id,
+          destinationSlot.id,
+        ]);
+        await runAsync("DELETE FROM users WHERE id = ?", [hiker.lastID]);
+      }
+    },
+  );
+
   // Cancelled bookings are not reservations, so they must not block the copy.
-  it("replaces a destination week that contains only cancelled bookings", async () => {
+  it("replaces a destination week with only cancelled bookings and waiting-list requests", async () => {
     const suffix = `${Date.now()}-${Math.random()}`;
     const table = await createDiningTable({
       name: `Cancelled booking table ${suffix}`,
@@ -313,6 +386,12 @@ describe("meal-slot and dining-table data access", () => {
        VALUES (?, ?, ?)`,
       [booking.lastID, table.id, 2],
     );
+    const waitingRequest = await runAsync(
+      `INSERT INTO waiting_list_requests
+       (hiker_id, booking_date, slot_id, party_size, request_order, status)
+       VALUES (?, ?, ?, 2, 1, 'cancelled')`,
+      [hiker.lastID, destinationSlot.slotDate, destinationSlot.id],
+    );
 
     try {
       const copied = await copyWeeklySchedule({
@@ -347,7 +426,15 @@ describe("meal-slot and dining-table data access", () => {
           [booking.lastID],
         ),
       ).toBeUndefined();
+      expect(
+        await getAsync("SELECT 1 FROM waiting_list_requests WHERE id = ?", [
+          waitingRequest.lastID,
+        ]),
+      ).toBeUndefined();
     } finally {
+      await runAsync("DELETE FROM waiting_list_requests WHERE id = ?", [
+        waitingRequest.lastID,
+      ]);
       await runAsync(
         "DELETE FROM booking_table_allocations WHERE booking_id = ?",
         [booking.lastID],

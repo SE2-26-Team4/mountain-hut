@@ -429,6 +429,55 @@ describe("meal-slot and capacity API", () => {
     });
   });
 
+  it("reports an active waiting-list conflict instead of replacing its slot", async () => {
+    const source = await createMealSlot({
+      slotDate: "2097-03-03",
+      name: `Waiting source ${uniqueSuffix}`,
+      startTime: "12:00",
+      endTime: "13:00",
+    });
+    const destination = await createMealSlot({
+      slotDate: "2097-04-07",
+      name: `Waiting destination ${uniqueSuffix}`,
+      startTime: "12:00",
+      endTime: "13:00",
+    });
+    createdSlotIds.push(source.id, destination.id);
+    const hiker = await runAsync(
+      `INSERT INTO users (full_name, email, password_hash, role)
+       VALUES (?, ?, 'hash', 'hiker')`,
+      ["Waiting hiker", `waiting-${uniqueSuffix}@example.com`],
+    );
+
+    try {
+      await runAsync(
+        `INSERT INTO waiting_list_requests
+         (hiker_id, booking_date, slot_id, party_size, request_order)
+         VALUES (?, ?, ?, 2, 1)`,
+        [hiker.lastID, destination.slotDate, destination.id],
+      );
+
+      const response = await employeeAgent
+        .post("/api/capacity/meal-slots/copy-week")
+        .send({
+          sourceWeekStart: "2097-03-03",
+          destinationWeekStart: "2097-04-07",
+        });
+
+      expect(response.status).toBe(409);
+      expect(response.body.error).toEqual({
+        code: "CAPACITY_CONFLICT",
+        message:
+          "The destination week contains active waiting-list requests and cannot be replaced.",
+      });
+      expect(
+        (await CapacityDAO.getMealSlots()).some(({ id }) => id === destination.id),
+      ).toBe(true);
+    } finally {
+      await runAsync("DELETE FROM users WHERE id = ?", [hiker.lastID]);
+    }
+  });
+
   // Public users can opt into menu content without changing booking responses.
   it("publicly includes menu content only when requested and excludes inactive slots", async () => {
     const menuContent = "Soup of the day\nFresh bread";
