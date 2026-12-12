@@ -222,3 +222,41 @@ it("clears the meal filter when the date changes and ignores a blank dish search
   expect(screen.queryAllByRole("article")).toHaveLength(0);
   expect(scroll).not.toHaveBeenCalled();
 });
+
+it("scrolls to the linked menu after its meal service loads", async () => {
+  vi.spyOn(MenuAPI, "getMealSlotsWithMenus").mockResolvedValue([dinner, lunch]);
+
+  render(
+    <MemoryRouter initialEntries={["/menu?slotId=1"]}>
+      <MenuPage />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByText("Loading meal services…")).toBeTruthy();
+  expect(scroll).not.toHaveBeenCalled();
+
+  const card = await screen.findByRole("article", { name: "Lunch" });
+  expect(within(card).getByText("Polenta")).toBeTruthy();
+  expect(screen.queryByRole("article", { name: "Dinner" })).toBeNull();
+
+  const heading = screen.getByRole("heading", { name: "1 meal service" });
+  expect(document.activeElement).toBe(heading);
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({
+    behavior: "auto",
+    block: "start",
+  });
+  expect(scroll.mock.contexts[0]).toBe(heading);
+});
+
+it("shows an unavailable message when the linked meal service is missing", async () => {
+  vi.spyOn(MenuAPI, "getMealSlotsWithMenus").mockResolvedValue([lunch]);
+
+  render(
+    <MemoryRouter initialEntries={["/menu?slotId=99"]}>
+      <MenuPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("This meal service is no longer available.")).toBeTruthy();
+  expect(screen.queryByRole("article")).toBeNull();
+});

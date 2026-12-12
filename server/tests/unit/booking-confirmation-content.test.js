@@ -343,6 +343,26 @@ describe("booking cancellation email content", () => {
     expect(email.html).toContain('src="cid:mountain-hut-logo"');
   });
 
+  it.each([true, false])(
+    "shows the menu link in a booking confirmation only when published (%s)",
+    (hasPublishedMenu) => {
+      const email = buildBookingConfirmationEmail({
+        ...createInput(),
+        hasPublishedMenu,
+      });
+
+      expect(email.html).toContain("Your booking is confirmed");
+      if (hasPublishedMenu) {
+        expect(email.html).toMatch(/View reservation[\s\S]*View menu/);
+        expect(email.html).toContain("/menu?slotId=1");
+        expect(email.text).toMatch(/View menu: .+\/menu\?slotId=1/);
+      } else {
+        expect(email.html).not.toContain("View menu");
+        expect(email.text).not.toContain("View menu:");
+      }
+    },
+  );
+
   // Updated bookings keep the confirmation layout.
   it("keeps the allocation and success check for an updated booking", () => {
     const email = buildBookingConfirmationEmail({
@@ -353,6 +373,9 @@ describe("booking cancellation email content", () => {
     expect(email.subject).toBe(
       "Booking updated #42 - Lunch, Thursday 5 November 2026",
     );
+    expect(email.html).toContain("/menu?slotId=1");
+    expect(email.html).toContain("View menu");
+    expect(email.text).toMatch(/View menu: .+\/menu\?slotId=1/);
     expect(email.text).toContain("Table allocation:");
     expect(email.text).toContain("See you soon,");
     expect(email.html).toContain("cid:booking-success-check");

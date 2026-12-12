@@ -60,6 +60,8 @@ export default function ReservationResults({
                 <tbody>
                   {reservations.map((booking) => {
                     const isCancelled = booking.status === "cancelled";
+                    const phone = booking.hikerPhone?.trim();
+                    const dialNumber = phone?.replace(/[^\d+]/g, "");
 
                     const canEdit =
                       !isCancelled &&
@@ -75,6 +77,11 @@ export default function ReservationResults({
                           {booking.hikerEmail && (
                             <small className="staff-reservation-hiker-email">
                               {booking.hikerEmail}
+                            </small>
+                          )}
+                          {phone && dialNumber && /^\+?\d+$/.test(dialNumber) && (
+                            <small className="staff-reservation-hiker-email">
+                              <a href={`tel:${dialNumber}`}>{phone}</a>
                             </small>
                           )}
                         </th>

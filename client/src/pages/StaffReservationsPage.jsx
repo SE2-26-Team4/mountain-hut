@@ -9,7 +9,14 @@ import StaffReservations from "../components/staff-reservations/StaffReservation
 export default function StaffReservationsPage() {
   const { user, isLoading, handleLogout, handleSessionExpired } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const params = new URLSearchParams(search);
+  const date = params.get("bookingDate") ?? "";
+  const slot = params.get("slotId") ?? "";
+  const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
+  const initialSlotId = initialDate && /^[1-9]\d*$/.test(slot) ? slot : "";
+  const initialStatus =
+    initialSlotId && params.get("status") === "confirmed" ? "confirmed" : "";
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const handleSignOut = async () => {
     await handleLogout();
@@ -23,7 +30,9 @@ export default function StaffReservationsPage() {
   // Bring staff back to the reservations after signing in, also when their
   // session ended while the page was open.
   if (!user) {
-    return <Navigate to="/staff/login" replace state={{ from: pathname }} />;
+    return (
+      <Navigate to="/staff/login" replace state={{ from: pathname + search }} />
+    );
   }
 
   if (user.role !== "employee" && user.role !== "warden") {
@@ -67,8 +76,12 @@ export default function StaffReservationsPage() {
               <h1 id="staff-reservations-title">Reservations</h1>
             </div>
             <StaffReservations
+              key={search}
               isWarden={user.role === "warden"}
               onSessionExpired={handleSessionExpired}
+              initialDate={initialDate}
+              initialSlotId={initialSlotId}
+              initialStatus={initialStatus}
             />
           </section>
         </div>

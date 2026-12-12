@@ -22,13 +22,24 @@ function todayAtTheHut() {
 }
 
 /**
- * @param {{ onSessionExpired?: () => void }} [options] - onSessionExpired
- *   runs when the server no longer accepts the staff session.
+ * @param {{
+ *   onSessionExpired?: () => void,
+ *   initialDate?: string,
+ *   initialSlotId?: string,
+ *   initialStatus?: string,
+ * }} [options]
  */
-export default function useStaffReservations({ onSessionExpired } = {}) {
-  const [bookingDate, setBookingDate] = useState(todayAtTheHut);
-  const [slotId, setSlotId] = useState("");
-  const [status, setStatus] = useState("");
+export default function useStaffReservations({
+  onSessionExpired,
+  initialDate,
+  initialSlotId = "",
+  initialStatus = "",
+} = {}) {
+  const [bookingDate, setBookingDate] = useState(
+    () => initialDate ?? todayAtTheHut(),
+  );
+  const [slotId, setSlotId] = useState(initialSlotId);
+  const [status, setStatus] = useState(initialStatus);
   const [sortBy, setSortBy] = useState("meal-time");
   const [reservations, setReservations] = useState(
     /** @type {Reservation[]} */ ([]),

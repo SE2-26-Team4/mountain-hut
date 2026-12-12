@@ -20,6 +20,7 @@ import { sendBookingConfirmationEmail } from "../services/booking-confirmation-s
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
 import { isValidCalendarDate } from "../services/date-validation.js";
 import { isValidEmailFormat } from "../services/email-validation.js";
+import { getMenuForSlot } from "../services/menu-service.js";
 import {
   createBookingByStaff,
   createBookingForHiker,
@@ -134,10 +135,18 @@ async function sendBookingConfirmation(
     // Build the confirmation using saved booking details.
     // Include optional requests without automatically classifying them
     // as allergies; their full description remains in the message.
+    const menu = !isEdit && !isCancellation
+      ? await getMenuForSlot(booking.slotId).catch((error) => {
+          console.error(`Could not load the menu for meal slot ${booking.slotId}:`, error);
+          return null;
+        })
+      : null;
+
     const email = buildBookingConfirmationEmail({
       isEdit,
       isCancellation,
       cancellationRequestedBy,
+      hasPublishedMenu: menu !== null,
       hiker: { full_name: hiker.full_name, email: recipient },
       booking,
       mealSlot,
