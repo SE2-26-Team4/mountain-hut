@@ -341,6 +341,24 @@ function validateBookingDetails(
   }
 }
 
+/**
+ * Validates booking fields shared by a waiting-list request.
+ *
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @param {number} partySize
+ * @param {string} dietaryRequirements
+ */
+export function validateWaitingListBooking(
+  bookingDate,
+  slotId,
+  partySize,
+  dietaryRequirements,
+) {
+  validateBookingDateAndSlot(bookingDate, slotId);
+  validateBookingDetails(partySize, "", dietaryRequirements);
+}
+
 /* TABLE ASSIGNMENT VALIDATION */
 
 /**
