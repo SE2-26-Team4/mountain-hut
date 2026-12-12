@@ -144,16 +144,17 @@ it('defines the same menu table and constraints in the SQL schema file', async (
       VALUES ('Table 1', 4)`);
     await exec(`INSERT INTO waiting_list_requests
       (hiker_id, booking_date, slot_id, party_size, dietary_requirements,
-       request_order, status, offer_deadline)
-      VALUES (1, '2099-01-01', 1, 2, 'Vegetarian', 1, 'offered',
+       special_requests, request_order, status, offer_deadline)
+      VALUES (1, '2099-01-01', 1, 2, 'Vegetarian', 'Near a window', 1, 'offered',
        '2099-01-01T11:00:00Z')`);
     await exec(`INSERT INTO waiting_list_table_allocations
       (request_id, table_id, seats_reserved)
       VALUES (1, 1, 2)`);
-    expect(await get(`SELECT status, offer_deadline
+    expect(await get(`SELECT status, offer_deadline, special_requests
       FROM waiting_list_requests WHERE id = 1`)).toEqual({
       status: 'offered',
       offer_deadline: '2099-01-01T11:00:00Z',
+      special_requests: 'Near a window',
     });
     expect(await get(`SELECT seats_reserved
       FROM waiting_list_table_allocations WHERE request_id = 1`)).toEqual({
@@ -162,6 +163,9 @@ it('defines the same menu table and constraints in the SQL schema file', async (
     await expect(exec(`INSERT INTO waiting_list_requests
       (hiker_id, booking_date, slot_id, party_size, request_order, status)
       VALUES (1, '2099-01-01', 1, 0, 2, 'waiting')`)).rejects.toThrow();
+    await expect(exec(`INSERT INTO waiting_list_requests
+      (hiker_id, booking_date, slot_id, party_size, request_order, special_requests)
+      VALUES (1, '2099-01-01', 1, 2, 2, '${'x'.repeat(1001)}')`)).rejects.toThrow();
     await expect(exec(`INSERT INTO waiting_list_table_allocations
       (request_id, table_id, seats_reserved)
       VALUES (999, 1, 1)`)).rejects.toThrow();
@@ -171,7 +175,7 @@ it('defines the same menu table and constraints in the SQL schema file', async (
   }
 });
 
-it('migrates an existing database without changing its reservations', async () => {
+it('rejects an older schema without changing its reservations', async () => {
   const temporaryDirectory = await mkdtemp(
     path.join(os.tmpdir(), 'mountain-hut-waiting-list-migration-test-'),
   );
@@ -196,7 +200,7 @@ it('migrates an existing database without changing its reservations', async () =
       process.platform === 'win32' ? 'junction' : 'dir',
     );
 
-    const scriptPath = path.join(resolvedDirectory, 'migrate-database.mjs');
+    const scriptPath = path.join(resolvedDirectory, 'check-existing-database.mjs');
     await writeFile(
       scriptPath,
       `
@@ -233,8 +237,12 @@ it('migrates an existing database without changing its reservations', async () =
         await closeLegacy();
 
         const database = await import('./db.js');
-        await database.initializeDatabase();
-        await database.initializeDatabase();
+        let initializationError;
+        try {
+          await database.initializeDatabase();
+        } catch (error) {
+          initializationError = error.message;
+        }
 
         const booking = await database.getAsync(
           'SELECT id, hiker_id AS hikerId, party_size AS partySize, dietary_requirements AS dietaryRequirements FROM bookings WHERE id = 1',
@@ -252,7 +260,8 @@ it('migrates an existing database without changing its reservations', async () =
           'PRAGMA foreign_key_check',
         );
 
-        process.stdout.write('MIGRATION_RESULT:' + JSON.stringify({
+        process.stdout.write('INITIALIZATION_RESULT:' + JSON.stringify({
+          initializationError,
           booking,
           allocation,
           tables: tables.map(({ name }) => name),
@@ -272,9 +281,10 @@ it('migrates an existing database without changing its reservations', async () =
       },
       timeout: 10000,
     });
-    const resultLine = stdout.match(/MIGRATION_RESULT:(\{.*\})/);
+    const resultLine = stdout.match(/INITIALIZATION_RESULT:(\{.*\})/);
     expect(resultLine).not.toBeNull();
     expect(JSON.parse(resultLine[1])).toEqual({
+      initializationError: 'Database schema is incomplete. Found 12 of 14 expected tables. Existing data was not modified.',
       booking: {
         id: 1,
         hikerId: 1,
@@ -282,7 +292,7 @@ it('migrates an existing database without changing its reservations', async () =
         dietaryRequirements: 'Vegetarian',
       },
       allocation: { bookingId: 1, tableId: 1, seatsReserved: 2 },
-      tables: ['waiting_list_requests', 'waiting_list_table_allocations'],
+      tables: [],
       foreignKeyViolations: [],
     });
   } finally {
