@@ -228,7 +228,7 @@ export async function initializeDatabase() {
   );
   if (!requestColumns.some(({ name }) => name === "special_requests")) {
     throw new Error(
-      "Database schema is incomplete. The waiting-list requests table is missing the special_requests column.",
+      "Database schema is incompatible: waiting_list_requests.special_requests is missing.",
     );
   }
 

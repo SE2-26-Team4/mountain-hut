@@ -169,7 +169,7 @@ describe("database initialization", () => {
     `);
 
     await expect(db.initializeDatabase()).rejects.toThrow(
-      "The waiting-list requests table is missing the special_requests column.",
+      "Database schema is incompatible: waiting_list_requests.special_requests is missing.",
     );
 
     const columns = await db.allAsync(
