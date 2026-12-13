@@ -16,6 +16,7 @@ import { BookingError } from "./booking-dao.js";
  * @property {string} slotEndTime
  * @property {number} partySize
  * @property {string} dietaryRequirements
+ * @property {string} specialRequests
  * @property {number} requestOrder
  * @property {'waiting' | 'offered' | 'accepted' | 'expired' | 'cancelled'} status
  * @property {string | null} offerDeadline
@@ -41,6 +42,7 @@ async function readRequest(queries, requestId, hikerId) {
             s.end_time AS slotEndTime,
             r.party_size AS partySize,
             r.dietary_requirements AS dietaryRequirements,
+            r.special_requests AS specialRequests,
             r.request_order AS requestOrder,
             r.status,
             r.offer_deadline AS offerDeadline
@@ -71,7 +73,8 @@ async function readRequest(queries, requestId, hikerId) {
  * A joining request never allocates or holds seats.
  *
  * @param {{ hikerId: number, bookingDate: string, slotId: number,
- *   partySize: number, dietaryRequirements: string }} input
+ *   partySize: number, dietaryRequirements: string,
+ *   specialRequests?: string }} input
  * @returns {Promise<WaitingListRequest>}
  */
 export async function createWaitingListRequest({
@@ -80,6 +83,7 @@ export async function createWaitingListRequest({
   slotId,
   partySize,
   dietaryRequirements,
+  specialRequests = "",
 }) {
   return withTransaction(async (queries) => {
     const hiker = await queries.getAsync(
@@ -176,15 +180,16 @@ export async function createWaitingListRequest({
     const inserted = await queries.runAsync(
       `INSERT INTO waiting_list_requests (
          hiker_id, booking_date, slot_id, party_size,
-         dietary_requirements, request_order, status
+         dietary_requirements, special_requests, request_order, status
        )
-       VALUES (?, ?, ?, ?, ?, ?, 'waiting')`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting')`,
       [
         hikerId,
         bookingDate,
         slotId,
         partySize,
         dietaryRequirements,
+        specialRequests,
         order.requestOrder,
       ],
     );

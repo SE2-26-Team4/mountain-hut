@@ -37,7 +37,7 @@ fs.mkdirSync(path.dirname(databasePath), { recursive: true });
 const schemaPath = path.join(currentDirectory, "mountain-hut-schema.sql");
 const database = new sqlite3.Database(databasePath);
 
-const baseTables = [
+const expectedTables = [
   "users",
   "meal_slots",
   "meal_slot_menus",
@@ -48,48 +48,11 @@ const baseTables = [
   "slot_tables",
   "bookings",
   "booking_table_allocations",
+  "waiting_list_requests",
+  "waiting_list_table_allocations",
   "schedule_copy_history",
   "password_reset_tokens",
 ];
-
-const waitingListTables = [
-  "waiting_list_requests",
-  "waiting_list_table_allocations",
-];
-
-const waitingListMigration = `
-  CREATE TABLE IF NOT EXISTS waiting_list_requests (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    hiker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    booking_date TEXT NOT NULL,
-    slot_id INTEGER NOT NULL REFERENCES meal_slots(id) ON DELETE CASCADE,
-    party_size INTEGER NOT NULL CHECK (party_size > 0),
-    dietary_requirements TEXT NOT NULL DEFAULT '',
-    request_order INTEGER NOT NULL CHECK (request_order > 0),
-    status TEXT NOT NULL DEFAULT 'waiting'
-      CHECK (status IN ('waiting', 'offered', 'accepted', 'expired', 'cancelled')),
-    offer_deadline TEXT,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    UNIQUE (booking_date, slot_id, request_order)
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_waiting_list_requests_hiker
-    ON waiting_list_requests(hiker_id, status);
-
-  CREATE INDEX IF NOT EXISTS idx_waiting_list_requests_slot_order
-    ON waiting_list_requests(booking_date, slot_id, status, request_order);
-
-  CREATE TABLE IF NOT EXISTS waiting_list_table_allocations (
-    request_id INTEGER NOT NULL
-      REFERENCES waiting_list_requests(id) ON DELETE CASCADE,
-    table_id INTEGER NOT NULL REFERENCES dining_tables(id),
-    seats_reserved INTEGER NOT NULL CHECK (seats_reserved > 0),
-    PRIMARY KEY (request_id, table_id)
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_waiting_list_allocations_table
-    ON waiting_list_table_allocations(table_id);
-`;
 
 /* DATABASE QUERY HELPERS */
 
@@ -222,15 +185,14 @@ export function withTransaction(callback) {
 /* DATABASE INITIALIZATION */
 
 /**
- * Creates a fresh schema or upgrades an existing complete schema.
- * Rejects a database containing only part of the base table set.
+ * Creates a fresh schema.
+ * Rejects a database containing only part of the expected table set.
  *
  * @returns {Promise<void>}
  */
 export async function initializeDatabase() {
   await runAsync("PRAGMA foreign_keys = ON");
 
-  const expectedTables = [...baseTables, ...waitingListTables];
   const placeholders = expectedTables.map(() => "?").join(", ");
 
   const existingTables = await allAsync(
@@ -255,40 +217,19 @@ export async function initializeDatabase() {
     return;
   }
 
-  const baseTablePlaceholders = baseTables.map(() => "?").join(", ");
-  const existingBaseTables = await allAsync(
-    `SELECT name
-     FROM sqlite_master
-     WHERE type = 'table'
-       AND name IN (${baseTablePlaceholders})`,
-    baseTables,
-  );
-
-  if (existingBaseTables.length !== baseTables.length) {
+  if (existingTables.length !== expectedTables.length) {
     throw new Error(
-      `Database schema is incomplete. Found ${existingBaseTables.length} of ${baseTables.length} expected base tables.`,
+      `Database schema is incomplete. Found ${existingTables.length} of ${expectedTables.length} expected tables.`,
     );
   }
 
-  await withTransaction(() => execAsync(waitingListMigration));
-
-  const migratedTables = await allAsync(
-    `SELECT name
-     FROM sqlite_master
-     WHERE type = 'table'
-       AND name IN (${placeholders})`,
-    expectedTables,
+  const requestColumns = await allAsync(
+    "PRAGMA table_info(waiting_list_requests)",
   );
-
-  if (migratedTables.length !== expectedTables.length) {
+  if (!requestColumns.some(({ name }) => name === "special_requests")) {
     throw new Error(
-      `Database schema is incomplete. Found ${migratedTables.length} of ${expectedTables.length} expected tables after migration.`,
+      "Database schema is incomplete. The waiting-list requests table is missing the special_requests column.",
     );
-  }
-
-  if (existingTables.length < expectedTables.length) {
-    console.log("Mountain Hut database schema migrated.");
-    return;
   }
 
   console.log("Mountain Hut database schema is ready.");

@@ -57,7 +57,8 @@ function canAccommodateParty(availability, holds, partySize) {
  * reserves seats.
  *
  * @param {{ hikerId: number, bookingDate: string, slotId: number,
- *   partySize: number, dietaryRequirements?: string }} input
+ *   partySize: number, dietaryRequirements?: string,
+ *   specialRequests?: string }} input
  * @returns {Promise<WaitingListRequest>}
  */
 export async function joinWaitingList({
@@ -66,6 +67,7 @@ export async function joinWaitingList({
   slotId,
   partySize,
   dietaryRequirements = "",
+  specialRequests = "",
 }) {
   validateId(hikerId, "hiker ID");
   validateWaitingListBooking(
@@ -73,6 +75,7 @@ export async function joinWaitingList({
     slotId,
     partySize,
     dietaryRequirements,
+    specialRequests,
   );
 
   const availability = await getMealSlotAvailability(bookingDate, slotId);
@@ -97,6 +100,7 @@ export async function joinWaitingList({
     slotId,
     partySize,
     dietaryRequirements: dietaryRequirements.trim(),
+    specialRequests: specialRequests.trim(),
   });
 }
 

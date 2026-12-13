@@ -348,15 +348,17 @@ function validateBookingDetails(
  * @param {number} slotId
  * @param {number} partySize
  * @param {string} dietaryRequirements
+ * @param {string} [specialRequests]
  */
 export function validateWaitingListBooking(
   bookingDate,
   slotId,
   partySize,
   dietaryRequirements,
+  specialRequests = "",
 ) {
   validateBookingDateAndSlot(bookingDate, slotId);
-  validateBookingDetails(partySize, "", dietaryRequirements);
+  validateBookingDetails(partySize, specialRequests, dietaryRequirements);
 }
 
 /* TABLE ASSIGNMENT VALIDATION */

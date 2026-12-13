@@ -126,6 +126,8 @@ CREATE TABLE waiting_list_requests (
   slot_id INTEGER NOT NULL REFERENCES meal_slots(id) ON DELETE CASCADE,
   party_size INTEGER NOT NULL CHECK (party_size > 0),
   dietary_requirements TEXT NOT NULL DEFAULT '',
+  special_requests TEXT NOT NULL DEFAULT ''
+    CHECK (length(special_requests) <= 1000),
   request_order INTEGER NOT NULL CHECK (request_order > 0),
   status TEXT NOT NULL DEFAULT 'waiting'
     CHECK (status IN ('waiting', 'offered', 'accepted', 'expired', 'cancelled')),
