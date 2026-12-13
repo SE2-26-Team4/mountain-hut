@@ -20,6 +20,8 @@ import {
   cancelBooking,
   createBooking,
   createStaffBooking,
+  getBookingById,
+  getBookingsByDateAndSlot,
   updateStaffBookingDetails,
 } from "../../dao/booking-dao.js";
 import {
@@ -37,8 +39,11 @@ import {
   withdrawWaitingListRequest,
 } from "../../dao/waiting-list-dao.js";
 import {
+  acceptOffer,
   getWaitingListRequests,
   joinWaitingList,
+  processWaitingListSlot,
+  startWaitingListProcessing,
   withdrawFromWaitingList,
 } from "../../services/waiting-list-service.js";
 import {
@@ -653,5 +658,272 @@ describe("waiting-list offers", () => {
     await updateMealSlot(slot.id, { ...slot, isActive: false });
     expect(await offer()).toEqual([]);
     expect(await statusOf(Mary)).toBe("waiting");
+  });
+
+  /** Queues the parties on a full slot, then frees all its seats. */
+  async function queueAndFreeSeats(parties) {
+    const booking = await book(
+      tables.reduce((total, table) => total + table.seatCount, 0),
+    );
+    const requests = await queue(parties);
+    await cancelBooking(booking.id);
+    return requests;
+  }
+
+  const confirmedBookings = () => getBookingsByDateAndSlot(offerDate, slot.id);
+  const holds = () => listActiveWaitingListHolds(offerDate, slot.id);
+
+  describe("acceptance", () => {
+    it("turns the held seats into a confirmed booking with the same details", async () => {
+      await assignTables(2, 3);
+      const full = await book(5);
+      const request = await createWaitingListRequest({
+        hikerId: await addHiker("Mary"),
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize: 4,
+        dietaryRequirements: "Vegan",
+        specialRequests: "Near the window",
+      });
+      await cancelBooking(full.id);
+      const [{ allocations }] = await offer();
+
+      const accepted = await acceptOffer(request.hikerId, request.id);
+
+      expect(accepted).toEqual({
+        id: expect.any(Number),
+        hikerId: request.hikerId,
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize: 4,
+        dietaryRequirements: "Vegan",
+        specialRequests: "Near the window",
+        status: "confirmed",
+        allocations: allocations.map(({ tableId: id, seatsReserved }) => ({
+          tableId: id,
+          seatsReserved,
+        })),
+      });
+      expect(await getBookingById(accepted.id)).toEqual(accepted);
+      expect(await getWaitingListRequests(request.hikerId)).toMatchObject([
+        { id: request.id, status: "accepted", allocations: [] },
+      ]);
+
+      // The seats are booked instead of held, not counted twice.
+      expect(await getMealSlotOccupancy(offerDate, slot.id)).toMatchObject({
+        totalBookedSeats: 4,
+        totalRemainingSeats: 1,
+      });
+      expect(await holds()).toEqual([]);
+    });
+
+    it("creates one booking when the offer is accepted twice", async () => {
+      await assignTables(4);
+      const { Mary } = await queueAndFreeSeats({ Mary: 2 });
+      await offer();
+
+      const results = await Promise.allSettled([
+        acceptOffer(Mary.hikerId, Mary.id),
+        acceptOffer(Mary.hikerId, Mary.id),
+      ]);
+
+      expect(results.map(({ status }) => status)).toEqual([
+        "fulfilled",
+        "rejected",
+      ]);
+      expect(results[1].reason).toMatchObject({
+        code: "WAITING_LIST_OFFER_NOT_PENDING",
+      });
+      expect(await confirmedBookings()).toHaveLength(1);
+    });
+
+    // [REQUIREMENT] MH-16: Hikers have 6 hours to accept an offer, but no later than the beginning of the slot.
+    it.each([
+      ["six hours after the offer", offeredAt, sixHoursLater],
+      [
+        "the meal start",
+        "2097-06-17T09:00:00.000Z",
+        "2097-06-17T10:00:00.000Z",
+      ],
+    ])("closes exactly at %s", async (_limit, offerTime, deadline) => {
+      await assignTables(2, 2);
+      const { Mary, Piter } = await queueAndFreeSeats({ Mary: 2, Piter: 2 });
+      vi.setSystemTime(new Date(offerTime));
+      expect(await offer()).toMatchObject([
+        { id: Mary.id, offerDeadline: deadline },
+        { id: Piter.id, offerDeadline: deadline },
+      ]);
+
+      vi.setSystemTime(Date.parse(deadline) - 1);
+      await expect(acceptOffer(Mary.hikerId, Mary.id)).resolves.toMatchObject({
+        status: "confirmed",
+      });
+
+      // The offer is refused even if it has not been processed yet.
+      vi.setSystemTime(Date.parse(deadline));
+      expect(await statusOf(Piter)).toBe("offered");
+      await expect(acceptOffer(Piter.hikerId, Piter.id)).rejects.toMatchObject({
+        code: "WAITING_LIST_OFFER_EXPIRED",
+      });
+      expect(await confirmedBookings()).toHaveLength(1);
+    });
+
+    it("accepts only a pending offer of the hiker", async () => {
+      await assignTables(4);
+      const { Mary, Piter } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+      await offer();
+
+      await expect(acceptOffer(Piter.hikerId, Mary.id)).rejects.toMatchObject({
+        code: "WAITING_LIST_REQUEST_NOT_FOUND",
+      });
+      await expect(acceptOffer(Piter.hikerId, Piter.id)).rejects.toMatchObject({
+        code: "WAITING_LIST_OFFER_NOT_PENDING",
+      });
+      expect(() => acceptOffer(0, Mary.id)).toThrow("A valid hiker ID");
+      expect(() => acceptOffer(Mary.hikerId, "1")).toThrow(
+        "A valid waiting-list request ID",
+      );
+      expect(await confirmedBookings()).toEqual([]);
+      expect(await statusOf(Mary)).toBe("offered");
+    });
+
+    it("refuses a second booking for a hiker who booked the meal directly", async () => {
+      await assignTables(4);
+      const { Mary } = await queueAndFreeSeats({ Mary: 3 });
+      await offer();
+      const direct = await book(1, Mary.hikerId);
+
+      await expect(acceptOffer(Mary.hikerId, Mary.id)).rejects.toMatchObject({
+        code: "DUPLICATE_BOOKING",
+      });
+
+      // The offer is still valid if the hiker cancels the other booking.
+      await cancelBooking(direct.id);
+      await expect(acceptOffer(Mary.hikerId, Mary.id)).resolves.toMatchObject({
+        partySize: 3,
+      });
+    });
+
+    it("keeps the offer and its hold when the booking cannot be saved", async () => {
+      await assignTables(4);
+      const { Mary } = await queueAndFreeSeats({ Mary: 4 });
+      await offer();
+
+      await runAsync(`CREATE TRIGGER fail_acceptance
+        BEFORE UPDATE ON waiting_list_requests
+        BEGIN SELECT RAISE(ABORT, 'request not saved'); END`);
+      try {
+        await expect(acceptOffer(Mary.hikerId, Mary.id)).rejects.toThrow(
+          "request not saved",
+        );
+      } finally {
+        await runAsync("DROP TRIGGER fail_acceptance");
+      }
+
+      expect(await confirmedBookings()).toEqual([]);
+      expect(await statusOf(Mary)).toBe("offered");
+      expect(await holds()).toEqual([
+        { tableId: tables[0].id, seatsReserved: 4 },
+      ]);
+    });
+  });
+
+  describe("expiry", () => {
+    const countHolds = async () =>
+      (
+        await getAsync(
+          `SELECT COUNT(*) AS count
+           FROM waiting_list_table_allocations AS a
+           JOIN waiting_list_requests AS r ON r.id = a.request_id
+           WHERE r.slot_id = ?`,
+          [slot.id],
+        )
+      ).count;
+
+    it("removes an expired offer from the list and offers its seats to the next hiker", async () => {
+      await assignTables(4);
+      const { Mary, Piter } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+      await processWaitingListSlot(offerDate, slot.id);
+
+      vi.setSystemTime(Date.parse(sixHoursLater) - 1);
+      expect(await processWaitingListSlot(offerDate, slot.id)).toEqual([]);
+      expect(await statusOf(Mary)).toBe("offered");
+
+      vi.setSystemTime(Date.parse(sixHoursLater));
+      expect(await processWaitingListSlot(offerDate, slot.id)).toMatchObject([
+        { id: Piter.id, offerDeadline: "2097-06-10T20:00:00.000Z" },
+      ]);
+      expect(await getWaitingListRequests(Mary.hikerId)).toMatchObject([
+        { id: Mary.id, status: "expired", allocations: [] },
+      ]);
+      await expect(acceptOffer(Mary.hikerId, Mary.id)).rejects.toMatchObject({
+        code: "WAITING_LIST_OFFER_EXPIRED",
+      });
+
+      // Mary does not return to the list when Piter's offer expires too.
+      vi.setSystemTime(new Date("2097-06-10T20:00:00.000Z"));
+      expect(await processWaitingListSlot(offerDate, slot.id)).toEqual([]);
+      expect(await statusOf(Mary)).toBe("expired");
+      expect(await countHolds()).toBe(0);
+    });
+
+    // [REQUIREMENT] MH-16: When the meal slot starts, all waiting requests and pending offers are cancelled.
+    it("cancels waiting requests and pending offers when the meal starts", async () => {
+      await assignTables(2, 2);
+      const { Anna, Mary, Piter } = await queueAndFreeSeats({
+        Anna: 2,
+        Mary: 2,
+        Piter: 2,
+      });
+      vi.setSystemTime(new Date("2097-06-17T09:00:00Z"));
+      await offer();
+      await acceptOffer(Anna.hikerId, Anna.id);
+
+      vi.setSystemTime(new Date("2097-06-17T09:59:59.999Z"));
+      await processWaitingListSlot(offerDate, slot.id);
+      expect(await statusOf(Mary)).toBe("offered");
+      expect(await statusOf(Piter)).toBe("waiting");
+
+      vi.setSystemTime(new Date("2097-06-17T10:00:00Z"));
+      expect(await processWaitingListSlot(offerDate, slot.id)).toEqual([]);
+
+      for (const request of [Mary, Piter]) {
+        expect(await getWaitingListRequests(request.hikerId)).toMatchObject([
+          { status: "cancelled", offerDeadline: null, allocations: [] },
+        ]);
+      }
+      expect(await countHolds()).toBe(0);
+
+      // Accepted offers are normal bookings and are kept.
+      expect(await statusOf(Anna)).toBe("accepted");
+      expect(await confirmedBookings()).toMatchObject([
+        { hikerId: Anna.hikerId },
+      ]);
+    });
+
+    it("ignores a slot that no longer exists", async () => {
+      expect(
+        await processWaitingListSlot(offerDate, Number.MAX_SAFE_INTEGER),
+      ).toEqual([]);
+    });
+
+    it.each([
+      ["an expired offer", "2097-06-11T08:00:00Z", "expired", "offered"],
+      ["a started meal", "2097-06-17T12:00:00Z", "cancelled", "cancelled"],
+    ])(
+      "recovers %s when the server restarts",
+      async (_case, restartedAt, offeredStatus, waitingStatus) => {
+        await assignTables(4);
+        const { Mary, Piter } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+        await offer();
+
+        // The server was stopped while the deadline passed.
+        vi.setSystemTime(new Date(restartedAt));
+        clearInterval(await startWaitingListProcessing());
+
+        expect(await statusOf(Mary)).toBe(offeredStatus);
+        expect(await statusOf(Piter)).toBe(waitingStatus);
+      },
+    );
   });
 });

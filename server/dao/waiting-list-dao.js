@@ -1,14 +1,20 @@
 import { withTransaction } from "../db.js";
-import { getWaitingListOfferDeadline } from "../services/booking-time.js";
 import {
+  getMealStartTimestamp,
+  getWaitingListOfferDeadline,
+} from "../services/booking-time.js";
+import {
+  ACTIVE_HOLD_CONDITION,
   allocateTables,
   BookingError,
   readAvailableTables,
+  readBooking,
   readHeldSeats,
 } from "./booking-dao.js";
 
 /**
  * @typedef {import('../db.js').TransactionQueries} TransactionQueries
+ * @typedef {import('../models/models.js').BookingDTO} BookingDTO
  */
 
 /**
@@ -85,6 +91,36 @@ function countAvailableSeats(tables) {
 }
 
 /**
+ * Rejects a hiker who already has a confirmed booking for the meal.
+ *
+ * @param {TransactionQueries} queries
+ * @param {number} hikerId
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @returns {Promise<void>}
+ */
+async function assertNoConfirmedBooking(
+  queries,
+  hikerId,
+  bookingDate,
+  slotId,
+) {
+  const confirmedBooking = await queries.getAsync(
+    `SELECT id FROM bookings
+     WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?
+       AND status = 'confirmed'
+     LIMIT 1`,
+    [hikerId, bookingDate, slotId],
+  );
+  if (confirmedBooking) {
+    throw new BookingError(
+      "DUPLICATE_BOOKING",
+      "You already have a confirmed booking for this date and meal service.",
+    );
+  }
+}
+
+/**
  * Adds a request after rechecking ownership, duplicates, and slot capacity.
  * A joining request never allocates or holds seats.
  *
@@ -130,19 +166,7 @@ export async function createWaitingListRequest({
       );
     }
 
-    const confirmedBooking = await queries.getAsync(
-      `SELECT id FROM bookings
-       WHERE hiker_id = ? AND booking_date = ? AND slot_id = ?
-         AND status = 'confirmed'
-       LIMIT 1`,
-      [hikerId, bookingDate, slotId],
-    );
-    if (confirmedBooking) {
-      throw new BookingError(
-        "DUPLICATE_BOOKING",
-        "You already have a confirmed booking for this date and meal service.",
-      );
-    }
+    await assertNoConfirmedBooking(queries, hikerId, bookingDate, slotId);
 
     const activeRequest = await queries.getAsync(
       `SELECT id FROM waiting_list_requests
@@ -314,6 +338,158 @@ export async function createWaitingListOffers(bookingDate, slotId) {
     }
 
     return offers;
+  });
+}
+
+/**
+ * Converts a hiker's pending offer into a confirmed booking.
+ *
+ * The booking takes over the held seats in the same transaction, so they are
+ * never free in between. An offer is valid exactly as long as it holds its
+ * seats: its deadline is the earlier of six hours and the meal start.
+ *
+ * @param {number} hikerId
+ * @param {number} requestId
+ * @returns {Promise<BookingDTO>}
+ */
+export async function acceptWaitingListOffer(hikerId, requestId) {
+  return withTransaction(async (queries) => {
+    const request = await queries.getAsync(
+      `SELECT r.booking_date AS bookingDate, r.slot_id AS slotId, r.status,
+              (${ACTIVE_HOLD_CONDITION}) AS isOfferValid
+       FROM waiting_list_requests AS r
+       WHERE r.id = ? AND r.hiker_id = ?`,
+      [new Date().toISOString(), requestId, hikerId],
+    );
+
+    if (!request) {
+      throw new BookingError(
+        "WAITING_LIST_REQUEST_NOT_FOUND",
+        "The waiting-list request was not found.",
+      );
+    }
+
+    // [REQUIREMENT] MH-16: An offer cannot be accepted after its deadline, even before it is marked as expired.
+    if (!request.isOfferValid) {
+      throw ["offered", "expired"].includes(request.status)
+        ? new BookingError(
+            "WAITING_LIST_OFFER_EXPIRED",
+            "The deadline to accept this offer has passed.",
+          )
+        : new BookingError(
+            "WAITING_LIST_OFFER_NOT_PENDING",
+            "This waiting-list request has no offer to accept.",
+          );
+    }
+
+    await assertNoConfirmedBooking(
+      queries,
+      hikerId,
+      request.bookingDate,
+      request.slotId,
+    );
+
+    // [REQUIREMENT] MH-16: The accepted request becomes a booking with the same details and the seats kept for it.
+    const { lastID: bookingId } = await queries.runAsync(
+      `INSERT INTO bookings (
+         hiker_id, booking_date, slot_id, party_size,
+         dietary_requirements, special_requests
+       )
+       SELECT hiker_id, booking_date, slot_id, party_size,
+              dietary_requirements, special_requests
+       FROM waiting_list_requests
+       WHERE id = ?`,
+      [requestId],
+    );
+    await queries.runAsync(
+      `INSERT INTO booking_table_allocations (
+         booking_id, table_id, seats_reserved
+       )
+       SELECT ?, table_id, seats_reserved
+       FROM waiting_list_table_allocations
+       WHERE request_id = ?`,
+      [bookingId, requestId],
+    );
+    await queries.runAsync(
+      "UPDATE waiting_list_requests SET status = 'accepted' WHERE id = ?",
+      [requestId],
+    );
+    await queries.runAsync(
+      "DELETE FROM waiting_list_table_allocations WHERE request_id = ?",
+      [requestId],
+    );
+
+    // The booking was just inserted in this transaction, so it exists.
+    return /** @type {BookingDTO} */ (await readBooking(queries, bookingId));
+  });
+}
+
+/**
+ * Lists the meal slots that still have waiting requests or pending offers.
+ *
+ * @returns {Promise<{ bookingDate: string, slotId: number }[]>}
+ */
+export async function listWaitingListSlots() {
+  return withTransaction(({ allAsync }) =>
+    allAsync(
+      `SELECT DISTINCT booking_date AS bookingDate, slot_id AS slotId
+       FROM waiting_list_requests
+       WHERE status IN ('waiting', 'offered')
+       ORDER BY booking_date, slot_id`,
+    ),
+  );
+}
+
+/**
+ * Closes the requests of a meal slot that can no longer lead to a booking and
+ * releases their holds. Before the meal starts these are the offers past their
+ * deadline; from the meal start onwards, all the remaining requests.
+ *
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @returns {Promise<void>}
+ */
+export async function closeLapsedWaitingListRequests(bookingDate, slotId) {
+  return withTransaction(async (queries) => {
+    const slot = await queries.getAsync(
+      "SELECT start_time AS startTime FROM meal_slots WHERE id = ?",
+      [slotId],
+    );
+
+    // Requests are deleted together with their slot.
+    if (!slot) return;
+
+    const now = Date.now();
+
+    if (getMealStartTimestamp(bookingDate, slot.startTime) <= now) {
+      // [REQUIREMENT] MH-16: When the meal slot starts, all waiting requests and pending offers are cancelled.
+      await queries.runAsync(
+        `UPDATE waiting_list_requests
+         SET status = 'cancelled', offer_deadline = NULL
+         WHERE booking_date = ? AND slot_id = ?
+           AND status IN ('waiting', 'offered')`,
+        [bookingDate, slotId],
+      );
+    } else {
+      // [REQUIREMENT] MH-16: Without an acceptance within the deadline, the request leaves the waiting list.
+      await queries.runAsync(
+        `UPDATE waiting_list_requests
+         SET status = 'expired'
+         WHERE booking_date = ? AND slot_id = ?
+           AND status = 'offered' AND offer_deadline <= ?`,
+        [bookingDate, slotId, new Date(now).toISOString()],
+      );
+    }
+
+    // Only pending offers keep their table allocations.
+    await queries.runAsync(
+      `DELETE FROM waiting_list_table_allocations
+       WHERE request_id IN (
+         SELECT id FROM waiting_list_requests
+         WHERE booking_date = ? AND slot_id = ? AND status <> 'offered'
+       )`,
+      [bookingDate, slotId],
+    );
   });
 }
 
