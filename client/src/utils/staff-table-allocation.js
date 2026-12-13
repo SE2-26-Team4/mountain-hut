@@ -13,7 +13,8 @@
 
 /**
  * Calculates the seats this booking can use, including its own current seats.
- * Only active tables assigned to the slot can take guests, as on the server.
+ * Only active tables assigned to the slot can take guests, and seats held for
+ * pending waiting-list offers are not free, as on the server.
  *
  * @param {import("../models/models.js").TableOccupancyDTO[]} tables
  * @param {TableAllocation[]} savedAllocations
@@ -37,7 +38,8 @@ export function getAllocationTables(tables, savedAllocations) {
         Math.min(
           table.configuredSeats,
           table.configuredSeats -
-            table.bookedSeats +
+            table.bookedSeats -
+            (table.heldSeats ?? 0) +
             (savedSeats.get(table.id) ?? 0),
         ),
       ),

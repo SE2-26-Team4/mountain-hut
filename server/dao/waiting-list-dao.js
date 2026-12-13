@@ -1,5 +1,11 @@
 import { withTransaction } from "../db.js";
-import { BookingError } from "./booking-dao.js";
+import { getWaitingListOfferDeadline } from "../services/booking-time.js";
+import {
+  allocateTables,
+  BookingError,
+  readAvailableTables,
+  readHeldSeats,
+} from "./booking-dao.js";
 
 /**
  * @typedef {import('../db.js').TransactionQueries} TransactionQueries
@@ -69,6 +75,16 @@ async function readRequest(queries, requestId, hikerId) {
 }
 
 /**
+ * Counts the free seats of a meal slot, net of bookings and pending offers.
+ *
+ * @param {{ availableSeats: number }[]} tables
+ * @returns {number}
+ */
+function countAvailableSeats(tables) {
+  return tables.reduce((total, table) => total + table.availableSeats, 0);
+}
+
+/**
  * Adds a request after rechecking ownership, duplicates, and slot capacity.
  * A joining request never allocates or holds seats.
  *
@@ -106,36 +122,8 @@ export async function createWaitingListRequest({
       );
     }
 
-    const availability = await queries.getAsync(
-      `SELECT COALESCE(SUM(MAX(
-         0,
-         t.seat_count
-           - COALESCE(booked.seatsReserved, 0)
-           - COALESCE(held.seatsReserved, 0)
-       )), 0) AS availableSeats
-       FROM slot_tables AS st
-       JOIN dining_tables AS t
-         ON t.id = st.table_id AND t.is_active = 1
-       LEFT JOIN (
-         SELECT a.table_id, SUM(a.seats_reserved) AS seatsReserved
-         FROM booking_table_allocations AS a
-         JOIN bookings AS b ON b.id = a.booking_id
-         WHERE b.booking_date = ? AND b.slot_id = ? AND b.status = 'confirmed'
-         GROUP BY a.table_id
-       ) AS booked ON booked.table_id = t.id
-       LEFT JOIN (
-         SELECT a.table_id, SUM(a.seats_reserved) AS seatsReserved
-         FROM waiting_list_table_allocations AS a
-         JOIN waiting_list_requests AS r ON r.id = a.request_id
-         WHERE r.booking_date = ? AND r.slot_id = ?
-           AND r.status = 'offered'
-           AND r.offer_deadline > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         GROUP BY a.table_id
-       ) AS held ON held.table_id = t.id
-       WHERE st.slot_id = ?`,
-      [bookingDate, slotId, bookingDate, slotId, slotId],
-    );
-    if (availability.availableSeats >= partySize) {
+    const tables = await readAvailableTables(queries, bookingDate, slotId);
+    if (countAvailableSeats(tables) >= partySize) {
       throw new BookingError(
         "WAITING_LIST_NOT_NEEDED",
         "There are still enough seats available for this party.",
@@ -235,19 +223,98 @@ export async function listWaitingListRequests(hikerId) {
  * @returns {Promise<{ tableId: number, seatsReserved: number }[]>}
  */
 export async function listActiveWaitingListHolds(bookingDate, slotId) {
-  return withTransaction(({ allAsync }) =>
-    allAsync(
-      `SELECT a.table_id AS tableId,
-              SUM(a.seats_reserved) AS seatsReserved
-       FROM waiting_list_table_allocations AS a
-       JOIN waiting_list_requests AS r ON r.id = a.request_id
-       WHERE r.booking_date = ? AND r.slot_id = ?
-         AND r.status = 'offered'
-         AND r.offer_deadline > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       GROUP BY a.table_id`,
-      [bookingDate, slotId],
-    ),
+  return withTransaction((queries) =>
+    readHeldSeats(queries, bookingDate, slotId),
   );
+}
+
+/**
+ * Offers the free seats of a meal slot to the waiting requests that fit and
+ * holds the seats of each offer until its deadline.
+ *
+ * The selection, the table allocation and the holds share one transaction, so
+ * a concurrent booking or offer cannot take the same seats. Calling it again
+ * only offers the seats that are still free: pending offers are kept.
+ *
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @returns {Promise<WaitingListRequest[]>} The new offers, in priority order.
+ */
+export async function createWaitingListOffers(bookingDate, slotId) {
+  return withTransaction(async (queries) => {
+    const slot = await queries.getAsync(
+      `SELECT start_time AS startTime FROM meal_slots
+       WHERE id = ? AND slot_date = ? AND is_active = 1`,
+      [slotId, bookingDate],
+    );
+
+    if (!slot) return [];
+
+    const now = Date.now();
+    const deadline = getWaitingListOfferDeadline(
+      bookingDate,
+      slot.startTime,
+      now,
+    );
+
+    // The deadline is already over only when the service has started.
+    if (deadline <= now) return [];
+
+    // [REQUIREMENT] MH-16: Select the suitable request with the most seats; the earliest one wins a tie.
+    // A hiker who has booked this meal in the meantime could not accept the
+    // offer, so that request does not hold seats.
+    /** @type {{ id: number, hikerId: number, partySize: number }[]} */
+    const candidates = await queries.allAsync(
+      `SELECT r.id, r.hiker_id AS hikerId, r.party_size AS partySize
+       FROM waiting_list_requests AS r
+       WHERE r.booking_date = ? AND r.slot_id = ? AND r.status = 'waiting'
+         AND NOT EXISTS (
+           SELECT 1 FROM bookings AS b
+           WHERE b.hiker_id = r.hiker_id
+             AND b.booking_date = r.booking_date
+             AND b.slot_id = r.slot_id
+             AND b.status = 'confirmed'
+         )
+       ORDER BY r.party_size DESC, r.request_order`,
+      [bookingDate, slotId],
+    );
+
+    /** @type {WaitingListRequest[]} */
+    const offers = [];
+
+    // [REQUIREMENT] MH-16: Multiple offers can be pending while their parties fit in the free seats.
+    // Free seats only decrease, so a party that does not fit now cannot fit
+    // later and one pass over the candidates is enough.
+    for (const { id, hikerId, partySize } of candidates) {
+      const tables = await readAvailableTables(queries, bookingDate, slotId);
+      if (countAvailableSeats(tables) < partySize) continue;
+
+      await queries.runAsync(
+        `UPDATE waiting_list_requests
+         SET status = 'offered', offer_deadline = ?
+         WHERE id = ?`,
+        [new Date(deadline).toISOString(), id],
+      );
+
+      for (const allocation of allocateTables(tables, partySize)) {
+        await queries.runAsync(
+          `INSERT INTO waiting_list_table_allocations
+             (request_id, table_id, seats_reserved)
+           VALUES (?, ?, ?)`,
+          [id, allocation.tableId, allocation.seatsReserved],
+        );
+      }
+
+      // The request was just updated in this transaction, so it exists.
+      offers.push(
+        /** @type {WaitingListRequest} */ (
+          await readRequest(queries, id, hikerId)
+        ),
+      );
+    }
+
+    return offers;
+  });
 }
 
 /**
