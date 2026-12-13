@@ -115,11 +115,14 @@
  * Table occupancy details for a specific slot.
  * A table that is no longer assigned is listed while it still holds
  * confirmed allocations; it has no configured or remaining seats.
+ * Held seats are kept for pending waiting-list offers, so they are neither
+ * booked nor remaining.
  *
  * @typedef {DiningTableDTO & {
  *   isAssigned: boolean,
  *   configuredSeats: number,
  *   bookedSeats: number,
+ *   heldSeats?: number,
  *   remainingSeats: number
  * }} TableOccupancyDTO
  */

@@ -91,3 +91,19 @@ export function getBookingDeadline(bookingDate, startTime) {
 export function getBookingEditDeadline(bookingDate, startTime) {
   return getMealStartTimestamp(bookingDate, startTime) - 48 * 60 * 60 * 1000;
 }
+
+/**
+ * Returns the deadline to accept a waiting-list offer.
+ *
+ * @param {string} bookingDate
+ * @param {string} startTime
+ * @param {number} offeredAt - Timestamp of the offer.
+ * @returns {number}
+ */
+export function getWaitingListOfferDeadline(bookingDate, startTime, offeredAt) {
+  // [REQUIREMENT] MH-16: Hikers have 6 hours to accept an offer, but no later than the beginning of the slot.
+  return Math.min(
+    offeredAt + 6 * 60 * 60 * 1000,
+    getMealStartTimestamp(bookingDate, startTime),
+  );
+}

@@ -1,5 +1,6 @@
 import { getMealStartTimestamp } from "../services/booking-time.js";
 import { withTransaction } from "../db.js";
+import { ACTIVE_HOLD_CONDITION, readHeldSeats } from "./booking-dao.js";
 
 /**
  * API data types used to configure meal slots and dining tables.
@@ -57,11 +58,14 @@ export class DuplicateNameError extends Error {
 }
 
 /**
- * Reports configuration changes that would invalidate confirmed bookings.
+ * Reports configuration changes that would invalidate confirmed bookings or
+ * the seats held by pending waiting-list offers.
  */
 export class CapacityConflictError extends Error {
   constructor() {
-    super("This change conflicts with existing confirmed bookings.");
+    super(
+      "This change conflicts with existing confirmed bookings or pending waiting-list offers.",
+    );
 
     this.name = "CapacityConflictError";
     this.code = "CAPACITY_CONFLICT";
@@ -546,7 +550,8 @@ export async function getMealSlotCapacity(slotId) {
 
 /**
  * Reads occupancy using an already open transaction.
- * Counts booked seats from confirmed allocations and returns remaining capacity.
+ * Counts booked seats from confirmed allocations and held seats from pending
+ * waiting-list offers, and returns remaining capacity.
  * Inactive tables are shown but do not contribute to configured capacity.
  * Returns null if the slot is not scheduled on the booking date.
  *
@@ -604,6 +609,14 @@ async function readMealSlotOccupancy(
     [slotId, bookingDate, slotId],
   );
 
+  // A table cannot leave the slot while an offer holds its seats, so the
+  // tables above include every held one.
+  const heldSeatsByTable = new Map(
+    (await readHeldSeats({ allAsync }, bookingDate, slotId)).map(
+      ({ tableId, seatsReserved }) => [tableId, seatsReserved],
+    ),
+  );
+
   /** @type {import('../models/models.js').TableOccupancyDTO[]} */
   const occupancyTables = tables.map(({ isAssigned, bookedSeats, ...table }) => {
     const normalized = normalizeDiningTable(table);
@@ -612,12 +625,16 @@ async function readMealSlotOccupancy(
     const configuredSeats =
       isAssigned && normalized.isActive ? normalized.seatCount : 0;
 
+    // [REQUIREMENT] MH-16: Seats held by a pending offer are not remaining capacity.
+    const heldSeats = heldSeatsByTable.get(normalized.id) ?? 0;
+
     return {
       ...normalized,
       isAssigned: Boolean(isAssigned),
       configuredSeats,
       bookedSeats,
-      remainingSeats: Math.max(0, configuredSeats - bookedSeats),
+      heldSeats,
+      remainingSeats: Math.max(0, configuredSeats - bookedSeats - heldSeats),
     };
   });
 
@@ -1189,6 +1206,19 @@ export async function updateMealSlot(
       }
     }
 
+    // [REQUIREMENT] MH-16: A pending offer keeps its date, times and seats until its deadline.
+    if (dateChanged || timesChanged || isBeingDeactivated) {
+      const heldSeats = await readHeldSeats(
+        { allAsync },
+        existingSlot.slotDate,
+        slotId,
+      );
+
+      if (heldSeats.length > 0) {
+        throw new CapacityConflictError();
+      }
+    }
+
     // Reject a duplicate while allowing the slot to retain its own values.
     await assertMealSlotAvailable(
       getAsync,
@@ -1277,17 +1307,35 @@ export async function updateDiningTable(
 
     // Reject capacity reductions below the seats already reserved per slot.
     // Deactivation is checked as a proposed capacity of zero.
+    // [REQUIREMENT] MH-16: Bookings and pending offers sharing the table count together.
     const conflict = await getAsync(
       `SELECT 1
-      FROM booking_table_allocations AS a
-      JOIN bookings AS b ON b.id = a.booking_id
-      WHERE a.table_id = ?
-        AND b.status = 'confirmed'
-        AND b.booking_date >= ?
-      GROUP BY b.booking_date, b.slot_id
-      HAVING SUM(a.seats_reserved) > ?
+      FROM (
+        SELECT b.booking_date AS bookingDate,
+               b.slot_id AS slotId,
+               a.seats_reserved AS seatsReserved
+        FROM booking_table_allocations AS a
+        JOIN bookings AS b ON b.id = a.booking_id
+        WHERE a.table_id = ?
+          AND b.status = 'confirmed'
+          AND b.booking_date >= ?
+        UNION ALL
+        SELECT r.booking_date, r.slot_id, a.seats_reserved
+        FROM waiting_list_table_allocations AS a
+        JOIN waiting_list_requests AS r ON r.id = a.request_id
+        WHERE a.table_id = ?
+          AND ${ACTIVE_HOLD_CONDITION}
+      )
+      GROUP BY bookingDate, slotId
+      HAVING SUM(seatsReserved) > ?
       LIMIT 1`,
-      [tableId, getTodayInHutTimeZone(), isActive ? seatCount : 0],
+      [
+        tableId,
+        getTodayInHutTimeZone(),
+        tableId,
+        new Date().toISOString(),
+        isActive ? seatCount : 0,
+      ],
     );
 
     if (conflict) {
@@ -1420,7 +1468,13 @@ export async function setMealSlotTables(slotId, tableIds) {
       [slotId, getTodayInHutTimeZone(), ...uniqueTableIds],
     );
 
-    if (conflict) {
+    // [REQUIREMENT] MH-16: A table cannot be removed while a pending offer holds its seats.
+    const heldSeats = await readHeldSeats(queries, slot.slotDate, slotId);
+    const removesHeldTable = heldSeats.some(
+      ({ tableId }) => !uniqueTableIds.includes(tableId),
+    );
+
+    if (conflict || removesHeldTable) {
       throw new CapacityConflictError();
     }
 

@@ -5,7 +5,6 @@ import {
 import { BookingError } from "../dao/booking-dao.js";
 import {
   createWaitingListRequest,
-  listActiveWaitingListHolds,
   listWaitingListRequests,
   withdrawWaitingListRequest,
 } from "../dao/waiting-list-dao.js";
@@ -22,33 +21,6 @@ function validateId(value, label) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
     throw new BookingError("INVALID_BOOKING", `A valid ${label} is required.`);
   }
-}
-
-/**
- * Checks whether current free seats can accommodate a party after accounting
- * for any unexpired offers already holding table seats.
- *
- * @param {{ tables: { id: number, availableSeats: number }[] }} availability
- * @param {{ tableId: number, seatsReserved: number }[]} holds
- * @param {number} partySize
- */
-function canAccommodateParty(availability, holds, partySize) {
-  const heldByTable = new Map(
-    holds.map(({ tableId, seatsReserved }) => [tableId, seatsReserved]),
-  );
-  const availableSeats = availability.tables
-    .map(
-      ({ id, availableSeats: freeSeats }) =>
-        Math.max(0, freeSeats - (heldByTable.get(id) ?? 0)),
-    )
-    .sort((a, b) => b - a);
-
-  let seats = 0;
-  for (const freeSeats of availableSeats) {
-    seats += freeSeats;
-    if (seats >= partySize) return true;
-  }
-  return false;
 }
 
 /**
@@ -86,8 +58,8 @@ export async function joinWaitingList({
     );
   }
 
-  const holds = await listActiveWaitingListHolds(bookingDate, slotId);
-  if (canAccommodateParty(availability, holds, partySize)) {
+  // The available seats already exclude those held by pending offers.
+  if (availability.totalAvailableSeats >= partySize) {
     throw new BookingError(
       "WAITING_LIST_NOT_NEEDED",
       "There are still enough seats available for this party.",

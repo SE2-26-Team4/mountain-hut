@@ -591,3 +591,99 @@ describe('capacity changes preserve confirmed bookings', () => {
     });
   });
 });
+
+// [REQUIREMENT] MH-16: While an acceptance is pending, the offered seats stay reserved.
+describe('capacity changes preserve pending waiting-list offers', () => {
+  const pendingDeadline = '2030-01-02T05:30:00.000Z';
+
+  /** Holds seats at the primary table; the slot cleanup deletes the request. */
+  async function addOffer(seats, deadline = pendingDeadline) {
+    const request = await runAsync(
+      `INSERT INTO waiting_list_requests (
+         hiker_id, booking_date, slot_id, party_size,
+         request_order, status, offer_deadline
+       )
+       VALUES (?, ?, ?, ?, 1, 'offered', ?)`,
+      [userId, slot.slotDate, slot.id, seats, deadline],
+    );
+
+    await runAsync(
+      `INSERT INTO waiting_list_table_allocations (
+         request_id, table_id, seats_reserved
+       )
+       VALUES (?, ?, ?)`,
+      [request.lastID, table.id, seats],
+    );
+  }
+
+  it('counts held and booked seats together when reducing a table', async () => {
+    await addBooking(3);
+    await addOffer(3);
+
+    await expect(changeTable(5)).rejects.toMatchObject({
+      code: 'CAPACITY_CONFLICT',
+      message:
+        'This change conflicts with existing confirmed bookings or pending waiting-list offers.',
+    });
+    await expect(changeTable(6)).resolves.toMatchObject({ seatCount: 6 });
+  });
+
+  it('does not add held seats to bookings of another slot', async () => {
+    await addBooking(4, '2030-01-04');
+    await addOffer(4);
+
+    await expect(changeTable(4)).resolves.toMatchObject({ seatCount: 4 });
+  });
+
+  it('rejects deactivating a table with held seats', async () => {
+    await addOffer(2);
+
+    await expect(changeTable(8, false)).rejects.toBeInstanceOf(
+      CapacityConflictError,
+    );
+  });
+
+  it('rejects removing a table with held seats but allows removing others', async () => {
+    await addOffer(2);
+
+    for (const tableIds of [[], [spareTable.id]]) {
+      await expect(
+        setMealSlotTables(slot.id, tableIds),
+      ).rejects.toBeInstanceOf(CapacityConflictError);
+    }
+    expect((await getMealSlotCapacity(slot.id)).tables).toHaveLength(2);
+
+    await expect(
+      setMealSlotTables(slot.id, [table.id]),
+    ).resolves.toMatchObject({ totalSeatCapacity: 8 });
+  });
+
+  it.each([
+    ['date', { slotDate: '2030-01-04' }],
+    ['start time', { startTime: '11:30' }],
+    ['end time', { endTime: '13:30' }],
+    ['active status', { isActive: false }],
+  ])('rejects changing the %s of a slot with a pending offer', async (_field, change) => {
+    await addOffer(2);
+
+    await expect(
+      updateMealSlot(slot.id, { ...slot, ...change }),
+    ).rejects.toBeInstanceOf(CapacityConflictError);
+    await expect(
+      updateMealSlot(slot.id, { ...slot, name: `${slot.name} renamed` }),
+    ).resolves.toMatchObject({ name: `${slot.name} renamed` });
+  });
+
+  it('ignores an offer whose deadline has passed', async () => {
+    // The current time is the first instant at which the hold is over.
+    await addOffer(8, '2030-01-01T23:30:00.000Z');
+
+    await expect(changeTable(1)).resolves.toMatchObject({ seatCount: 1 });
+    await expect(
+      setMealSlotTables(slot.id, [spareTable.id]),
+    ).resolves.toMatchObject({ totalSeatCapacity: 4 });
+    await expect(
+      updateMealSlot(slot.id, { ...slot, startTime: '11:30' }),
+    ).resolves.toMatchObject({ startTime: '11:30' });
+  });
+});

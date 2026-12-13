@@ -1,12 +1,36 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
+  allAsync,
   getAsync,
   initializeDatabase,
   runAsync,
 } from "../../db.js";
 import {
+  cancelBooking,
+  createBooking,
+  createStaffBooking,
+  updateStaffBookingDetails,
+} from "../../dao/booking-dao.js";
+import {
+  createDiningTable,
+  createMealSlot,
+  getMealSlotOccupancy,
+  setMealSlotTables,
+  updateMealSlot,
+} from "../../dao/capacity-dao.js";
+import {
+  createWaitingListOffers,
   createWaitingListRequest,
   listActiveWaitingListHolds,
   listWaitingListRequests,
@@ -17,6 +41,10 @@ import {
   joinWaitingList,
   withdrawFromWaitingList,
 } from "../../services/waiting-list-service.js";
+import {
+  getMealSlotAvailability,
+  updateBookingByStaff,
+} from "../../services/booking-service.js";
 import { hashPassword } from "../../services/password.js";
 
 const suffix = randomUUID();
@@ -215,5 +243,415 @@ describe("waiting-list persistence", () => {
        WHERE booking_id = ?`,
       [bookingId],
     );
+  });
+});
+
+describe("waiting-list offers", () => {
+  const offerDate = "2097-06-17";
+
+  // The service starts at 12:00 in Rome, which is 10:00 UTC in June.
+  const offeredAt = "2097-06-10T08:00:00.000Z";
+  const sixHoursLater = "2097-06-10T14:00:00.000Z";
+
+  let slot;
+  let tables;
+  let hikerIds;
+
+  /** Registers a hiker, who is removed at the end of the test. */
+  async function addHiker(name) {
+    const { lastID } = await runAsync(
+      `INSERT INTO users (full_name, email, password_hash, role)
+       VALUES (?, ?, 'unused-test-hash', 'hiker')`,
+      [name, `${name.toLowerCase()}-${randomUUID()}@example.com`],
+    );
+    hikerIds.push(lastID);
+    return lastID;
+  }
+
+  /** Creates the tables of the slot, in ascending ID order. */
+  async function assignTables(...seatCounts) {
+    for (const seatCount of seatCounts) {
+      tables.push(
+        await createDiningTable({
+          name: `Offer table ${randomUUID()}`,
+          seatCount,
+        }),
+      );
+    }
+    await setMealSlotTables(
+      slot.id,
+      tables.map((table) => table.id),
+    );
+  }
+
+  /** Books seats through the normal booking flow. */
+  async function book(partySize, hiker) {
+    return createBooking({
+      hikerId: hiker ?? (await addHiker("Guest")),
+      bookingDate: offerDate,
+      slotId: slot.id,
+      partySize,
+      dietaryRequirements: "",
+    });
+  }
+
+  /** Adds one waiting request per party, in the given order. */
+  async function queue(parties) {
+    const requests = {};
+    for (const [name, partySize] of Object.entries(parties)) {
+      requests[name] = await createWaitingListRequest({
+        hikerId: await addHiker(name),
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize,
+        dietaryRequirements: "",
+      });
+    }
+    return requests;
+  }
+
+  const offer = () => createWaitingListOffers(offerDate, slot.id);
+
+  const statusOf = async (request) =>
+    (
+      await getAsync("SELECT status FROM waiting_list_requests WHERE id = ?", [
+        request.id,
+      ])
+    ).status;
+
+  beforeEach(async () => {
+    // Mock only Date, leaving database timers unaffected.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(offeredAt));
+
+    tables = [];
+    hikerIds = [];
+    slot = await createMealSlot({
+      slotDate: offerDate,
+      name: `Offer slot ${randomUUID()}`,
+      startTime: "12:00",
+      endTime: "14:00",
+    });
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+
+    // Requests and their holds are deleted together with the slot.
+    await runAsync(
+      `DELETE FROM booking_table_allocations
+       WHERE booking_id IN (SELECT id FROM bookings WHERE slot_id = ?)`,
+      [slot.id],
+    );
+    await runAsync("DELETE FROM bookings WHERE slot_id = ?", [slot.id]);
+    await runAsync("DELETE FROM slot_tables WHERE slot_id = ?", [slot.id]);
+    await runAsync("DELETE FROM meal_slots WHERE id = ?", [slot.id]);
+    for (const table of tables) {
+      await runAsync("DELETE FROM dining_tables WHERE id = ?", [table.id]);
+    }
+    for (const id of hikerIds) {
+      await runAsync("DELETE FROM users WHERE id = ?", [id]);
+    }
+  });
+
+  // [REQUIREMENT] MH-16: With 4 new seats the system selects Mary, who asked before Piter.
+  it("offers the seats to the largest party that fits and to the earliest one in a tie", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    const { John, Jenny, Mary, Piter } = await queue({
+      John: 2,
+      Jenny: 3,
+      Mary: 4,
+      Piter: 4,
+    });
+
+    // Joining holds no seats, and a full slot has nothing to offer.
+    expect(await offer()).toEqual([]);
+
+    await cancelBooking(booking.id);
+
+    expect(await offer()).toEqual([
+      {
+        ...Mary,
+        status: "offered",
+        offerDeadline: sixHoursLater,
+        allocations: [
+          {
+            tableId: tables[0].id,
+            tableName: tables[0].name,
+            seatsReserved: 4,
+          },
+        ],
+      },
+    ]);
+    expect(await getWaitingListRequests(Mary.hikerId)).toMatchObject([
+      { id: Mary.id, status: "offered", offerDeadline: sixHoursLater },
+    ]);
+
+    for (const request of [John, Jenny, Piter]) {
+      expect(await statusOf(request)).toBe("waiting");
+    }
+
+    // Processing the slot again neither repeats nor replaces the offer.
+    expect(await offer()).toEqual([]);
+
+    // Once Mary leaves, the seats go to Piter.
+    await withdrawWaitingListRequest(Mary.hikerId, Mary.id);
+    expect(await offer()).toMatchObject([
+      { id: Piter.id, status: "offered" },
+    ]);
+  });
+
+  it("skips the parties that are too large for the free seats", async () => {
+    await assignTables(4);
+    await book(1);
+    const booking = await book(3);
+    const { Jenny } = await queue({ John: 2, Jenny: 3, Mary: 4 });
+
+    await cancelBooking(booking.id);
+
+    expect(await offer()).toMatchObject([
+      { id: Jenny.id, allocations: [{ seatsReserved: 3 }] },
+    ]);
+  });
+
+  it("keeps several offers pending while another party fits", async () => {
+    await assignTables(4, 2);
+    const booking = await book(6);
+    const { John, Jenny, Mary, Piter } = await queue({
+      John: 2,
+      Jenny: 3,
+      Mary: 4,
+      Piter: 4,
+    });
+
+    await cancelBooking(booking.id);
+
+    expect(await offer()).toMatchObject([
+      {
+        id: Mary.id,
+        allocations: [{ tableId: tables[0].id, seatsReserved: 4 }],
+      },
+      {
+        id: John.id,
+        allocations: [{ tableId: tables[1].id, seatsReserved: 2 }],
+      },
+    ]);
+    expect(await statusOf(Jenny)).toBe("waiting");
+    expect(await statusOf(Piter)).toBe("waiting");
+    expect(await listActiveWaitingListHolds(offerDate, slot.id)).toEqual([
+      { tableId: tables[0].id, seatsReserved: 4 },
+      { tableId: tables[1].id, seatsReserved: 2 },
+    ]);
+  });
+
+  it("splits a held party across tables with the booking rules", async () => {
+    await assignTables(2, 3);
+    const booking = await book(5);
+    const { Mary } = await queue({ Mary: 4 });
+
+    await cancelBooking(booking.id);
+
+    expect(await offer()).toMatchObject([
+      {
+        id: Mary.id,
+        allocations: [
+          { tableId: tables[0].id, seatsReserved: 1 },
+          { tableId: tables[1].id, seatsReserved: 3 },
+        ],
+      },
+    ]);
+  });
+
+  it("does not hold seats for a hiker who has booked the meal in the meantime", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    const { Jenny, Mary } = await queue({ Jenny: 2, Mary: 3 });
+
+    await cancelBooking(booking.id);
+    await book(1, Mary.hikerId);
+
+    expect(await offer()).toMatchObject([{ id: Jenny.id }]);
+    expect(await statusOf(Mary)).toBe("waiting");
+  });
+
+  it("keeps the offered seats away from other bookings and requests", async () => {
+    await assignTables(6);
+    const ownBooking = await book(1);
+    const booking = await book(5);
+    await queue({ Mary: 3 });
+
+    await cancelBooking(booking.id);
+    await offer();
+
+    // Six seats: one booked, three held and two free.
+    const availability = await getMealSlotAvailability(offerDate, slot.id);
+    expect(availability).toMatchObject({
+      totalAvailableSeats: 2,
+      tables: [{ reservedSeats: 4, availableSeats: 2 }],
+    });
+    expect(await getMealSlotOccupancy(offerDate, slot.id)).toMatchObject({
+      totalBookedSeats: 1,
+      totalRemainingSeats: 2,
+      tables: [{ bookedSeats: 1, heldSeats: 3, remainingSeats: 2 }],
+    });
+
+    await expect(book(3)).rejects.toMatchObject({ code: "NO_AVAILABILITY" });
+    await expect(
+      createStaffBooking({
+        hiker: { existingHikerId: await addHiker("Walkin") },
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize: 3,
+        dietaryRequirements: "",
+      }),
+    ).rejects.toMatchObject({ code: "NO_AVAILABILITY" });
+
+    // A confirmed booking can only grow into the two free seats.
+    await expect(
+      updateStaffBookingDetails(ownBooking.id, {
+        partySize: 4,
+        dietaryRequirements: "",
+      }),
+    ).rejects.toMatchObject({ code: "NO_AVAILABILITY" });
+    await expect(
+      updateBookingByStaff(ownBooking.id, {
+        partySize: 4,
+        dietaryRequirements: "",
+        allocations: [{ tableId: tables[0].id, seatsReserved: 4 }],
+      }),
+    ).rejects.toMatchObject({
+      code: "NO_AVAILABILITY",
+      message: `Table ${tables[0].name} has only 3 available seats.`,
+    });
+
+    // The held seats are subtracted once: a party of two can still book.
+    const requestFor = async (partySize) =>
+      joinWaitingList({
+        hikerId: await addHiker("Late"),
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize,
+      });
+    await expect(requestFor(2)).rejects.toMatchObject({
+      code: "WAITING_LIST_NOT_NEEDED",
+    });
+    await expect(requestFor(3)).resolves.toMatchObject({ status: "waiting" });
+    await expect(book(2)).resolves.toMatchObject({ status: "confirmed" });
+  });
+
+  it("rechecks the free seats when saving a request", async () => {
+    await assignTables(4);
+    await book(3);
+
+    // The service check can be outdated, so the DAO repeats it.
+    await expect(queue({ John: 1 })).rejects.toMatchObject({
+      code: "WAITING_LIST_NOT_NEEDED",
+    });
+    await expect(queue({ Jenny: 2 })).resolves.toMatchObject({
+      Jenny: { status: "waiting" },
+    });
+  });
+
+  it("assigns the same seats only once to concurrent offers and bookings", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    await queue({ Mary: 4, Piter: 4 });
+    await cancelBooking(booking.id);
+    const guest = await addHiker("Guest");
+
+    const [firstOffers, secondOffers, competingBooking] =
+      await Promise.allSettled([offer(), offer(), book(4, guest)]);
+
+    expect(firstOffers.value).toHaveLength(1);
+    expect(secondOffers.value).toEqual([]);
+    expect(competingBooking.reason).toMatchObject({ code: "NO_AVAILABILITY" });
+  });
+
+  it("makes no offer when a concurrent booking takes the seats first", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    const { Mary } = await queue({ Mary: 4 });
+    await cancelBooking(booking.id);
+    const guest = await addHiker("Guest");
+
+    const [competingBooking, offers] = await Promise.all([
+      book(4, guest),
+      offer(),
+    ]);
+
+    expect(competingBooking.status).toBe("confirmed");
+    expect(offers).toEqual([]);
+    expect(await statusOf(Mary)).toBe("waiting");
+  });
+
+  it("saves neither the offer nor its hold when the transaction fails", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    const { Mary } = await queue({ Mary: 4 });
+    await cancelBooking(booking.id);
+
+    await runAsync(`CREATE TRIGGER fail_offer_hold
+      BEFORE INSERT ON waiting_list_table_allocations
+      BEGIN SELECT RAISE(ABORT, 'hold not saved'); END`);
+    try {
+      await expect(offer()).rejects.toThrow("hold not saved");
+    } finally {
+      await runAsync("DROP TRIGGER fail_offer_hold");
+    }
+
+    expect(
+      await allAsync(
+        `SELECT r.status, r.offer_deadline, a.table_id
+         FROM waiting_list_requests AS r
+         LEFT JOIN waiting_list_table_allocations AS a ON a.request_id = r.id
+         WHERE r.id = ?`,
+        [Mary.id],
+      ),
+    ).toEqual([{ status: "waiting", offer_deadline: null, table_id: null }]);
+  });
+
+  it("frees the held seats exactly at the offer deadline", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    await queue({ Mary: 4 });
+    await cancelBooking(booking.id);
+    await offer();
+
+    vi.setSystemTime(Date.parse(sixHoursLater) - 1);
+    await expect(book(1)).rejects.toMatchObject({ code: "NO_AVAILABILITY" });
+
+    vi.setSystemTime(Date.parse(sixHoursLater));
+    await expect(book(4)).resolves.toMatchObject({ status: "confirmed" });
+  });
+
+  it("limits the offer to the meal start and makes none afterwards", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    const { Mary, Piter } = await queue({ Mary: 4, Piter: 4 });
+    await cancelBooking(booking.id);
+
+    vi.setSystemTime(new Date("2097-06-17T09:59:00Z"));
+    expect(await offer()).toMatchObject([
+      { id: Mary.id, offerDeadline: "2097-06-17T10:00:00.000Z" },
+    ]);
+
+    // Mary's hold is over, but the service has started.
+    vi.setSystemTime(new Date("2097-06-17T10:00:00Z"));
+    expect(await offer()).toEqual([]);
+    expect(await statusOf(Piter)).toBe("waiting");
+  });
+
+  it("makes no offer for a closed slot or for another date", async () => {
+    await assignTables(4);
+    const booking = await book(4);
+    const { Mary } = await queue({ Mary: 4 });
+    await cancelBooking(booking.id);
+
+    expect(await createWaitingListOffers("2097-06-18", slot.id)).toEqual([]);
+
+    await updateMealSlot(slot.id, { ...slot, isActive: false });
+    expect(await offer()).toEqual([]);
+    expect(await statusOf(Mary)).toBe("waiting");
   });
 });

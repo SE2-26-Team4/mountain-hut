@@ -4,6 +4,7 @@ import {
   getBookingDeadline,
   getMealEndTimestamp,
   getMealStartTimestamp,
+  getWaitingListOfferDeadline,
 } from "../../services/booking-time.js";
 
 // Staff bookings close at the start of the meal service.
@@ -31,6 +32,21 @@ describe("meal service start time", () => {
     expect(
       new Date(getMealEndTimestamp("2026-11-11", "14:00")).toISOString(),
     ).toBe("2026-11-11T13:00:00.000Z");
+  });
+
+  // [REQUIREMENT] MH-16: Hikers have 6 hours to accept an offer, but no later than the beginning of the slot.
+  it.each([
+    ["six hours after the offer", "2026-11-11T04:59:00Z", "2026-11-11T10:59:00Z"],
+    ["both limits together", "2026-11-11T05:00:00Z", "2026-11-11T11:00:00Z"],
+    ["the meal start when it is closer", "2026-11-11T09:00:00Z", "2026-11-11T11:00:00Z"],
+  ])("closes a waiting-list offer at %s", (_limit, offeredAt, expected) => {
+    expect(
+      getWaitingListOfferDeadline(
+        "2026-11-11",
+        "12:00",
+        Date.parse(offeredAt),
+      ),
+    ).toBe(Date.parse(expected));
   });
 
   it("rejects a start time skipped by daylight saving time", () => {
