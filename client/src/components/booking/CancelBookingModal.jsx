@@ -17,7 +17,9 @@ import ModalActionError from "../common/ModalActionError.jsx";
  * @param {boolean} props.show
  * @param {Pick<BookingDTO, "id" | "bookingDate" | "slotName" | "slotStartTime" | "slotEndTime" | "partySize"> | null} props.booking
  * @param {string} [props.hikerName]
+ * @param {string | null} [props.hikerEmail]
  * @param {import("react").ReactNode} [props.children]
+ * @param {import("react").ReactNode} [props.confirmationFields]
  * @param {boolean} props.isCancelling
  * @param {string} props.errorMessage
  * @param {() => void} [props.onConfirm]
@@ -28,7 +30,9 @@ export default function CancelBookingModal({
   show,
   booking,
   hikerName,
+  hikerEmail,
   children,
+  confirmationFields,
   isCancelling,
   errorMessage,
   onConfirm,
@@ -37,6 +41,10 @@ export default function CancelBookingModal({
 }) {
   const isStaff = hikerName !== undefined;
   const bookingLabel = isStaff ? "reservation" : "booking";
+  const email = hikerEmail?.trim();
+  const staffEmailMessage = email
+    ? `The system will attempt to send a cancellation email to ${email}.`
+    : "No cancellation email will be sent because the hiker has no email address.";
 
   const handleHide = () => {
     if (!isCancelling) onHide();
@@ -105,9 +113,11 @@ export default function CancelBookingModal({
               </dl>
             )}
 
+            {confirmationFields}
+
             <p className="text-secondary mb-0">
               {isStaff
-                ? "The seats will be released. A cancellation email will be attempted if the hiker has an email address."
+                ? `The seats will be released. ${staffEmailMessage}`
                 : "Your seats will be released for other guests and you will receive a cancellation email."}
               {" "}This action cannot be undone.
             </p>
