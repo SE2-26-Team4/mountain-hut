@@ -77,6 +77,7 @@ export default function StaffReservationsPage() {
             </div>
             <StaffReservations
               key={search}
+              isWarden={user.role === "warden"}
               onSessionExpired={handleSessionExpired}
               initialDate={initialDate}
               initialSlotId={initialSlotId}

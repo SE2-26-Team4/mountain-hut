@@ -128,7 +128,6 @@ it.each([
       ).toBeTruthy();
 
       const scroll = HTMLElement.prototype.scrollIntoView;
-
       await waitFor(() => {
         expect(matchMedia).toHaveBeenCalledWith(
           "(prefers-reduced-motion: reduce)",
@@ -137,7 +136,7 @@ it.each([
         expect(
           scroll.mock.contexts
             .at(-1)
-            .classList.contains("mh-booking-availability-anchor"),
+            ?.classList.contains("mh-booking-availability-anchor"),
         ).toBe(true);
       });
     } finally {
