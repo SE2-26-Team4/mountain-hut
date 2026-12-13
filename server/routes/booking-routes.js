@@ -100,13 +100,13 @@ function asyncRoute(handler) {
  *
  * @param {{ full_name: string, email: string | null }} hiker
  * @param {BookingDTO} booking
- * @param {{ isEdit?: boolean, isCancellation?: boolean }} [options]
+ * @param {{ isEdit?: boolean, isCancellation?: boolean, cancellationRequestedBy?: "hiker" | "mountain_hut" }} [options]
  * @returns {Promise<boolean>} True when the sending service accepted the email.
  */
 async function sendBookingConfirmation(
   hiker,
   booking,
-  { isEdit = false, isCancellation = false } = {},
+  { isEdit = false, isCancellation = false, cancellationRequestedBy } = {},
 ) {
   const recipient = hiker.email;
 
@@ -145,6 +145,7 @@ async function sendBookingConfirmation(
     const email = buildBookingConfirmationEmail({
       isEdit,
       isCancellation,
+      cancellationRequestedBy,
       hasPublishedMenu: menu !== null,
       hiker: { full_name: hiker.full_name, email: recipient },
       booking,
@@ -812,6 +813,15 @@ router.delete(
       );
     }
 
+    const cancellationRequestedBy = req.body?.requestedBy;
+    if (
+      cancellationRequestedBy !== undefined &&
+      cancellationRequestedBy !== "hiker" &&
+      cancellationRequestedBy !== "mountain_hut"
+    ) {
+      throw new BookingError("INVALID_BOOKING", "Choose who requested the cancellation.");
+    }
+
     // Omitting the owner restriction is safe only behind the warden guard.
     const booking = await cancelBooking(bookingId);
     if (!booking) {
@@ -848,7 +858,7 @@ router.delete(
     const emailSent = await sendBookingConfirmation(
       { full_name: reservation.hikerName, email: reservation.hikerEmail },
       booking,
-      { isCancellation: true },
+      { isCancellation: true, cancellationRequestedBy },
     );
     return res.status(200).json({
       booking,

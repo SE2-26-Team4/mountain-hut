@@ -203,7 +203,7 @@ function LoginForm({
 
       {area === "hiker" && (
         <p className="mh-staff-login-prompt">
-          Are you an employee? <Link to="/staff/login">Log in here</Link>
+          Are you a staff member? <Link to="/staff/login">Log in here</Link>
         </p>
       )}
 
