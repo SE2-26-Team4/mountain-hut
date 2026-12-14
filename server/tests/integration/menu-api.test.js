@@ -1183,6 +1183,7 @@ describe("menu edit notifications", () => {
     expect(unchanged.body.notificationRecipients).toEqual([]);
     expect(emailMocks.send).toHaveBeenCalledTimes(1);
     expect(emailMocks.send.mock.calls[0][0].subject).toContain("Menu available");
+    expect(emailMocks.send.mock.calls[0][0].text).toContain("Menu type: Set menu");
 
     const changed = await employeeAgent.put(menuPath(slotId)).send({
       ...payload,
@@ -1195,6 +1196,8 @@ describe("menu edit notifications", () => {
     expect(changed.body.emailOutcomes).toEqual({ ...noEmails, accepted: 1 });
     expect(emailMocks.send).toHaveBeenCalledTimes(2);
     expect(emailMocks.send.mock.calls[1][0].subject).toContain("Menu updated");
+    expect(emailMocks.send.mock.calls[1][0].text).toContain("Menu type: À la carte");
+    expect(emailMocks.send.mock.calls[1][0].html).toContain("À la carte");
   });
 
   it("emails each confirmed reservation the updated menu with its reference and meal slot", async () => {
