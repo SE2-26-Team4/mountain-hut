@@ -14,13 +14,11 @@ import {
   requireStaff,
   requireWarden,
 } from "../middleware/require-role.js";
-import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
-import { buildBookingConfirmationEmail } from "../services/booking-confirmation-content.js";
 import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
+import { sendBookingConfirmation } from "../services/booking-notification-service.js";
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
 import { isValidCalendarDate } from "../services/date-validation.js";
 import { isValidEmailFormat } from "../services/email-validation.js";
-import { getMenuForSlot } from "../services/menu-service.js";
 import {
   createBookingByStaff,
   createBookingForHiker,
@@ -39,39 +37,6 @@ import { generateInitialPassword, hashPassword } from "../services/password.js";
  * @typedef {import('../models/models.js').BookingDTO} BookingDTO
  */
 
-/** @param {string} [saved] */
-function dietaryRequirementsForEmail(saved = "") {
-  if (!saved) return [];
-
-  try {
-    const entries = JSON.parse(saved);
-
-    if (
-      Array.isArray(entries) &&
-      entries.every(
-        (entry) =>
-          typeof entry?.description === "string" &&
-          typeof entry?.hasAllergies === "boolean",
-      )
-    ) {
-      return entries.map(({ description, hasAllergies }, index) => ({
-        description,
-        hasAllergies,
-        label: `Dietary requirement · Guest ${index + 1}`,
-      }));
-    }
-  } catch {
-    // Fall back to the stored text if the list cannot be parsed.
-  }
-
-  return [
-    {
-      hasAllergies: false,
-      description: `Dietary requirements:\n${saved}`,
-    },
-  ];
-}
-
 // Group booking endpoints and their error handler in a dedicated router.
 const router = express.Router();
 
@@ -89,96 +54,6 @@ function asyncRoute(handler) {
   return (req, res, next) => {
     Promise.resolve(handler(req, res, next)).catch(next);
   };
-}
-
-/**
- * Sends the confirmation email for a booking that has already been saved
- * or cancelled.
- * Delivery failures are logged and never undo a valid booking or
- * encourage the client to submit it again.
- * Hikers without an email (temporary hikers) receive no confirmation.
- *
- * @param {{ full_name: string, email: string | null }} hiker
- * @param {BookingDTO} booking
- * @param {{ isEdit?: boolean, isCancellation?: boolean, cancellationRequestedBy?: "hiker" | "mountain_hut" }} [options]
- * @returns {Promise<boolean>} True when the sending service accepted the email.
- */
-async function sendBookingConfirmation(
-  hiker,
-  booking,
-  { isEdit = false, isCancellation = false, cancellationRequestedBy } = {},
-) {
-  const recipient = hiker.email;
-
-  if (!recipient) {
-    return false;
-  }
-
-  try {
-    // Load slot details and table names for the confirmation message.
-    const [mealSlots, tables] = await Promise.all([
-      getMealSlots(),
-      getDiningTables(),
-    ]);
-
-    const mealSlot = mealSlots.find((slot) => slot.id === booking.slotId);
-
-    if (!mealSlot) {
-      throw new Error(`Meal slot ${booking.slotId} not found.`);
-    }
-
-    // Include only tables allocated to this booking.
-    const allocatedTableIds = new Set(
-      booking.allocations.map((allocation) => allocation.tableId),
-    );
-
-    // Build the confirmation using saved booking details.
-    // Include optional requests without automatically classifying them
-    // as allergies; their full description remains in the message.
-    const menu = !isEdit && !isCancellation
-      ? await getMenuForSlot(booking.slotId).catch((error) => {
-          console.error(`Could not load the menu for meal slot ${booking.slotId}:`, error);
-          return null;
-        })
-      : null;
-
-    const email = buildBookingConfirmationEmail({
-      isEdit,
-      isCancellation,
-      cancellationRequestedBy,
-      hasPublishedMenu: menu !== null,
-      hiker: { full_name: hiker.full_name, email: recipient },
-      booking,
-      mealSlot,
-      tables: tables.filter((table) => allocatedTableIds.has(table.id)),
-      requirements: [
-        ...dietaryRequirementsForEmail(booking.dietaryRequirements),
-        ...(booking.specialRequests
-          ? [
-              {
-                hasAllergies: false,
-                label: "Special requests",
-                description: booking.specialRequests,
-              },
-            ]
-          : []),
-      ],
-    });
-
-    // Report success when the sending service completes.
-    // This does not confirm that it has reached the recipient's inbox.
-    await sendBookingConfirmationEmail(email);
-
-    return true;
-  } catch (emailError) {
-    // Log email failures while preserving the successfully saved booking.
-    console.error(
-      "Booking saved, but confirmation email could not be sent:",
-      emailError,
-    );
-
-    return false;
-  }
 }
 
 /**
