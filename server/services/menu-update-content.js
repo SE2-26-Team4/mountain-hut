@@ -19,7 +19,7 @@ import {
  *   'id' | 'slotId' | 'bookingDate' | 'slotName' | 'slotStartTime' |
  *   'slotEndTime' | 'hikerName' | 'hikerEmail' | 'partySize'
  * >} reservation
- * @property {{ content: string }} menu
+ * @property {{ content: string, detailsJson?: string }} menu
  * @property {"published" | "updated"} [menuEvent]
  */
 
@@ -274,6 +274,14 @@ export function buildMenuUpdateEmail(input) {
     ["Meal service", service],
     ["Party size", reservation.partySize],
   ];
+
+  if (menu.detailsJson !== undefined) {
+    const menuDetails = JSON.parse(menu.detailsJson);
+    if (menuDetails?.type !== "Set menu" && menuDetails?.type !== "À la carte") {
+      throw new Error("The updated menu type is invalid.");
+    }
+    details.push(["Menu type", menuDetails.type]);
+  }
 
   const greeting = `Hello ${hikerName},`;
   // [REQUIREMENT] MH-14: The email gives the updated menu, so the hiker can
