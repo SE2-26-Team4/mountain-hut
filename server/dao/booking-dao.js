@@ -859,6 +859,50 @@ export async function createStaffBooking({
 }
 
 /**
+ * Reads a booking and its table allocations using an already open transaction.
+ *
+ * @param {TransactionQueries} queries
+ * @param {number} id
+ * @returns {Promise<BookingDTO | null>}
+ */
+export async function readBooking({ getAsync, allAsync }, id) {
+  // Retrieve the booking record, including its special requests.
+  /** @type {BookingRow | undefined} */
+  const booking = await getAsync(
+    `SELECT
+       id,
+       hiker_id AS hikerId,
+       booking_date AS bookingDate,
+       slot_id AS slotId,
+       party_size AS partySize,
+       dietary_requirements AS dietaryRequirements,
+       special_requests AS specialRequests,
+       status
+     FROM bookings
+     WHERE id = ?`,
+    [id],
+  );
+
+  // Report a missing booking without querying its allocations.
+  if (!booking) return null;
+
+  // Retrieve the seats assigned to each table in a stable order.
+  /** @type {BookingTableAllocationDTO[]} */
+  const allocations = await allAsync(
+    `SELECT
+       table_id AS tableId,
+       seats_reserved AS seatsReserved
+     FROM booking_table_allocations
+     WHERE booking_id = ?
+     ORDER BY table_id`,
+    [id],
+  );
+
+  // Combine the booking details and table allocations.
+  return { ...booking, allocations };
+}
+
+/**
  * Retrieves a booking together with its table allocations.
  *
  * @param {number} id
@@ -866,42 +910,7 @@ export async function createStaffBooking({
  */
 export async function getBookingById(id) {
   // Read booking details and allocations within the same transaction.
-  return withTransaction(async ({ getAsync, allAsync }) => {
-    // Retrieve the booking record, including its special requests.
-    /** @type {BookingRow | undefined} */
-    const booking = await getAsync(
-      `SELECT
-         id,
-         hiker_id AS hikerId,
-         booking_date AS bookingDate,
-         slot_id AS slotId,
-         party_size AS partySize,
-         dietary_requirements AS dietaryRequirements,
-         special_requests AS specialRequests,
-         status
-       FROM bookings
-       WHERE id = ?`,
-      [id],
-    );
-
-    // Report a missing booking without querying its allocations.
-    if (!booking) return null;
-
-    // Retrieve the seats assigned to each table in a stable order.
-    /** @type {BookingTableAllocationDTO[]} */
-    const allocations = await allAsync(
-      `SELECT
-         table_id AS tableId,
-         seats_reserved AS seatsReserved
-       FROM booking_table_allocations
-       WHERE booking_id = ?
-       ORDER BY table_id`,
-      [id],
-    );
-
-    // Combine the booking details and table allocations.
-    return { ...booking, allocations };
-  });
+  return withTransaction((queries) => readBooking(queries, id));
 }
 
 /**
