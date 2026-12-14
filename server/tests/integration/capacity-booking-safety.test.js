@@ -657,7 +657,10 @@ describe('meal slot closure', () => {
     const otherOffer = await addRequest(otherSlot, 1, 'offered');
     const sameDayOffer = await addRequest(sameDaySlot, 1, 'offered');
 
-    expect(await closeMealSlot(slot.id)).toMatchObject({ id: slot.id, isActive: false });
+    expect(await closeMealSlot(slot.id)).toMatchObject({
+      mealSlot: { id: slot.id, isActive: false },
+      cancelledBookings: [{ booking: { id: confirmedId, status: 'cancelled' } }],
+    });
     expect(await allAsync(
       'SELECT id, status FROM bookings WHERE id IN (?, ?, ?) ORDER BY id',
       [confirmedId, cancelledId, otherBookingId],
@@ -695,7 +698,9 @@ describe('meal slot closure', () => {
     expect(await listWaitingListSlots()).not.toContainEqual({
       bookingDate: slot.slotDate, slotId: slot.id,
     });
-    expect(await closeMealSlot(slot.id)).toMatchObject({ isActive: false });
+    expect(await closeMealSlot(slot.id)).toMatchObject({
+      mealSlot: { isActive: false }, cancelledBookings: [],
+    });
     expect(await closeMealSlot(Number.MAX_SAFE_INTEGER)).toBeNull();
   });
 
@@ -745,7 +750,7 @@ describe('meal slot closure', () => {
       closeMealSlot(slot.id),
     ]);
     bookingIds.push(accepted.id);
-    expect(closed).toMatchObject({ isActive: false });
+    expect(closed).toMatchObject({ mealSlot: { isActive: false } });
     expect(await getAsync('SELECT status FROM bookings WHERE id = ?', [accepted.id]))
       .toEqual({ status: 'cancelled' });
     expect(await requestState(offered)).toMatchObject({ status: 'accepted', holds: 0 });
