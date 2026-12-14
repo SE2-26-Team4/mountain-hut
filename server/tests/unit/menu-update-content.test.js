@@ -62,7 +62,17 @@ describe("menu update email", () => {
     expect(email.text).toContain(
       "Please quote booking reference #42 if you need to contact the hut.",
     );
+    expect(email.text).not.toContain("Menu type:");
   });
+
+  it.each(["{", '{"type":"Unknown"}', "null"])(
+    "rejects invalid structured menu details",
+    (detailsJson) => {
+      expect(() =>
+        buildMenuUpdateEmail({ reservation, menu: { content, detailsJson } }),
+      ).toThrow();
+    },
+  );
 
   it("gives the updated menu as plain text without formatting marks", () => {
     const { text } = buildMenuUpdateEmail({ reservation, menu: { content } });
