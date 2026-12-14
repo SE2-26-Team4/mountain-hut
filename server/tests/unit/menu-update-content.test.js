@@ -115,6 +115,29 @@ describe("menu update email", () => {
     expect(html).not.toContain("<al dente>");
   });
 
+  it("preserves empty items, alternate markers and nested indentation", () => {
+    const { text, html } = buildMenuUpdateEmail({
+      reservation,
+      menu: { content: "-   \n\t+  Cheese\n* Soup" },
+    });
+
+    expect(text).toContain("Updated menu:\n- \n  - Cheese\n- Soup\n");
+    expect(html).toContain(
+      '<p style="margin:0px 0 4px 18px;">&bull;&nbsp;Cheese</p>',
+    );
+  });
+
+  it("treats a long list-like line with a line separator as plain text", () => {
+    const line = `- ${" ".repeat(30000)}Dish\u2028Extra`;
+    const { text, html } = buildMenuUpdateEmail({
+      reservation,
+      menu: { content: line },
+    });
+
+    expect(text).toContain(`Updated menu:\n${line}\n`);
+    expect(html).not.toContain("&bull;&nbsp;");
+  });
+
   it("accepts underscores for bold and italic text", () => {
     const { text, html } = buildMenuUpdateEmail({
       reservation,

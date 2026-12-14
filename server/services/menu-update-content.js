@@ -36,7 +36,7 @@ import {
 /* MENU FORMATTING */
 
 // The menu editor offers bold, italic, item lists and sub-items (MH-10).
-const LIST_ITEM = /^(\s*)[-*+]\s+(.*)$/;
+const LIST_ITEM = /^(\s*)[-*+]\s+(\S.*)?$/;
 const HEADING_MARKER = /^#{1,6}\s+/;
 const ESCAPED_CHARACTER = /\\([!-/:-@[-`{-~])/g;
 const PROTECTED_CHARACTER = /[-]/g;
@@ -110,7 +110,7 @@ function parseMenuLines(content) {
       return {
         depth: Math.floor(indent / 2),
         isItem: true,
-        text: item[2].trim(),
+        text: (item[2] ?? "").trim(),
       };
     }
 
