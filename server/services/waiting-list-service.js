@@ -128,6 +128,7 @@ export function acceptOffer(hikerId, requestId) {
  * Updates the waiting list of a meal slot: closes the lapsed requests, then
  * offers the free seats to the next ones. It can run at any time and as often
  * as needed, because it only acts on what has changed since the last run.
+ * Both DAO operations ignore closed slots, even if closure occurs between them.
  *
  * @param {string} bookingDate
  * @param {number} slotId

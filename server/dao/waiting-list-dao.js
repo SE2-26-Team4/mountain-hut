@@ -356,8 +356,10 @@ export async function acceptWaitingListOffer(hikerId, requestId) {
   return withTransaction(async (queries) => {
     const request = await queries.getAsync(
       `SELECT r.booking_date AS bookingDate, r.slot_id AS slotId, r.status,
+              s.is_active AS isActive, s.slot_date AS slotDate,
               (${ACTIVE_HOLD_CONDITION}) AS isOfferValid
        FROM waiting_list_requests AS r
+       JOIN meal_slots AS s ON s.id = r.slot_id
        WHERE r.id = ? AND r.hiker_id = ?`,
       [new Date().toISOString(), requestId, hikerId],
     );
@@ -380,6 +382,10 @@ export async function acceptWaitingListOffer(hikerId, requestId) {
             "WAITING_LIST_OFFER_NOT_PENDING",
             "This waiting-list request has no offer to accept.",
           );
+    }
+
+    if (!request.isActive || request.slotDate !== request.bookingDate) {
+      throw new BookingError("SLOT_INACTIVE", "This meal slot is not available.");
     }
 
     await assertNoConfirmedBooking(
@@ -432,11 +438,37 @@ export async function acceptWaitingListOffer(hikerId, requestId) {
 export async function listWaitingListSlots() {
   return withTransaction(({ allAsync }) =>
     allAsync(
-      `SELECT DISTINCT booking_date AS bookingDate, slot_id AS slotId
-       FROM waiting_list_requests
-       WHERE status IN ('waiting', 'offered')
-       ORDER BY booking_date, slot_id`,
+      `SELECT DISTINCT r.booking_date AS bookingDate, r.slot_id AS slotId
+       FROM waiting_list_requests AS r
+       JOIN meal_slots AS s ON s.id = r.slot_id AND s.slot_date = r.booking_date
+       WHERE r.status IN ('waiting', 'offered') AND s.is_active = 1
+       ORDER BY r.booking_date, r.slot_id`,
     ),
+  );
+}
+
+/**
+ * Cancels active requests and releases their holds inside the caller's transaction.
+ *
+ * @param {TransactionQueries} queries
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @returns {Promise<void>}
+ */
+export async function cancelWaitingListForSlot(queries, bookingDate, slotId) {
+  await queries.runAsync(
+    `DELETE FROM waiting_list_table_allocations
+     WHERE request_id IN (
+       SELECT id FROM waiting_list_requests
+       WHERE booking_date = ? AND slot_id = ? AND status IN ('waiting', 'offered')
+     )`,
+    [bookingDate, slotId],
+  );
+  await queries.runAsync(
+    `UPDATE waiting_list_requests
+     SET status = 'cancelled', offer_deadline = NULL
+     WHERE booking_date = ? AND slot_id = ? AND status IN ('waiting', 'offered')`,
+    [bookingDate, slotId],
   );
 }
 
@@ -452,24 +484,19 @@ export async function listWaitingListSlots() {
 export async function closeLapsedWaitingListRequests(bookingDate, slotId) {
   return withTransaction(async (queries) => {
     const slot = await queries.getAsync(
-      "SELECT start_time AS startTime FROM meal_slots WHERE id = ?",
-      [slotId],
+      `SELECT start_time AS startTime FROM meal_slots
+       WHERE id = ? AND slot_date = ? AND is_active = 1`,
+      [slotId, bookingDate],
     );
 
-    // Requests are deleted together with their slot.
+    // Missing, moved, or closed slots must not be processed.
     if (!slot) return;
 
     const now = Date.now();
 
     if (getMealStartTimestamp(bookingDate, slot.startTime) <= now) {
       // [REQUIREMENT] MH-16: When the meal slot starts, all waiting requests and pending offers are cancelled.
-      await queries.runAsync(
-        `UPDATE waiting_list_requests
-         SET status = 'cancelled', offer_deadline = NULL
-         WHERE booking_date = ? AND slot_id = ?
-           AND status IN ('waiting', 'offered')`,
-        [bookingDate, slotId],
-      );
+      await cancelWaitingListForSlot(queries, bookingDate, slotId);
     } else {
       // [REQUIREMENT] MH-16: Without an acceptance within the deadline, the request leaves the waiting list.
       await queries.runAsync(
