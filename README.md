@@ -401,7 +401,9 @@ in real deployments.
 
    See [First booking and demo accounts](#first-booking-and-demo-accounts) for the default credentials and booking examples.
 
-4. **Enable email delivery.** Set `RESEND_API_KEY` to a valid Resend API key and `EMAIL_FROM` to a sender address authorized for that key. Mountain Hut uses email for booking confirmations and staff reservation edits, password resets, and first-login credentials for staff-created hiker accounts. A booking or edit remains valid if the hiker has no email address or the notification cannot be delivered.
+4. **Enable email delivery.** Set `RESEND_API_KEY` to a valid Resend API key and `EMAIL_FROM` to a sender address authorized for that key. Mountain Hut uses email for booking confirmations, reservation edits and cancellations, password resets, and first-login credentials for staff-created hiker accounts. A booking change remains valid if the hiker has no email address or the notification cannot be delivered.
+
+   A warden can close a meal slot through `POST /api/capacity/meal-slots/:slotId/close`. The response contains `mealSlot`, `cancellationCount`, and an `emailOutcomes` entry for each cancelled booking with `bookingId`, `emailRecipient`, and `emailOutcome` (`accepted`, `failed`, or `skipped`). A repeated request does not resend cancellation emails.
 
 ## Tests and code checks
 
