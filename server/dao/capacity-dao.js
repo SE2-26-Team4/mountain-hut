@@ -1,6 +1,6 @@
 import { getMealStartTimestamp } from "../services/booking-time.js";
 import { withTransaction } from "../db.js";
-import { ACTIVE_HOLD_CONDITION, readHeldSeats } from "./booking-dao.js";
+import { ACTIVE_HOLD_CONDITION, readBooking, readHeldSeats } from "./booking-dao.js";
 import { cancelWaitingListForSlot } from "./waiting-list-dao.js";
 
 /**
@@ -1124,7 +1124,10 @@ async function copyWeekWithinTransaction(
  * atomically. Returns null if the slot does not exist.
  *
  * @param {number} slotId
- * @returns {Promise<MealSlotDTO | null>}
+ * @returns {Promise<{ mealSlot: MealSlotDTO, cancelledBookings: {
+ *   booking: import('../models/models.js').BookingDTO,
+ *   hiker: { full_name: string, email: string | null }
+ * }[] } | null>}
  */
 export async function closeMealSlot(slotId) {
   return withTransaction(async (queries) => {
@@ -1138,6 +1141,26 @@ export async function closeMealSlot(slotId) {
     );
     if (!slot) return null;
 
+    /** @type {{ id: number, full_name: string, email: string | null }[]} */
+    const owners = await queries.allAsync(
+      `SELECT b.id, u.full_name, u.email
+       FROM bookings AS b JOIN users AS u ON u.id = b.hiker_id
+       WHERE b.slot_id = ? AND b.booking_date = ? AND b.status = 'confirmed'
+       ORDER BY b.id`,
+      [slotId, slot.slotDate],
+    );
+    /** @type {{ booking: import('../models/models.js').BookingDTO,
+     *   hiker: { full_name: string, email: string | null } }[]} */
+    const cancelledBookings = [];
+    for (const owner of owners) {
+      const booking = await readBooking(queries, owner.id);
+      if (!booking) throw new Error(`Booking ${owner.id} could not be read.`);
+      cancelledBookings.push({
+        booking: { ...booking, status: "cancelled" },
+        hiker: { full_name: owner.full_name, email: owner.email },
+      });
+    }
+
     await runAsync("UPDATE meal_slots SET is_active = 0 WHERE id = ?", [slotId]);
     await runAsync(
       `UPDATE bookings SET status = 'cancelled'
@@ -1146,7 +1169,10 @@ export async function closeMealSlot(slotId) {
     );
     await cancelWaitingListForSlot(queries, slot.slotDate, slotId);
 
-    return normalizeMealSlot({ ...slot, isActive: 0 });
+    return {
+      mealSlot: { ...slot, isActive: false },
+      cancelledBookings,
+    };
   });
 }
 
