@@ -1,6 +1,7 @@
 import { getMealStartTimestamp } from "../services/booking-time.js";
 import { withTransaction } from "../db.js";
 import { ACTIVE_HOLD_CONDITION, readHeldSeats } from "./booking-dao.js";
+import { cancelWaitingListForSlot } from "./waiting-list-dao.js";
 
 /**
  * API data types used to configure meal slots and dining tables.
@@ -1117,6 +1118,37 @@ async function copyWeekWithinTransaction(
 }
 
 /* UPDATE */
+
+/**
+ * Closes a slot and cancels its confirmed bookings and active waiting requests
+ * atomically. Returns null if the slot does not exist.
+ *
+ * @param {number} slotId
+ * @returns {Promise<MealSlotDTO | null>}
+ */
+export async function closeMealSlot(slotId) {
+  return withTransaction(async (queries) => {
+    const { getAsync, runAsync } = queries;
+    /** @type {MealSlotRow | undefined} */
+    const slot = await getAsync(
+      `SELECT id, name, slot_date AS slotDate, start_time AS startTime,
+              end_time AS endTime, is_active AS isActive
+       FROM meal_slots WHERE id = ?`,
+      [slotId],
+    );
+    if (!slot) return null;
+
+    await runAsync("UPDATE meal_slots SET is_active = 0 WHERE id = ?", [slotId]);
+    await runAsync(
+      `UPDATE bookings SET status = 'cancelled'
+       WHERE slot_id = ? AND booking_date = ? AND status = 'confirmed'`,
+      [slotId, slot.slotDate],
+    );
+    await cancelWaitingListForSlot(queries, slot.slotDate, slotId);
+
+    return normalizeMealSlot({ ...slot, isActive: 0 });
+  });
+}
 
 /**
  * Replaces the editable fields of a meal slot.

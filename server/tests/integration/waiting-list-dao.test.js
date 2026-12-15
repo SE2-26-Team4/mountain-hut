@@ -368,6 +368,70 @@ describe("waiting-list offers", () => {
     }
   });
 
+  it("rejects a missing hiker or a slot unavailable for the requested date", async () => {
+    const hiker = await addHiker("InvalidSlot");
+    const input = {
+      hikerId: hiker,
+      bookingDate: offerDate,
+      slotId: slot.id,
+      partySize: 1,
+      dietaryRequirements: "",
+    };
+
+    await expect(createWaitingListRequest({
+      ...input, hikerId: Number.MAX_SAFE_INTEGER,
+    })).rejects.toMatchObject({ code: "HIKER_NOT_FOUND" });
+    await expect(createWaitingListRequest({
+      ...input, bookingDate: "2097-06-18",
+    })).rejects.toMatchObject({ code: "INVALID_BOOKING" });
+    expect(await listWaitingListRequests(hiker)).toEqual([]);
+  });
+
+  it("rolls back when a newly inserted request cannot be read", async () => {
+    await assignTables(2);
+    await book(2);
+    const hiker = await addHiker("InsertFailure");
+    await runAsync(`CREATE TRIGGER test_missing_inserted_request
+      AFTER INSERT ON waiting_list_requests
+      BEGIN
+        UPDATE meal_slots SET name = 'Changed by trigger' WHERE id = NEW.slot_id;
+        DELETE FROM waiting_list_requests WHERE id = NEW.id;
+      END`);
+    try {
+      await expect(createWaitingListRequest({
+        hikerId: hiker,
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize: 1,
+        dietaryRequirements: "",
+      })).rejects.toThrow("Waiting-list request could not be read after insertion.");
+    } finally {
+      await runAsync("DROP TRIGGER test_missing_inserted_request");
+    }
+    expect(await listWaitingListRequests(hiker)).toEqual([]);
+    expect(await getAsync("SELECT name FROM meal_slots WHERE id = ?", [slot.id]))
+      .toEqual({ name: slot.name });
+  });
+
+  it("rolls back withdrawal if the updated request cannot be read", async () => {
+    await assignTables(2);
+    await book(2);
+    const { Mary } = await queue({ Mary: 1 });
+    await runAsync(`CREATE TRIGGER test_missing_withdrawn_request
+      AFTER UPDATE OF status ON waiting_list_requests
+      WHEN NEW.status = 'cancelled'
+      BEGIN DELETE FROM waiting_list_requests WHERE id = NEW.id; END`);
+    try {
+      await expect(withdrawWaitingListRequest(Mary.hikerId, Mary.id))
+        .rejects.toThrow("Withdrawn waiting-list request could not be read.");
+    } finally {
+      await runAsync("DROP TRIGGER test_missing_withdrawn_request");
+    }
+    expect(await getWaitingListRequests(Mary.hikerId)).toMatchObject([
+      { id: Mary.id, status: "waiting" },
+    ]);
+  });
+
   // [REQUIREMENT] MH-16: With 4 new seats the system selects Mary, who asked before Piter.
   it("offers the seats to the largest party that fits and to the earliest one in a tie", async () => {
     await assignTables(4);
