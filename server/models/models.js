@@ -42,6 +42,14 @@
  */
 
 /**
+ * @typedef {Object} CloseMealSlotResponseDTO
+ * @property {MealSlotDTO} mealSlot
+ * @property {number} cancellationCount
+ * @property {{ bookingId: number, emailRecipient: string | null,
+ *   emailOutcome: 'accepted' | 'failed' | 'skipped' }[]} emailOutcomes
+ */
+
+/**
  * @typedef {Object} DiningTableDTO
  * @property {number} id
  * @property {string} name
