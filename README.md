@@ -43,19 +43,43 @@ Mountain Hut follows a client–server architecture consisting of three main com
 
 ```text
 mountain-hut/
-├── .github/                  # GitHub workflows and configuration
-├── client/                   # React/Vite frontend and tests
-├── retrospective/            # Team retrospective materials
-├── server/                   # Express API, SQLite schema, services, and tests
-├── .dockerignore              # Files excluded from the Docker build context
-├── .env.example               # Environment configuration template
-├── .gitignore                 # Files excluded from Git
-├── Dockerfile                 # Instructions for building the application image
-├── docker-compose.yml         # App configuration and persistent SQLite volume
-├── LICENSE                    # GPL-3.0 license
-├── README.md                  # Project documentation
-├── TD_strategy.md             # Technical debt management strategy
-└── sonar-project.properties   # SonarCloud analysis configuration
+├── .github/
+│   └── workflows/               # GitHub Actions CI and quality checks
+├── client/                       # React and Vite frontend
+│   ├── public/                   # Static public assets
+│   ├── src/
+│   │   ├── API/                  # Backend API clients
+│   │   ├── components/           # Reusable UI components
+│   │   ├── contexts/             # React contexts
+│   │   ├── hooks/                # Custom React hooks
+│   │   ├── models/               # Frontend data models
+│   │   ├── pages/                # Application pages
+│   │   └── utils/                # Frontend utilities
+│   └── tests/                    # Frontend tests
+├── retrospective/                # Team retrospective materials
+├── server/                       # Express and SQLite backend
+│   ├── assets/                   # Backend assets
+│   ├── config/                   # Backend configuration
+│   ├── dao/                      # Database access
+│   ├── init/                     # Account and demo-data initialization
+│   ├── middleware/               # Authentication and role guards
+│   ├── models/                   # Backend data models
+│   ├── routes/                   # Express API routes
+│   ├── services/                 # Business logic and notifications
+│   ├── tests/                    # Backend tests
+│   ├── types/                    # Type declarations
+│   ├── db.js                     # SQLite initialization and migrations
+│   ├── index.js                  # Backend startup
+│   └── mountain-hut-schema.sql   # Database schema
+├── .dockerignore                 # Docker build exclusions
+├── .env.example                  # Environment configuration template
+├── .gitignore                    # Git exclusions
+├── Dockerfile                    # Docker image build
+├── docker-compose.yml            # Docker Compose configuration
+├── LICENSE                       # GPL-3.0 license
+├── README.md                     # Project documentation
+├── TD_strategy.md                # Technical debt strategy
+└── sonar-project.properties      # SonarCloud configuration
 ```
 
 ## Installation and startup
@@ -279,6 +303,17 @@ in real deployments.
        4 confirmed and 8 cancelled reservations. The seed includes 10 hikers
        named Anna. Anna Riva’s demo contact details are
        `anna.riva@example.com` and `+39000000043`.
+
+     - **Release 2 demo preparation.** The seeded tables, meal slots, and
+       reservations can be used to explore warden cancellation and
+       reservation-related notifications. Waiting-list requests and offers
+       are not pre-seeded; create them through the application when those
+       features are available in the deployed release. For waiting-list
+       scenarios, choose a fully booked slot, join the waiting list as a
+       hiker, and release seats through a reservation cancellation.
+       For meal-slot closure and affected-booking previews, use the warden
+       account and a slot containing confirmed reservations once those
+       actions are available in the deployed release.
 
      Continue to step 3 to use the application with demo data.
 
