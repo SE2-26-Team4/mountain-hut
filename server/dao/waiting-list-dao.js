@@ -26,6 +26,8 @@ import {
  * @property {string} slotName
  * @property {string} slotStartTime
  * @property {string} slotEndTime
+ * @property {string} hikerName
+ * @property {string | null} hikerEmail
  * @property {number} partySize
  * @property {string} dietaryRequirements
  * @property {string} specialRequests
@@ -52,6 +54,8 @@ async function readRequest(queries, requestId, hikerId) {
             s.name AS slotName,
             s.start_time AS slotStartTime,
             s.end_time AS slotEndTime,
+            u.full_name AS hikerName,
+            u.email AS hikerEmail,
             r.party_size AS partySize,
             r.dietary_requirements AS dietaryRequirements,
             r.special_requests AS specialRequests,
@@ -60,6 +64,7 @@ async function readRequest(queries, requestId, hikerId) {
             r.offer_deadline AS offerDeadline
      FROM waiting_list_requests AS r
      JOIN meal_slots AS s ON s.id = r.slot_id
+     JOIN users AS u ON u.id = r.hiker_id
      WHERE r.id = ? AND r.hiker_id = ?`,
     [requestId, hikerId],
   );

@@ -20,6 +20,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.listWaitingListSlots.mockResolvedValue([lunch, dinner]);
+  mocks.createWaitingListOffers.mockResolvedValue([]);
 });
 
 afterEach(() => {

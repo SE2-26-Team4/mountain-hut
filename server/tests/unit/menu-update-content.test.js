@@ -62,7 +62,17 @@ describe("menu update email", () => {
     expect(email.text).toContain(
       "Please quote booking reference #42 if you need to contact the hut.",
     );
+    expect(email.text).not.toContain("Menu type:");
   });
+
+  it.each(["{", '{"type":"Unknown"}', "null"])(
+    "rejects invalid structured menu details",
+    (detailsJson) => {
+      expect(() =>
+        buildMenuUpdateEmail({ reservation, menu: { content, detailsJson } }),
+      ).toThrow();
+    },
+  );
 
   it("gives the updated menu as plain text without formatting marks", () => {
     const { text } = buildMenuUpdateEmail({ reservation, menu: { content } });
@@ -103,6 +113,29 @@ describe("menu update email", () => {
     );
     expect(html).toContain("cid:mountain-hut-logo");
     expect(html).not.toContain("<al dente>");
+  });
+
+  it("preserves empty items, alternate markers and nested indentation", () => {
+    const { text, html } = buildMenuUpdateEmail({
+      reservation,
+      menu: { content: "-   \n\t+  Cheese\n* Soup" },
+    });
+
+    expect(text).toContain("Updated menu:\n- \n  - Cheese\n- Soup\n");
+    expect(html).toContain(
+      '<p style="margin:0px 0 4px 18px;">&bull;&nbsp;Cheese</p>',
+    );
+  });
+
+  it("treats a long list-like line with a line separator as plain text", () => {
+    const line = `- ${" ".repeat(30000)}Dish\u2028Extra`;
+    const { text, html } = buildMenuUpdateEmail({
+      reservation,
+      menu: { content: line },
+    });
+
+    expect(text).toContain(`Updated menu:\n${line}\n`);
+    expect(html).not.toContain("&bull;&nbsp;");
   });
 
   it("accepts underscores for bold and italic text", () => {

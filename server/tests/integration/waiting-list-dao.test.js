@@ -10,6 +10,14 @@ import {
   vi,
 } from "vitest";
 
+const emailMocks = vi.hoisted(() => ({
+  send: vi.fn(),
+}));
+
+vi.mock("../../services/booking-confirmation-service.js", () => ({
+  sendBookingConfirmationEmail: emailMocks.send,
+}));
+
 import {
   allAsync,
   getAsync,
@@ -328,6 +336,7 @@ describe("waiting-list offers", () => {
     // Mock only Date, leaving database timers unaffected.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(offeredAt));
+    emailMocks.send.mockReset().mockResolvedValue({ id: "waiting-list-email" });
 
     tables = [];
     hikerIds = [];
@@ -737,6 +746,74 @@ describe("waiting-list offers", () => {
   const confirmedBookings = () => getBookingsByDateAndSlot(offerDate, slot.id);
   const holds = () => listActiveWaitingListHolds(offerDate, slot.id);
 
+  it("emails each newly saved offer once and does not resend it when reprocessed", async () => {
+    await assignTables(4);
+    const { Mary } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+
+    await expect(processWaitingListSlot(offerDate, slot.id)).resolves.toMatchObject([
+      { id: Mary.id, status: "offered" },
+    ]);
+
+    expect(emailMocks.send).toHaveBeenCalledOnce();
+    expect(emailMocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: Mary.hikerEmail,
+        subject: expect.stringContaining("Offer slot"),
+        text: expect.stringContaining("party of 4"),
+        html: expect.stringContaining("/my-bookings"),
+      }),
+    );
+    const email = emailMocks.send.mock.calls[0][0];
+    expect(email.text).toContain("10 Jun 2097, 16:00");
+
+    await expect(processWaitingListSlot(offerDate, slot.id)).resolves.toEqual([]);
+    expect(emailMocks.send).toHaveBeenCalledOnce();
+  });
+
+  it("records provider failure while keeping the saved offer visible", async () => {
+    await assignTables(4);
+    const { Mary } = await queueAndFreeSeats({ Mary: 4 });
+    const providerError = new Error("email provider unavailable");
+    emailMocks.send.mockRejectedValue(providerError);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      await expect(processWaitingListSlot(offerDate, slot.id)).resolves.toMatchObject([
+        { id: Mary.id, status: "offered" },
+      ]);
+      await expect(getWaitingListRequests(Mary.hikerId)).resolves.toMatchObject([
+        { id: Mary.id, status: "offered", allocations: [{ seatsReserved: 4 }] },
+      ]);
+      expect(errorLog).toHaveBeenCalledWith(
+        `Waiting-list offer ${Mary.id} was saved, but its email could not be sent:`,
+        providerError,
+      );
+
+      await expect(processWaitingListSlot(offerDate, slot.id)).resolves.toEqual([]);
+      expect(emailMocks.send).toHaveBeenCalledOnce();
+      expect(await getWaitingListRequests(Mary.hikerId)).toMatchObject([
+        { id: Mary.id, status: "offered", allocations: [{ seatsReserved: 4 }] },
+      ]);
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
+  it("offers and emails the next request after an offered request is withdrawn", async () => {
+    await assignTables(4);
+    const { Mary, Piter } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+    await processWaitingListSlot(offerDate, slot.id);
+    expect(emailMocks.send).toHaveBeenCalledOnce();
+
+    await withdrawFromWaitingList(Mary.hikerId, Mary.id);
+
+    expect(await getWaitingListRequests(Piter.hikerId)).toMatchObject([
+      { id: Piter.id, status: "offered", allocations: [{ seatsReserved: 4 }] },
+    ]);
+    expect(emailMocks.send).toHaveBeenCalledTimes(2);
+    expect(emailMocks.send.mock.calls[1][0].to).toBe(Piter.hikerEmail);
+  });
+
   describe("acceptance", () => {
     it("turns the held seats into a confirmed booking with the same details", async () => {
       await assignTables(2, 3);
@@ -917,6 +994,8 @@ describe("waiting-list offers", () => {
       expect(await processWaitingListSlot(offerDate, slot.id)).toMatchObject([
         { id: Piter.id, offerDeadline: "2097-06-10T20:00:00.000Z" },
       ]);
+      expect(emailMocks.send).toHaveBeenCalledTimes(2);
+      expect(emailMocks.send.mock.calls[1][0].to).toBe(Piter.hikerEmail);
       expect(await getWaitingListRequests(Mary.hikerId)).toMatchObject([
         { id: Mary.id, status: "expired", allocations: [] },
       ]);
@@ -929,6 +1008,7 @@ describe("waiting-list offers", () => {
       expect(await processWaitingListSlot(offerDate, slot.id)).toEqual([]);
       expect(await statusOf(Mary)).toBe("expired");
       expect(await countHolds()).toBe(0);
+      expect(emailMocks.send).toHaveBeenCalledTimes(2);
     });
 
     // [REQUIREMENT] MH-16: When the meal slot starts, all waiting requests and pending offers are cancelled.
