@@ -43,19 +43,43 @@ Mountain Hut follows a client–server architecture consisting of three main com
 
 ```text
 mountain-hut/
-├── .github/                  # GitHub workflows and configuration
-├── client/                   # React/Vite frontend and tests
-├── retrospective/            # Team retrospective materials
-├── server/                   # Express API, SQLite schema, services, and tests
-├── .dockerignore              # Files excluded from the Docker build context
-├── .env.example               # Environment configuration template
-├── .gitignore                 # Files excluded from Git
-├── Dockerfile                 # Instructions for building the application image
-├── docker-compose.yml         # App configuration and persistent SQLite volume
-├── LICENSE                    # GPL-3.0 license
-├── README.md                  # Project documentation
-├── TD_strategy.md             # Technical debt management strategy
-└── sonar-project.properties   # SonarCloud analysis configuration
+├── .github/
+│   └── workflows/               # GitHub Actions CI and quality checks
+├── client/                       # React and Vite frontend
+│   ├── public/                   # Static public assets
+│   ├── src/
+│   │   ├── API/                  # Backend API clients
+│   │   ├── components/           # Reusable UI components
+│   │   ├── contexts/             # React contexts
+│   │   ├── hooks/                # Custom React hooks
+│   │   ├── models/               # Frontend data models
+│   │   ├── pages/                # Application pages
+│   │   └── utils/                # Frontend utilities
+│   └── tests/                    # Frontend tests
+├── retrospective/                # Team retrospective materials
+├── server/                       # Express and SQLite backend
+│   ├── assets/                   # Backend assets
+│   ├── config/                   # Backend configuration
+│   ├── dao/                      # Database access
+│   ├── init/                     # Account and demo-data initialization
+│   ├── middleware/               # Authentication and role guards
+│   ├── models/                   # Backend data models
+│   ├── routes/                   # Express API routes
+│   ├── services/                 # Business logic and notifications
+│   ├── tests/                    # Backend tests
+│   ├── types/                    # Type declarations
+│   ├── db.js                     # SQLite initialization and migrations
+│   ├── index.js                  # Backend startup
+│   └── mountain-hut-schema.sql   # Database schema
+├── .dockerignore                 # Docker build exclusions
+├── .env.example                  # Environment configuration template
+├── .gitignore                    # Git exclusions
+├── Dockerfile                    # Docker image build
+├── docker-compose.yml            # Docker Compose configuration
+├── LICENSE                       # GPL-3.0 license
+├── README.md                     # Project documentation
+├── TD_strategy.md                # Technical debt strategy
+└── sonar-project.properties      # SonarCloud configuration
 ```
 
 ## Installation and startup
@@ -279,6 +303,73 @@ in real deployments.
        4 confirmed and 8 cancelled reservations. The seed includes 10 hikers
        named Anna. Anna Riva’s demo contact details are
        `anna.riva@example.com` and `+39000000043`.
+
+
+     - **Release 2 demo preparation.** The seeded tables, meal slots,
+       menus, and reservations provide starting data for the Release 2
+       workflows (MH-14 through MH-18). Demo accounts are created when
+       `SEED_DEMO_ACCOUNTS=true`, and sample booking data is initialized
+       when `SEED_DEMO_DATA=true`. The prepared data is preserved across
+       restarts with the same SQLite database.
+
+       **Reservation edit notifications (MH-14).** Sign in as staff,
+       open **Reservations**, and edit a confirmed reservation before
+       its meal service starts. Save the changes and verify that the
+       reservation is updated. Check the email outcome: accepted by the
+       provider, failed to send, or skipped when the hiker has no
+       email address. A notification failure does not undo the edit.
+
+       **Menu edit notifications (MH-14).** In **Tables & Slots**,
+       edit a menu for a slot with confirmed reservations. Review the
+       affected reservation count and available email contacts before
+       continuing. After saving, check the notification summary for
+       accepted, failed, and skipped emails. An unchanged menu does not
+       trigger a new update notification.
+
+       **Warden reservation cancellation (MH-15).** Sign in through the
+       staff login using the demo warden account. In **Reservations**,
+       open the cancellation confirmation for an eligible confirmed
+       reservation. Review its details, cancel the reservation, and
+       verify that its status becomes **Cancelled** and its seats are
+       released. The cancellation remains saved if the email cannot
+       be sent. The cancellation action is not available to employees.
+
+       **Waiting list and offers (MH-16).** Waiting-list requests and
+       offers are not automatically seeded. To create a scenario,
+       select a meal slot that cannot accommodate the requested party
+       and join its waiting list as a hiker. Check the request in
+       **My Bookings**. Joining alone does not reserve seats.
+       Cancel a suitable confirmed booking to release capacity.
+       Check that an eligible waiting-list request receives an offer
+       and that the offered seats are held against other bookings.
+       Accept the offer before its deadline to create a confirmed
+       reservation, or withdraw the request. An unaccepted offer
+       expires at the earlier of six hours after creation or the meal
+       start. Expired offers release their holds. Waiting-list
+       processing also recovers pending work after a server restart.
+
+       **Meal slot closure (MH-17).** Sign in as the warden and open
+       **Tables & Slots**. Select an active meal slot and choose
+       **Close slot**. Review the confirmation before proceeding.
+       Closing the slot makes it unavailable for new bookings,
+       cancels its confirmed reservations, and closes its waiting-list
+       requests and pending offers. Verify the cancellation summary
+       and email outcomes. Employees cannot close meal slots.
+
+       **Affected bookings preview (MH-18).** Before confirming a
+       meal-slot closure, review the affected confirmed reservations,
+       including their references, party sizes, and available contact
+       details. Cancel the dialog to leave the slot unchanged.
+       A slot with no confirmed reservations can still be closed.
+       After confirmation, verify that the selected slot is closed
+       and other meal slots remain unaffected.
+
+       **Email testing.** Configure `RESEND_API_KEY` and `EMAIL_FROM`
+       to test provider-backed notifications. Use an account with an
+       inbox you can access to verify actual receipt. Without valid
+       email configuration, saved booking and menu changes remain
+       valid even when notifications fail. Provider acceptance does
+       not guarantee delivery to the recipient's inbox.
 
      Continue to step 3 to use the application with demo data.
 
