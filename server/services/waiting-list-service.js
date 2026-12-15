@@ -12,6 +12,8 @@ import {
   listWaitingListSlots,
   withdrawWaitingListRequest,
 } from "../dao/waiting-list-dao.js";
+import { sendBookingConfirmationEmail } from "./booking-confirmation-service.js";
+import { buildWaitingListOfferEmail } from "./waiting-list-offer-content.js";
 
 /**
  * @typedef {import('../dao/waiting-list-dao.js').WaitingListRequest} WaitingListRequest
@@ -106,7 +108,30 @@ export function getWaitingListRequests(hikerId) {
 export function withdrawFromWaitingList(hikerId, requestId) {
   validateId(hikerId, "hiker ID");
   validateId(requestId, "waiting-list request ID");
-  return withdrawWaitingListRequest(hikerId, requestId);
+  return withdrawAndProcessNextOffer(hikerId, requestId);
+}
+
+/**
+ * Withdraws an owner's active request, then reprocesses its slot if an offer
+ * hold was released. Processing errors cannot undo the committed withdrawal.
+ *
+ * @param {number} hikerId
+ * @param {number} requestId
+ * @returns {Promise<WaitingListRequest>}
+ */
+async function withdrawAndProcessNextOffer(hikerId, requestId) {
+  const requests = await listWaitingListRequests(hikerId);
+  const existing = requests.find((request) => request.id === requestId);
+  const withdrawn = await withdrawWaitingListRequest(hikerId, requestId);
+
+  if (existing?.status === "offered") {
+    await processWaitingListAfterCapacityChange(
+      withdrawn.bookingDate,
+      withdrawn.slotId,
+    );
+  }
+
+  return withdrawn;
 }
 
 /**
@@ -137,7 +162,55 @@ export async function processWaitingListSlot(bookingDate, slotId) {
   await closeLapsedWaitingListRequests(bookingDate, slotId);
 
   // [REQUIREMENT] MH-16: When an offer expires, the next person is retrieved from the waiting list.
-  return createWaitingListOffers(bookingDate, slotId);
+  const offers = await createWaitingListOffers(bookingDate, slotId);
+
+  for (const offer of offers) {
+    if (!offer.hikerEmail) continue;
+
+    try {
+      await sendBookingConfirmationEmail(
+        buildWaitingListOfferEmail({
+          hikerName: offer.hikerName,
+          hikerEmail: offer.hikerEmail,
+          bookingDate: offer.bookingDate,
+          slotName: offer.slotName,
+          slotStartTime: offer.slotStartTime,
+          partySize: offer.partySize,
+          offerDeadline: offer.offerDeadline,
+        }),
+      );
+    } catch (error) {
+      // The offer and its table hold were committed before notification.
+      console.error(
+        `Waiting-list offer ${offer.id} was saved, but its email could not be sent:`,
+        error,
+      );
+    }
+  }
+
+  return offers;
+}
+
+/**
+ * Reprocesses a slot after a committed booking change without turning a
+ * secondary waiting-list failure into a failed booking response.
+ *
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @returns {Promise<void>}
+ */
+export async function processWaitingListAfterCapacityChange(
+  bookingDate,
+  slotId,
+) {
+  try {
+    await processWaitingListSlot(bookingDate, slotId);
+  } catch (error) {
+    console.error(
+      `A capacity change was saved, but the waiting list for meal slot ${slotId} could not be processed:`,
+      error,
+    );
+  }
 }
 
 /**

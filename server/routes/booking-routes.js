@@ -4,9 +4,9 @@ import {
   BookingError,
   cancelBooking,
   getBookingsByHiker,
+  getBookingById,
   listStaffReservations,
   getStaffReservationById,
-  getBookingById,
 } from "../dao/booking-dao.js";
 import {
   requirePasswordChanged,
@@ -29,6 +29,7 @@ import {
   registerHikerByStaff,
   updateBookingByStaff,
 } from "../services/booking-service.js";
+import { processWaitingListAfterCapacityChange } from "../services/waiting-list-service.js";
 import {
   getHikerForInitialPasswordResend,
   replaceInitialPasswordAfterResend,
@@ -70,6 +71,34 @@ function dietaryRequirementsForEmail(saved = "") {
       description: `Dietary requirements:\n${saved}`,
     },
   ];
+}
+
+/**
+ * Whether an edit releases capacity from the original slot.
+ *
+ * @param {Awaited<ReturnType<typeof getBookingById>>} previous
+ * @param {BookingDTO} updated
+ * @returns {boolean}
+ */
+function bookingEditFreedSeats(previous, updated) {
+  if (!previous || previous.status !== "confirmed") return false;
+  if (
+    previous.bookingDate !== updated.bookingDate ||
+    previous.slotId !== updated.slotId
+  ) {
+    return true;
+  }
+
+  const updatedByTable = new Map(
+    updated.allocations.map(({ tableId, seatsReserved }) => [
+      tableId,
+      seatsReserved,
+    ]),
+  );
+  return previous.allocations.some(
+    ({ tableId, seatsReserved }) =>
+      seatsReserved > (updatedByTable.get(tableId) ?? 0),
+  );
 }
 
 // Group booking endpoints and their error handler in a dedicated router.
@@ -260,9 +289,17 @@ const saveBooking = asyncRoute(async (req, res) => {
     specialRequests,
   };
 
+  const previousBooking = isEdit ? await getBookingById(bookingId) : null;
   const booking = isEdit
     ? await createBookingForHiker(bookingData, bookingId)
     : await createBookingForHiker(bookingData);
+
+  if (previousBooking && bookingEditFreedSeats(previousBooking, booking)) {
+    await processWaitingListAfterCapacityChange(
+      previousBooking.bookingDate,
+      previousBooking.slotId,
+    );
+  }
 
   // [REQUIREMENT] MH-06: When a change has been done the change to the reservation should be notified by email.
   const emailSent = await sendBookingConfirmation(user, booking, { isEdit });
@@ -405,6 +442,11 @@ router.delete(
         },
       });
     }
+
+    await processWaitingListAfterCapacityChange(
+      booking.bookingDate,
+      booking.slotId,
+    );
 
     // [REQUIREMENT] MH-08: Any change to the reservation, including its
     // cancellation, should be notified by email.
@@ -694,7 +736,15 @@ router.put(
       );
     }
 
+    const previousBooking = await getBookingById(bookingId);
     const booking = await updateBookingByStaff(bookingId, req.body);
+
+    if (previousBooking && bookingEditFreedSeats(previousBooking, booking)) {
+      await processWaitingListAfterCapacityChange(
+        previousBooking.bookingDate,
+        previousBooking.slotId,
+      );
+    }
 
     // Notification is best-effort and must not invalidate a saved reservation.
     /** @type {"accepted" | "skipped" | "failed"} */
@@ -830,6 +880,11 @@ router.delete(
         "The requested booking was not found.",
       );
     }
+
+    await processWaitingListAfterCapacityChange(
+      booking.bookingDate,
+      booking.slotId,
+    );
 
     // Cancellation is already committed. Notification failures must not undo it.
     let reservation;
