@@ -13,8 +13,9 @@ import BookingRequestFields from "./BookingRequestFields.jsx";
  * @param {Object} props
  * @param {BookingState} props.booking
  * @param {boolean} props.isAuthenticated
+ * @param {import("react").ReactNode} [props.waitingListAction]
  */
-export default function BookingAvailability({ booking, isAuthenticated }) {
+export default function BookingAvailability({ booking, isAuthenticated, waitingListAction }) {
   const {
     availability,
     alreadyBooked,
@@ -73,7 +74,9 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
                   ? "Bookings are closed"
                   : canAccommodateParty
                     ? "Seats are available"
-                    : "No tables available"}
+                    : waitingListAction
+                      ? "Not enough seats available"
+                      : "No tables available"}
             </h2>
 
             <p className="mb-0">
@@ -96,8 +99,10 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
               ) : (
                 <>
                   Unfortunately, we cannot accommodate {guestLabel} for{" "}
-                  {mealLabel.toLowerCase()} on {formattedBookingDate}. Please
-                  try another date, meal service, or party size.
+                  {mealLabel.toLowerCase()} on {formattedBookingDate}.{" "}
+                  {waitingListAction
+                    ? "Join the waiting list to be considered if enough seats become available."
+                    : "Please try another date, meal service, or party size."}
                 </>
               )}
             </p>
@@ -110,6 +115,8 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
             )}
           </div>
         </div>
+
+        {waitingListAction}
 
         {canBook && isAuthenticated && (
           <div className="px-3 px-md-4 py-3">
