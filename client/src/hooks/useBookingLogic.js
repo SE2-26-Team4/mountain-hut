@@ -634,6 +634,7 @@ export default function useBookingLogic({
     changeBookingDate,
     changeMealSlot,
     changePartySize,
+    dismissAvailability: invalidateAvailability,
     handleSearch,
     handleReserve,
     isBookingWindowClosed,
