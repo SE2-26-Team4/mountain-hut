@@ -198,6 +198,25 @@ function validateInput({ hiker, booking, mealSlot, tables, requirements }) {
 
 /* BUILD */
 
+/** @param {[string, string | number][]} details */
+export function renderBookingDetailRows(details) {
+  return details
+    .map(([label, value], index) => {
+      const divider = index > 0 ? "border-top:1px solid #e3e3de;" : "";
+      return `
+      <tr>
+        <th style="padding:14px 18px;text-align:left;vertical-align:top;width:40%;font-size:14px;font-weight:400;color:#596873;${divider}">
+          ${escapeHtml(label)}
+        </th>
+        <td style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;font-weight:500;overflow-wrap:anywhere;${divider}">
+          ${escapeHtml(value)}
+        </td>
+      </tr>
+    `;
+    })
+    .join("");
+}
+
 /**
  * Prepares the confirmation email sent to the hiker after a booking
  * is saved. The sender is configured by the email service.
@@ -304,22 +323,7 @@ export function buildBookingConfirmationEmail(input) {
         ]),
   ];
 
-  // Build escaped HTML rows for the booking summary table.
-  const detailRows = details
-    .map(([label, value], index) => {
-      const divider = index > 0 ? "border-top:1px solid #e3e3de;" : "";
-      return `
-      <tr>
-        <th style="padding:14px 18px;text-align:left;vertical-align:top;width:40%;font-size:14px;font-weight:400;color:#596873;${divider}">
-          ${escapeHtml(label)}
-        </th>
-        <td style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;font-weight:500;overflow-wrap:anywhere;${divider}">
-          ${escapeHtml(value)}
-        </td>
-      </tr>
-    `;
-    })
-    .join("");
+  const detailRows = renderBookingDetailRows(details);
 
   // Build escaped list items for the table allocation row.
   const allocationRows = allocations
@@ -341,51 +345,7 @@ export function buildBookingConfirmationEmail(input) {
       }),
     );
 
-    const requirementRows = requirements
-      .map((requirement, index) => {
-        const description = requirement.description.trim();
-        const lineBreak = description.indexOf("\n");
-        const firstLine =
-          lineBreak < 0 ? description : description.slice(0, lineBreak).trim();
-
-        const hasSectionLabel =
-          lineBreak >= 0 &&
-          (firstLine === "Dietary requirements:" ||
-            firstLine === "Special requests:");
-
-        const label =
-          requirement.label ??
-          (hasSectionLabel
-            ? firstLine
-            : index === 0
-              ? "Party requirements:"
-              : "");
-
-        const value = hasSectionLabel
-          ? description.slice(lineBreak + 1).trim()
-          : description;
-
-        const safeValue = escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>");
-        const divider = index > 0 ? "border-top:1px solid #e3e7eb;" : "";
-
-        return `
-          <tr>
-            <td style="padding:12px 16px;${divider}text-align:left;vertical-align:top;font-size:14px;line-height:1.6;color:#172c38;overflow-wrap:anywhere;word-wrap:break-word;">
-              ${label ? `<div style="margin-bottom:4px;color:#596873;font-weight:400;">${escapeHtml(label)}</div>` : ""}
-              ${requirement.hasAllergies ? "<strong>[FOOD ALLERGY]</strong>" : ""}
-              ${safeValue}
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
-
-    requirementsHtml = `
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-        style="margin-top:16px;table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
-        ${requirementRows}
-      </table>
-    `;
+    requirementsHtml = renderPartyRequirementsTable(requirements);
   }
 
   // Finish the plain-text message with the contact instruction and signature.
@@ -540,4 +500,85 @@ ${allocationHtml}
     html,
     text: textLines.join("\n"),
   };
+}
+
+/**
+ * @param {string} [saved]
+ * @returns {PartyRequirement[]}
+ */
+export function dietaryRequirementsForEmail(saved = "") {
+  if (!saved) return [];
+
+  try {
+    const entries = JSON.parse(saved);
+    if (
+      Array.isArray(entries) &&
+      entries.every(
+        (entry) =>
+          typeof entry?.description === "string" &&
+          typeof entry?.hasAllergies === "boolean",
+      )
+    ) {
+      return entries.map(({ description, hasAllergies }, index) => ({
+        description,
+        hasAllergies,
+        label: `Dietary requirement · Guest ${index + 1}`,
+      }));
+    }
+  } catch {
+    // Fall back to the stored text if the list cannot be parsed.
+  }
+
+  return [{ hasAllergies: false, description: `Dietary requirements:\n${saved}` }];
+}
+
+/** @param {PartyRequirement[]} requirements */
+export function renderPartyRequirementsTable(requirements) {
+  if (requirements.length === 0) return "";
+
+  const requirementRows = requirements
+    .map((requirement, index) => {
+      const description = requirement.description.trim();
+      const lineBreak = description.indexOf("\n");
+      const firstLine =
+        lineBreak < 0 ? description : description.slice(0, lineBreak).trim();
+
+      const hasSectionLabel =
+        lineBreak >= 0 &&
+        (firstLine === "Dietary requirements:" ||
+          firstLine === "Special requests:");
+
+      const label =
+        requirement.label ??
+        (hasSectionLabel
+          ? firstLine
+          : index === 0
+            ? "Party requirements:"
+            : "");
+
+      const value = hasSectionLabel
+        ? description.slice(lineBreak + 1).trim()
+        : description;
+
+      const safeValue = escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>");
+      const divider = index > 0 ? "border-top:1px solid #e3e7eb;" : "";
+
+      return `
+        <tr>
+          <td style="padding:12px 16px;${divider}text-align:left;vertical-align:top;font-size:14px;line-height:1.6;color:#172c38;overflow-wrap:anywhere;word-wrap:break-word;">
+            ${label ? `<div style="margin-bottom:4px;color:#596873;font-weight:400;">${escapeHtml(label)}</div>` : ""}
+            ${requirement.hasAllergies ? "<strong>[FOOD ALLERGY]</strong>" : ""}
+            ${safeValue}
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+      style="margin-top:16px;table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
+      ${requirementRows}
+    </table>
+  `;
 }
