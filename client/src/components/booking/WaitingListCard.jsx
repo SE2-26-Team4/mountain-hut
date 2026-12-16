@@ -27,7 +27,7 @@ export default function WaitingListCard({ entry, onAccept, onWithdraw }) {
   const canWithdraw = entry.status === "waiting" || entry.status === "offered";
 
   return (
-    <article className="card h-100">
+    <article className="card flex-grow-1">
       <div className="card-body d-flex flex-column">
         <div className="d-flex justify-content-between align-items-start gap-2">
           <h3 className="h5">{entry.mealName}</h3>

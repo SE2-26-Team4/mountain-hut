@@ -97,12 +97,12 @@ export default function WaitingListDemo({ hikerId }) {
               {offers.map((entry) => (
                 <div
                   key={entry.id}
-                  className={offers.length > 1 ? "col-12 col-lg-6" : "col-12"}
+                  className={offers.length > 1 ? "col-12 col-lg-6 d-flex flex-column" : "col-12 d-flex flex-column"}
                 >
                   {renderCard(entry)}
                   <button
                     type="button"
-                    className="btn btn-link px-0"
+                    className="btn btn-link align-self-start mt-2 px-0"
                     onClick={() => update(entry, { status: "expired" })}
                   >
                     Simulate expiry
@@ -121,15 +121,13 @@ export default function WaitingListDemo({ hikerId }) {
             {otherEntries.map((entry) => (
               <div
                 key={entry.id}
-                className={otherEntries.length < 3
-                  ? "col-12 mh-booking-ticket-column"
-                  : "col-12 col-xl-4 mh-booking-column"}
+                className="col-12 col-xl-4 mh-booking-column d-flex flex-column"
               >
                 {renderCard(entry)}
                 {entry.status === "waiting" && (
                   <button
                     type="button"
-                    className="btn btn-link px-0"
+                    className="btn btn-link align-self-start mt-2 px-0"
                     onClick={() => update(entry, {
                       status: "offered",
                       offerExpiresAt: Date.now() + 6 * 60 * 60 * 1000,

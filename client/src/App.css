@@ -5106,6 +5106,11 @@ details > summary {
   padding: var(--mh-cap-size-6) var(--mh-space-4);
 }
 
+.mh-my-bookings .mh-waiting-list-action.btn-outline-secondary:only-child {
+  padding-inline: var(--mh-cap-size-12);
+  font-size: var(--mh-text-sm);
+}
+
 .mh-menu-search-submit.btn:hover,
 .mh-menu-search-submit.btn:focus-visible {
   border-color: var(--mh-copper-hover);
