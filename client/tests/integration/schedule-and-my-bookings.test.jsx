@@ -12,6 +12,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import CapacityAPI from "../../src/API/capacity-api.js";
 import {
   cancelMyBooking,
+  acceptWaitingListOffer,
+  getWaitingListRequests,
+  WaitingListApiError,
+  withdrawWaitingListRequest,
   getMyBookings,
   MyBookingsApiError,
 } from "../../src/API/my-bookings-api.js";
@@ -24,6 +28,9 @@ vi.mock("../../src/API/my-bookings-api.js", async (importOriginal) => ({
   ...(await importOriginal()),
   getMyBookings: vi.fn(),
   cancelMyBooking: vi.fn(),
+  acceptWaitingListOffer: vi.fn(),
+  getWaitingListRequests: vi.fn(),
+  withdrawWaitingListRequest: vi.fn(),
 }));
 
 afterEach(() => {
@@ -230,10 +237,10 @@ const booking = {
   editClosesAt: "2092-12-06T11:00:00Z",
 };
 
-function renderBookings() {
+function renderBookings(showWaitingList = false) {
   render(
     <MemoryRouter>
-      <MyBookingsList hikerId={11} />
+      <MyBookingsList hikerId={11} showWaitingList={showWaitingList} />
     </MemoryRouter>,
   );
 }
@@ -536,4 +543,136 @@ it("shows the unavailable message when the linked reservation cannot be found", 
   expect(screen.queryByRole("heading", { name: "Booking #21" })).toBeNull();
   expect(screen.getByRole("link", { name: "View all bookings" }).getAttribute("href"))
     .toBe("/my-bookings");
+});
+
+
+describe("waiting list in my bookings", () => {
+  const request = {
+    id: 33,
+    bookingDate: booking.bookingDate,
+    slotId: booking.slotId,
+    slotName: booking.slotName,
+    slotStartTime: booking.slotStartTime,
+    slotEndTime: booking.slotEndTime,
+    partySize: booking.partySize,
+    dietaryRequirements: "",
+    specialRequests: "",
+    status: "waiting",
+    offer: null,
+  };
+
+  const offered = {
+    ...request,
+    status: "offered",
+    offer: { acceptanceDeadline: "2092-12-08T10:00:00Z", allocations: [] },
+  };
+
+  it("filters ordinary bookings and waiting list requests by status", async () => {
+    getMyBookings.mockResolvedValue([booking]);
+    getWaitingListRequests.mockResolvedValue([request]);
+    renderBookings(true);
+
+    expect(await screen.findByRole("region", { name: "Upcoming bookings" })).toBeTruthy();
+    const waitingList = await screen.findByRole("region", { name: "Waiting list" });
+    const statusFilter = screen.getByLabelText("Status");
+    expect(
+      statusFilter.compareDocumentPosition(waitingList) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    change("Status", "Waiting list");
+    expect(screen.queryByRole("region", { name: "Upcoming bookings" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Waiting list" })).toBeTruthy();
+
+    change("Status", "Upcoming");
+    expect(screen.queryByRole("region", { name: "Waiting list" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Upcoming bookings" })).toBeTruthy();
+  });
+
+  it("sorts waiting list requests and filters them by date", async () => {
+    const earlier = { ...request, slotName: "Lunch" };
+    const later = {
+      ...request,
+      id: 34,
+      bookingDate: "2092-12-09",
+      slotName: "Dinner",
+    };
+
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests.mockResolvedValue([earlier, later]);
+    renderBookings(true);
+
+    const list = await screen.findByRole("region", { name: "Waiting list" });
+
+    change("Sort by", "newest");
+    expect(within(list).getAllByRole("heading", { level: 3 }).map(
+      (heading) => heading.textContent,
+    )).toEqual(["Dinner", "Lunch"]);
+
+    change("Sort by", "oldest");
+    expect(within(list).getAllByRole("heading", { level: 3 }).map(
+      (heading) => heading.textContent,
+    )).toEqual(["Lunch", "Dinner"]);
+
+    change("Date", later.bookingDate);
+    expect(within(list).queryByRole("heading", { name: "Lunch" })).toBeNull();
+    expect(within(list).getByRole("heading", { name: "Dinner" })).toBeTruthy();
+  });
+
+  it("withdraws a request and refreshes the waiting list", async () => {
+    const withdrawn = { ...request, status: "cancelled" };
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests.mockResolvedValueOnce([request]).mockResolvedValue([withdrawn]);
+    withdrawWaitingListRequest.mockResolvedValue(withdrawn);
+
+    renderBookings(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
+
+    expect(await screen.findByText("Waiting list request withdrawn.")).toBeTruthy();
+    expect(await screen.findByText("Request closed")).toBeTruthy();
+    expect(withdrawWaitingListRequest).toHaveBeenCalledExactlyOnceWith(request.id);
+    await waitFor(() => expect(getWaitingListRequests).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+  });
+
+  it.each([
+    [true, /a confirmation email has been sent/i],
+    [false, /the confirmation email could not be sent/i],
+  ])("turns an accepted offer into an upcoming booking when emailSent is %s", async (emailSent, message) => {
+    getMyBookings.mockResolvedValueOnce([]).mockResolvedValue([booking]);
+    getWaitingListRequests.mockResolvedValueOnce([offered]).mockResolvedValue([]);
+    acceptWaitingListOffer.mockResolvedValue({ booking, emailSent });
+
+    renderBookings(true);
+    const accept = await screen.findByRole("button", { name: "Accept offer" });
+    expect(screen.getByText("Accept by")).toBeTruthy();
+    fireEvent.click(accept);
+
+    const upcoming = await screen.findByRole("region", { name: "Upcoming bookings" });
+    expect(within(upcoming).getByText("Booking #21")).toBeTruthy();
+    const confirmation = await screen.findByRole("dialog", {
+      name: "Your booking is confirmed",
+    });
+    expect(within(confirmation).getByText(message)).toBeTruthy();
+    expect(acceptWaitingListOffer).toHaveBeenCalledExactlyOnceWith(request.id);
+    await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull();
+  });
+
+  it("shows expiry feedback when acceptance returns a conflict", async () => {
+    const expired = { ...request, status: "expired" };
+    const message = "The deadline to accept this offer has passed.";
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests.mockResolvedValueOnce([offered]).mockResolvedValue([expired]);
+    acceptWaitingListOffer.mockRejectedValue(
+      new WaitingListApiError(message, 409, "WAITING_LIST_OFFER_EXPIRED"),
+    );
+
+    renderBookings(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept offer" }));
+
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(await screen.findByText("Offer expired")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull();
+    expect(getMyBookings).toHaveBeenCalledTimes(1);
+  });
 });
