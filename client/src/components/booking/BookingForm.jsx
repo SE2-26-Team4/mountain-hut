@@ -5,7 +5,7 @@ import Alert from "../common/AutoDismissAlert.jsx";
 import BookingAvailability from "./BookingAvailability.jsx";
 import BookingConfirmationModal from "./BookingConfirmationModal.jsx";
 import BookingSearch from "./BookingSearch.jsx";
-import WaitingListDemoJoin from "./WaitingListDemoJoin.jsx";
+import WaitingListJoin from "./WaitingListJoin.jsx";
 
 /**
  * @typedef {import("../../API/session-api.js").SessionUser} SessionUser
@@ -105,8 +105,7 @@ export default function BookingForm({
             !booking.isBookingWindowClosed &&
             !booking.canAccommodateParty
               ? (
-                  <WaitingListDemoJoin
-                    hikerId={user.id}
+                  <WaitingListJoin
                     booking={booking}
                     onClose={() => {
                       booking.dismissAvailability();
