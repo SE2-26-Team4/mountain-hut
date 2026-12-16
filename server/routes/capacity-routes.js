@@ -25,6 +25,7 @@ import {
   MealSlotOverlapError,
 } from "../dao/capacity-dao.js";
 import { getMenusBySlotIds } from "../dao/menu-dao.js";
+import { listStaffReservations } from "../dao/booking-dao.js";
 import { getMenuImage } from "../dao/menu-image-dao.js";
 import { demoMenuImages } from "../init/demo-menus.js";
 import { requireStaff, requireWarden } from "../middleware/require-role.js";
@@ -105,6 +106,45 @@ function asyncRoute(handler) {
 }
 
 /* CREATE */
+
+router.get(
+  "/capacity/meal-slots/:slotId/closure-preview",
+  requireWarden,
+  asyncRoute(async (req, res) => {
+    const slotId = parsePositiveId(req.params.slotId);
+    if (!slotId || !Number.isSafeInteger(slotId)) {
+      return sendValidationError(res, new Error("Meal slot ID must be a positive integer."));
+    }
+
+    const slot = (await getMealSlots()).find((mealSlot) => mealSlot.id === slotId);
+    if (!slot) {
+      return res.status(404).json({
+        error: { code: "NOT_FOUND", message: "Meal slot was not found." },
+      });
+    }
+
+    const reservations = await listStaffReservations({
+      bookingDate: slot.slotDate,
+      slotId,
+      confirmedOnly: true,
+    });
+
+    /** @type {import('../models/models.js').MealSlotClosurePreviewResponseDTO} */
+    const response = {
+      slotId,
+      bookingDate: slot.slotDate,
+      bookings: reservations.map((reservation) => ({
+        reference: `#${reservation.id}`,
+        hikerName: reservation.hikerName,
+        partySize: reservation.partySize,
+        email: reservation.hikerEmail,
+        phone: reservation.hikerPhone,
+      })),
+    };
+
+    return res.status(200).json(response);
+  }),
+);
 
 router.post(
   "/capacity/meal-slots/:slotId/close",

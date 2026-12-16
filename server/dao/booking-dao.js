@@ -1026,7 +1026,7 @@ export async function getBookingsByDateAndSlot(bookingDate, slotId) {
  * Filters are optional; when present they are combined with AND.
  * Unlike getBookingsByDateAndSlot, this is not an occupancy query.
  *
- * @param {{ bookingDate?: string, slotId?: number }} [filters]
+ * @param {{ bookingDate?: string, slotId?: number, confirmedOnly?: boolean }} [filters]
  * @returns {Promise<{
  *   id: number, bookingDate: string, slotId: number, slotName: string,
  *   slotStartTime: string, slotEndTime: string, hikerId: number,
@@ -1035,7 +1035,11 @@ export async function getBookingsByDateAndSlot(bookingDate, slotId) {
  *   partySize: number, status: 'confirmed' | 'cancelled'
  * }[]>}
  */
-export async function listStaffReservations({ bookingDate, slotId } = {}) {
+export async function listStaffReservations({
+  bookingDate,
+  slotId,
+  confirmedOnly = false,
+} = {}) {
   return withTransaction(async ({ allAsync }) => {
     const conditions = [];
     const parameters = [];
@@ -1048,6 +1052,10 @@ export async function listStaffReservations({ bookingDate, slotId } = {}) {
     if (slotId !== undefined) {
       conditions.push("b.slot_id = ?");
       parameters.push(slotId);
+    }
+
+    if (confirmedOnly) {
+      conditions.push("b.status = 'confirmed'");
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
