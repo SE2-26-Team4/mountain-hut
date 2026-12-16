@@ -304,6 +304,15 @@ in real deployments.
      - **My bookings.** Review your upcoming, past, and cancelled bookings.
      - **Book a meal.** Try booking **Dinner** seven days after the first
        startup for 6 guests across two tables.
+       - **Join the waiting list.** Check availability for **Dinner
+         (19:00–20:00)** ten days after the demo database was first
+         initialized. The slot is fully booked. Select **Join waiting list**
+         and open **My Bookings** to see your request. Select **Withdraw**
+         if you no longer want a table.
+       - **Accept a table offer.** If seats become available and you receive
+         an offer, open **My Bookings** and check the deadline shown on the
+         offer. Select **Accept offer** before the deadline, then verify
+         that the reservation appears under **Upcoming bookings**.
      - **Menu.** Browse **Lunch** one day after startup and **Dinner**
        seven days after startup.
 
