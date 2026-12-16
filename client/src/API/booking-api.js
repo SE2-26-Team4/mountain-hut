@@ -156,12 +156,25 @@ async function getStaffReservation(bookingId) {
  *
  * @param {number} bookingId
  * @param {UpdateStaffBookingDetailsDTO} details
- * @returns {Promise<{ booking: BookingDTO, emailSent: boolean, emailRecipient: string | null }>}
+ * @returns {Promise<import("../models/models.js").StaffReservationUpdateResultDTO>}
  */
 function updateStaffBooking(bookingId, details) {
   return request(`/staff/bookings/${bookingId}`, {
     method: "PUT",
     body: JSON.stringify(details),
+  });
+}
+
+/**
+ * @param {number} bookingId
+ * @returns {Promise<Omit<
+ *   import("../models/models.js").StaffReservationUpdateResultDTO,
+ *   "booking"
+ * >>}
+ */
+function resendReservationUpdateEmail(bookingId) {
+  return request(`/staff/bookings/${bookingId}/update-email`, {
+    method: "POST",
   });
 }
 
@@ -177,7 +190,21 @@ function updateBooking(bookingId, booking) {
   });
 }
 
+/**
+ * Cancels a reservation as a warden.
+ * @param {number} bookingId
+ * @param {import("../models/models.js").StaffCancellationRequestDTO} cancellation
+ * @returns {Promise<import("../models/models.js").StaffCancellationResultDTO>}
+ */
+function cancelStaffBooking(bookingId, cancellation) {
+  return request(`/staff/bookings/${bookingId}`, {
+    method: "DELETE",
+    body: JSON.stringify(cancellation),
+  });
+}
+
 const BookingAPI = {
+  cancelStaffBooking,
   getMealSlots,
   getAvailability,
   createBooking,
@@ -187,6 +214,7 @@ const BookingAPI = {
   resendInitialPasswordEmail,
   createStaffBooking,
   updateStaffBooking,
+  resendReservationUpdateEmail,
   listStaffReservations,
   getStaffReservation,
 };

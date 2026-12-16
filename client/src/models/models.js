@@ -42,6 +42,18 @@
  */
 
 /**
+ * @typedef {"accepted" | "skipped" | "failed"} ReservationEditEmailOutcome
+ */
+
+/**
+ * @typedef {Object} StaffReservationUpdateResultDTO
+ * @property {BookingDTO} booking
+ * @property {boolean} emailSent
+ * @property {string | null} emailRecipient
+ * @property {ReservationEditEmailOutcome} emailOutcome
+ */
+
+/**
  * @typedef {Object} MealSlotDTO
  * @property {number} id
  * @property {string} slotDate - Calendar date in YYYY-MM-DD format.
@@ -103,11 +115,14 @@
  * Table occupancy details for a specific slot.
  * A table that is no longer assigned is listed while it still holds
  * confirmed allocations; it has no configured or remaining seats.
+ * Held seats are kept for pending waiting-list offers, so they are neither
+ * booked nor remaining.
  *
  * @typedef {DiningTableDTO & {
  *   isAssigned: boolean,
  *   configuredSeats: number,
  *   bookedSeats: number,
+ *   heldSeats?: number,
  *   remainingSeats: number
  * }} TableOccupancyDTO
  */
@@ -150,6 +165,32 @@
  * @property {string} content
  * @property {string} updatedAt - Last save as an ISO timestamp.
  * @property {MenuEditorDetailsDTO} [details] - Structured fields returned by the staff API.
+ */
+
+/**
+ * @typedef {Object} MenuReservationImpactDTO
+ * @property {number} confirmedReservations
+ * @property {number} reservationsWithEmail
+ */
+
+/**
+ * @typedef {Object} StaffMenuResponseDTO
+ * @property {MealSlotMenuDTO | null} menu
+ * @property {MenuReservationImpactDTO} impact
+ */
+
+/**
+ * @typedef {Object} StaffMenuSaveResultDTO
+ * @property {MealSlotMenuDTO} menu
+ * @property {boolean} menuChanged
+ * @property {"published" | "updated" | "unchanged"} menuEvent
+ * @property {{ accepted: number, failed: number, missingAddresses: number }} emailOutcomes
+ * @property {{
+ *   bookingId: number,
+ *   hikerName: string,
+ *   hikerPhone: string | null,
+ *   outcome: "accepted" | "failed" | "skipped"
+ * }[]} [notificationRecipients]
  */
 
 /**
@@ -252,6 +293,7 @@
  *   slotEndTime: string,
  *   hikerName: string,
  *   hikerEmail: string | null,
+ *   hikerPhone?: string | null,
  *   isTemporaryHiker: boolean,
  * }} StaffReservationDTO
  */
@@ -262,6 +304,18 @@
  *   specialRequests: string | null,
  *   allocations: { tableId: number, tableName: string, seatsReserved: number }[],
  * }} StaffReservationDetailsDTO
+ */
+
+/**
+ * @typedef {{ requestedBy: "hiker" | "mountain_hut" }} StaffCancellationRequestDTO
+ */
+
+/**
+ * @typedef {Object} StaffCancellationResultDTO
+ * @property {BookingDTO} booking
+ * @property {boolean} emailSent
+ * @property {string | null} emailRecipient
+ * @property {"accepted" | "failed" | "skipped"} emailOutcome
  */
 
 export {};

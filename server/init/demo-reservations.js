@@ -45,7 +45,10 @@ export async function createStaffReservationsDemo(
     const status = [0, 2, 4, 7].includes(index) ? "confirmed" : "cancelled";
     const tableId = index === 0 ? smallTableId : largeTableId;
 
-    const email = `${name.toLowerCase().replaceAll(" ", ".")}@example.com`;
+    const email =
+      name === "Anna Rossi"
+        ? null
+        : `${name.toLowerCase().replaceAll(" ", ".")}@example.com`;
     const phone = index % 3 === 0 ? `+390000000${40 + index}` : null;
     const dietaryRequirements =
       name === "Anna Conti"

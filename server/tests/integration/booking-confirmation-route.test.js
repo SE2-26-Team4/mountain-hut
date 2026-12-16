@@ -22,6 +22,7 @@ vi.mock("../../services/booking-confirmation-service.js", () => ({
 }));
 
 import app from "../../app.js";
+import * as menuService from "../../services/menu-service.js";
 import { getAsync, initializeDatabase, runAsync } from "../../db.js";
 import { initializeAccounts } from "../../init/init-accounts.js";
 import { hashPassword } from "../../services/password.js";
@@ -141,6 +142,60 @@ afterAll(async () => {
 });
 
 describe("POST /api/bookings confirmation email integration", () => {
+
+  it("links to the published menu for the booked slot", async () => {
+    await runAsync(
+      "INSERT INTO meal_slot_menus (slot_id, content) VALUES (?, ?)",
+      [slotId, "Polenta"],
+    );
+
+    try {
+      const response = await agent.post("/api/bookings").send({
+        bookingDate,
+        slotId,
+        partySize: 2,
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.body.emailSent).toBe(true);
+      expect(emailMocks.send).toHaveBeenCalledTimes(1);
+      const message = emailMocks.send.mock.calls[0][0];
+      expect(message.html).toContain(`/menu?slotId=${slotId}`);
+      expect(message.text).toContain("View menu:");
+    } finally {
+      await runAsync("DELETE FROM meal_slot_menus WHERE slot_id = ?", [slotId]);
+    }
+  });
+
+  it("sends the booking confirmation even if the menu lookup fails", async () => {
+    const failure = new Error("Menu lookup unavailable");
+    const lookup = vi.spyOn(menuService, "getMenuForSlot").mockRejectedValueOnce(failure);
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const response = await agent.post("/api/bookings").send({
+        bookingDate,
+        slotId,
+        partySize: 2,
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.body.emailSent).toBe(true);
+      expect(lookup).toHaveBeenCalledExactlyOnceWith(slotId);
+      expect(emailMocks.send).toHaveBeenCalledTimes(1);
+      const message = emailMocks.send.mock.calls[0][0];
+      expect(message.html).toContain("View reservation");
+      expect(message.html).not.toContain("View menu");
+      expect(logError).toHaveBeenCalledWith(
+        `Could not load the menu for meal slot ${slotId}:`,
+        failure,
+      );
+    } finally {
+      lookup.mockRestore();
+      logError.mockRestore();
+    }
+  });
+
   // Verify successful booking creation and preparation of the confirmation email.
   it("sends the existing email template after the booking is persisted", async () => {
     const response = await agent.post("/api/bookings").send({

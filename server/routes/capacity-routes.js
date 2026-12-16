@@ -3,6 +3,7 @@ import express from "express";
 import {
   createDiningTable,
   createMealSlot,
+  closeMealSlot,
   DiningTablesNotFoundError,
   DuplicateNameError,
   getDiningTables,
@@ -26,7 +27,8 @@ import {
 import { getMenusBySlotIds } from "../dao/menu-dao.js";
 import { getMenuImage } from "../dao/menu-image-dao.js";
 import { demoMenuImages } from "../init/demo-menus.js";
-import { requireStaff } from "../middleware/require-role.js";
+import { requireStaff, requireWarden } from "../middleware/require-role.js";
+import { sendBookingConfirmation } from "../services/booking-notification-service.js";
 import {
   validateDiningTable,
   validateMealSlot,
@@ -103,6 +105,46 @@ function asyncRoute(handler) {
 }
 
 /* CREATE */
+
+router.post(
+  "/capacity/meal-slots/:slotId/close",
+  requireWarden,
+  asyncRoute(async (req, res) => {
+    const slotId = parsePositiveId(req.params.slotId);
+    if (!slotId || !Number.isSafeInteger(slotId)) {
+      return sendValidationError(res, new Error("Meal slot ID must be a positive integer."));
+    }
+
+    const result = await closeMealSlot(slotId);
+    if (!result) {
+      return res.status(404).json({
+        error: { code: "NOT_FOUND", message: "Meal slot was not found." },
+      });
+    }
+
+    /** @type {import('../models/models.js').CloseMealSlotResponseDTO['emailOutcomes']} */
+    const emailOutcomes = [];
+    for (const { booking, hiker } of result.cancelledBookings) {
+      const emailSent = await sendBookingConfirmation(hiker, booking, {
+        isCancellation: true,
+        cancellationRequestedBy: "mountain_hut",
+      });
+      emailOutcomes.push({
+        bookingId: booking.id,
+        emailRecipient: hiker.email,
+        emailOutcome: emailSent ? "accepted" : hiker.email ? "failed" : "skipped",
+      });
+    }
+
+    /** @type {import('../models/models.js').CloseMealSlotResponseDTO} */
+    const response = {
+      mealSlot: result.mealSlot,
+      cancellationCount: result.cancelledBookings.length,
+      emailOutcomes,
+    };
+    return res.status(200).json(response);
+  }),
+);
 
 // Allow staff to create a meal slot with a date and time range.
 router.post(

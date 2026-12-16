@@ -213,7 +213,7 @@ export default function StaffTimeSlotsPanel({
                         </small>
                         <button
                           type="button"
-                          className="btn btn-link p-0 cap-slot-occupancy-link"
+                          className="btn btn-link link-primary p-0 cap-slot-occupancy-link"
                           aria-haspopup="dialog"
                           aria-label="View table occupancy"
                           onClick={() => setOccupancySlotId(slot.id)}

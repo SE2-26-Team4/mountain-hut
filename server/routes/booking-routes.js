@@ -4,6 +4,7 @@ import {
   BookingError,
   cancelBooking,
   getBookingsByHiker,
+  getBookingById,
   listStaffReservations,
   getStaffReservationById,
 } from "../dao/booking-dao.js";
@@ -13,9 +14,8 @@ import {
   requireStaff,
   requireWarden,
 } from "../middleware/require-role.js";
-import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
-import { buildBookingConfirmationEmail } from "../services/booking-confirmation-content.js";
 import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
+import { sendBookingConfirmation } from "../services/booking-notification-service.js";
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
 import { isValidCalendarDate } from "../services/date-validation.js";
 import { isValidEmailFormat } from "../services/email-validation.js";
@@ -27,6 +27,7 @@ import {
   registerHikerByStaff,
   updateBookingByStaff,
 } from "../services/booking-service.js";
+import { processWaitingListAfterCapacityChange } from "../services/waiting-list-service.js";
 import {
   getHikerForInitialPasswordResend,
   replaceInitialPasswordAfterResend,
@@ -37,37 +38,32 @@ import { generateInitialPassword, hashPassword } from "../services/password.js";
  * @typedef {import('../models/models.js').BookingDTO} BookingDTO
  */
 
-/** @param {string} [saved] */
-function dietaryRequirementsForEmail(saved = "") {
-  if (!saved) return [];
-
-  try {
-    const entries = JSON.parse(saved);
-
-    if (
-      Array.isArray(entries) &&
-      entries.every(
-        (entry) =>
-          typeof entry?.description === "string" &&
-          typeof entry?.hasAllergies === "boolean",
-      )
-    ) {
-      return entries.map(({ description, hasAllergies }, index) => ({
-        description,
-        hasAllergies,
-        label: `Dietary requirement · Guest ${index + 1}`,
-      }));
-    }
-  } catch {
-    // Fall back to the stored text if the list cannot be parsed.
+/**
+ * Whether an edit releases capacity from the original slot.
+ *
+ * @param {Awaited<ReturnType<typeof getBookingById>>} previous
+ * @param {BookingDTO} updated
+ * @returns {boolean}
+ */
+function bookingEditFreedSeats(previous, updated) {
+  if (!previous || previous.status !== "confirmed") return false;
+  if (
+    previous.bookingDate !== updated.bookingDate ||
+    previous.slotId !== updated.slotId
+  ) {
+    return true;
   }
 
-  return [
-    {
-      hasAllergies: false,
-      description: `Dietary requirements:\n${saved}`,
-    },
-  ];
+  const updatedByTable = new Map(
+    updated.allocations.map(({ tableId, seatsReserved }) => [
+      tableId,
+      seatsReserved,
+    ]),
+  );
+  return previous.allocations.some(
+    ({ tableId, seatsReserved }) =>
+      seatsReserved > (updatedByTable.get(tableId) ?? 0),
+  );
 }
 
 // Group booking endpoints and their error handler in a dedicated router.
@@ -87,87 +83,6 @@ function asyncRoute(handler) {
   return (req, res, next) => {
     Promise.resolve(handler(req, res, next)).catch(next);
   };
-}
-
-/**
- * Sends the confirmation email for a booking that has already been saved
- * or cancelled.
- * Delivery failures are logged and never undo a valid booking or
- * encourage the client to submit it again.
- * Hikers without an email (temporary hikers) receive no confirmation.
- *
- * @param {{ full_name: string, email: string | null }} hiker
- * @param {BookingDTO} booking
- * @param {{ isEdit?: boolean, isCancellation?: boolean }} [options]
- * @returns {Promise<boolean>} True when the sending service accepted the email.
- */
-async function sendBookingConfirmation(
-  hiker,
-  booking,
-  { isEdit = false, isCancellation = false } = {},
-) {
-  const recipient = hiker.email;
-
-  if (!recipient) {
-    return false;
-  }
-
-  try {
-    // Load slot details and table names for the confirmation message.
-    const [mealSlots, tables] = await Promise.all([
-      getMealSlots(),
-      getDiningTables(),
-    ]);
-
-    const mealSlot = mealSlots.find((slot) => slot.id === booking.slotId);
-
-    if (!mealSlot) {
-      throw new Error(`Meal slot ${booking.slotId} not found.`);
-    }
-
-    // Include only tables allocated to this booking.
-    const allocatedTableIds = new Set(
-      booking.allocations.map((allocation) => allocation.tableId),
-    );
-
-    // Build the confirmation using saved booking details.
-    // Include optional requests without automatically classifying them
-    // as allergies; their full description remains in the message.
-    const email = buildBookingConfirmationEmail({
-      isEdit,
-      isCancellation,
-      hiker: { full_name: hiker.full_name, email: recipient },
-      booking,
-      mealSlot,
-      tables: tables.filter((table) => allocatedTableIds.has(table.id)),
-      requirements: [
-        ...dietaryRequirementsForEmail(booking.dietaryRequirements),
-        ...(booking.specialRequests
-          ? [
-            {
-              hasAllergies: false,
-              label: "Special requests",
-              description: booking.specialRequests,
-            },
-          ]
-          : []),
-      ],
-    });
-
-    // Report success when the sending service completes.
-    // This does not confirm that it has reached the recipient's inbox.
-    await sendBookingConfirmationEmail(email);
-
-    return true;
-  } catch (emailError) {
-    // Log email failures while preserving the successfully saved booking.
-    console.error(
-      "Booking saved, but confirmation email could not be sent:",
-      emailError,
-    );
-
-    return false;
-  }
 }
 
 /**
@@ -249,9 +164,17 @@ const saveBooking = asyncRoute(async (req, res) => {
     specialRequests,
   };
 
+  const previousBooking = isEdit ? await getBookingById(bookingId) : null;
   const booking = isEdit
     ? await createBookingForHiker(bookingData, bookingId)
     : await createBookingForHiker(bookingData);
+
+  if (previousBooking && bookingEditFreedSeats(previousBooking, booking)) {
+    await processWaitingListAfterCapacityChange(
+      previousBooking.bookingDate,
+      previousBooking.slotId,
+    );
+  }
 
   // [REQUIREMENT] MH-06: When a change has been done the change to the reservation should be notified by email.
   const emailSent = await sendBookingConfirmation(user, booking, { isEdit });
@@ -394,6 +317,11 @@ router.delete(
         },
       });
     }
+
+    await processWaitingListAfterCapacityChange(
+      booking.bookingDate,
+      booking.slotId,
+    );
 
     // [REQUIREMENT] MH-08: Any change to the reservation, including its
     // cancellation, should be notified by email.
@@ -683,7 +611,15 @@ router.put(
       );
     }
 
+    const previousBooking = await getBookingById(bookingId);
     const booking = await updateBookingByStaff(bookingId, req.body);
+
+    if (previousBooking && bookingEditFreedSeats(previousBooking, booking)) {
+      await processWaitingListAfterCapacityChange(
+        previousBooking.bookingDate,
+        previousBooking.slotId,
+      );
+    }
 
     // Notification is best-effort and must not invalidate a saved reservation.
     /** @type {"accepted" | "skipped" | "failed"} */
@@ -693,9 +629,10 @@ router.put(
     let emailRecipient = null;
 
     try {
-      const reservation = /** @type {{ hikerEmail: string | null, hikerName: string } | null} */ (
-        await getStaffReservationById(bookingId)
-      );
+      const reservation =
+        /** @type {{ hikerEmail: string | null, hikerName: string } | null} */ (
+          await getStaffReservationById(bookingId)
+        );
 
       if (!reservation) {
         throw new Error(`Reservation ${bookingId} not found after update.`);
@@ -731,6 +668,58 @@ router.put(
   }),
 );
 
+router.post(
+  "/staff/bookings/:id/update-email",
+  requireStaff,
+  asyncRoute(async (req, res) => {
+    const rawBookingId = req.params.id;
+    const bookingId = Number(rawBookingId);
+
+    if (
+      typeof rawBookingId !== "string" ||
+      !/^[1-9]\d*$/.test(rawBookingId) ||
+      !Number.isSafeInteger(bookingId)
+    ) {
+      throw new BookingError(
+        "INVALID_BOOKING",
+        "A valid booking ID is required.",
+      );
+    }
+
+    const booking = await getBookingById(bookingId);
+    const reservation = await getStaffReservationById(bookingId);
+
+    if (!booking || !reservation || booking.status !== "confirmed") {
+      throw new BookingError(
+        "BOOKING_NOT_FOUND",
+        "The requested booking was not found.",
+      );
+    }
+
+    const emailRecipient = reservation.hikerEmail?.trim() || null;
+
+    if (!emailRecipient) {
+      return res.json({
+        emailSent: false,
+        emailRecipient: null,
+        emailOutcome: "skipped",
+      });
+    }
+
+    const emailSent = await sendBookingConfirmation(
+      { full_name: reservation.hikerName, email: emailRecipient },
+      booking,
+      { isEdit: true },
+    );
+
+    return res.json({
+      emailSent,
+      emailRecipient,
+      emailOutcome: emailSent ? "accepted" : "failed",
+    });
+  }),
+);
+
 // Only wardens may cancel reservations on behalf of their owners.
 router.delete(
   "/staff/bookings/:id",
@@ -743,37 +732,73 @@ router.delete(
       !/^[1-9]\d*$/.test(rawBookingId) ||
       !Number.isSafeInteger(bookingId)
     ) {
-      throw new BookingError("INVALID_BOOKING", "A valid booking ID is required.");
+      throw new BookingError(
+        "INVALID_BOOKING",
+        "A valid booking ID is required.",
+      );
+    }
+
+    const cancellationRequestedBy = req.body?.requestedBy;
+    if (
+      cancellationRequestedBy !== undefined &&
+      cancellationRequestedBy !== "hiker" &&
+      cancellationRequestedBy !== "mountain_hut"
+    ) {
+      throw new BookingError("INVALID_BOOKING", "Choose who requested the cancellation.");
     }
 
     // Omitting the owner restriction is safe only behind the warden guard.
     const booking = await cancelBooking(bookingId);
     if (!booking) {
-      throw new BookingError("BOOKING_NOT_FOUND", "The requested booking was not found.");
+      throw new BookingError(
+        "BOOKING_NOT_FOUND",
+        "The requested booking was not found.",
+      );
     }
+
+    await processWaitingListAfterCapacityChange(
+      booking.bookingDate,
+      booking.slotId,
+    );
 
     // Cancellation is already committed. Notification failures must not undo it.
     let reservation;
     try {
       reservation = await getStaffReservationById(bookingId);
       if (!reservation) {
-        throw new Error(`Reservation ${bookingId} not found after cancellation.`);
+        throw new Error(
+          `Reservation ${bookingId} not found after cancellation.`,
+        );
       }
     } catch (error) {
-      console.error("Booking cancelled, but its owner could not be retrieved:", error);
-      return res.status(200).json({ booking, emailSent: false, emailRecipient: null, emailOutcome: "failed" });
+      console.error(
+        "Booking cancelled, but its owner could not be retrieved:",
+        error,
+      );
+      return res
+        .status(200)
+        .json({
+          booking,
+          emailSent: false,
+          emailRecipient: null,
+          emailOutcome: "failed",
+        });
     }
 
     const emailSent = await sendBookingConfirmation(
       { full_name: reservation.hikerName, email: reservation.hikerEmail },
       booking,
-      { isCancellation: true },
+      { isCancellation: true, cancellationRequestedBy },
     );
     return res.status(200).json({
       booking,
       emailSent,
       emailRecipient: reservation.hikerEmail,
-      emailOutcome: emailSent ? "accepted" : reservation.hikerEmail ? "failed" : "skipped",
+      emailOutcome: emailSent
+        ? "accepted"
+        : reservation.hikerEmail
+          ? "failed"
+          : "skipped",
     });
   }),
 );

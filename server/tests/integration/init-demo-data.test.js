@@ -75,10 +75,10 @@ describe("demo booking data", () => {
       "SELECT COUNT(*) AS total FROM bookings WHERE hiker_id = ?",
       [hiker.lastID],
     );
-    expect(bookings).toEqual({ total: 9 });
+    expect(bookings).toEqual({ total: 10 });
   });
 
-  it("creates three bookings per filter and preserves later changes", async () => {
+  it("creates bookings for each filter and preserves later changes", async () => {
     const hiker = await db.runAsync(
       `INSERT INTO users (full_name, email, password_hash, role)
        VALUES (?, ?, ?, 'hiker')`,
@@ -104,7 +104,7 @@ describe("demo booking data", () => {
     expect(groups).toEqual([
       { category: "Cancelled", total: 3 },
       { category: "Past", total: 3 },
-      { category: "Upcoming", total: 3 },
+      { category: "Upcoming", total: 4 },
     ]);
 
     const dinner = await db.getAsync(
@@ -147,7 +147,7 @@ describe("demo booking data", () => {
     await initializeDemoData(now);
 
     expect(await db.getAsync("SELECT COUNT(*) AS total FROM bookings")).toEqual(
-      { total: 21 },
+      { total: 22 },
     );
 
     expect(

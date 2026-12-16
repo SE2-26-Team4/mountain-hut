@@ -107,6 +107,10 @@ With a local copy of the repository, follow [Docker Compose](#docker-compose). T
      docker compose up --no-build -d
      ```
 
+   Existing SQLite volumes are reused. The application does not migrate older
+   schemas: if required tables or columns are missing, startup fails without
+   deleting existing data. Back up the volume before making any changes to it.
+
 3. **Open Mountain Hut** at <http://localhost:8080>. The container serves both the frontend and the API.
 
 4. **Stop the application** when you are finished:
@@ -303,7 +307,7 @@ in real deployments.
      - **Menu.** Browse **Lunch** one day after startup and **Dinner**
        seven days after startup.
 
-     **As an employee**, select **Sign in**, then **Are you an employee? Log in
+     **As an employee**, select **Sign in**, then **Are you a staff member? Log in
      here**. Use `employee@example.com` and `EmployeeTest123!`.
      - **Tables & Slots.** Open **Table occupancy** for **Lunch** two days
        after startup to see 4 of 6 seats booked. Check **Lunch** seven days
@@ -313,6 +317,23 @@ in real deployments.
        fills the dinner slot used in the hiker example.
      - **Menu.** Review the menus for **Lunch** one day after startup and
        **Dinner** seven days after startup.
+     - **Menu notifications.** In **Tables & Slots**, try these two demo slots:
+       - **Add menu — Lunch (12:00–13:00), two days after startup.** The
+         warning shows four confirmed reservations, three with an email
+         address. Open the reservations link in a new tab to find
+         **Anna Rossi (Demo)**, who has a clickable phone number and no
+         email address. Return to the warning and try **Cancel**. Then
+         reopen it, continue to the editor, and publish the menu to see
+         **Menu published** and the notification results.
+       - **Edit menu — Dinner (19:00–20:00), eight days after startup.**
+         This slot already has a published menu and one confirmed
+         reservation with an email address. Select **Edit menu** to see
+         the warning, then save a change to see **Menu updated**. Saving
+         the same menu shows **No changes to save** and sends no emails.
+       - **Test failed and skipped notifications.** Run the demo without
+         configuring Resend. The menu is still saved. Publishing the
+         lunch menu shows three failed sends and one skipped reservation.
+         Updating the dinner menu shows one failed send.
      - **Reservations.** Open **Lunch (12:00–13:00)** two days after startup.
        Filter or sort reservations, or search for `Anna`, Anna Riva’s email,
        or her phone number.
@@ -329,6 +350,15 @@ in real deployments.
          seats are still available. Start each example with the original allocation.
        - Edit **Anna Conti (Demo)** to change an existing allergy or
          **Anna Costa (Demo)** to add a dietary requirement.
+
+     **As a warden**, sign in through the staff login with
+     `warden@example.com` and `WardenTest123!`.
+     - **Cancel a reservation.** In **Reservations**, choose
+       **Lunch (12:00–13:00)** two days after the demo database was first
+       initialized. Before the meal service ends, select the trash icon on
+       a confirmed reservation. Review the details and select
+       **Cancel reservation**. With **Status** set to **All**, verify that
+       the reservation shows **Cancelled** and check the email outcome.
 
    - **If you started without demo data**
 
@@ -371,7 +401,9 @@ in real deployments.
 
    See [First booking and demo accounts](#first-booking-and-demo-accounts) for the default credentials and booking examples.
 
-4. **Enable email delivery.** Set `RESEND_API_KEY` to a valid Resend API key and `EMAIL_FROM` to a sender address authorized for that key. Mountain Hut uses email for booking confirmations and staff reservation edits, password resets, and first-login credentials for staff-created hiker accounts. A booking or edit remains valid if the hiker has no email address or the notification cannot be delivered.
+4. **Enable email delivery.** Set `RESEND_API_KEY` to a valid Resend API key and `EMAIL_FROM` to a sender address authorized for that key. Mountain Hut uses email for booking confirmations, reservation edits and cancellations, password resets, and first-login credentials for staff-created hiker accounts. A booking change remains valid if the hiker has no email address or the notification cannot be delivered.
+
+   A warden can close a meal slot through `POST /api/capacity/meal-slots/:slotId/close`. The response contains `mealSlot`, `cancellationCount`, and an `emailOutcomes` entry for each cancelled booking with `bookingId`, `emailRecipient`, and `emailOutcome` (`accepted`, `failed`, or `skipped`). A repeated request does not resend cancellation emails.
 
 ## Tests and code checks
 

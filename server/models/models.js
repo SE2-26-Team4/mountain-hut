@@ -42,6 +42,14 @@
  */
 
 /**
+ * @typedef {Object} CloseMealSlotResponseDTO
+ * @property {MealSlotDTO} mealSlot
+ * @property {number} cancellationCount
+ * @property {{ bookingId: number, emailRecipient: string | null,
+ *   emailOutcome: 'accepted' | 'failed' | 'skipped' }[]} emailOutcomes
+ */
+
+/**
  * @typedef {Object} DiningTableDTO
  * @property {number} id
  * @property {string} name
@@ -94,6 +102,8 @@
  */
 
 /**
+ * Reserved seats include confirmed bookings and pending waiting-list offers.
+ *
  * @typedef {DiningTableDTO & {
  *   reservedSeats: number,
  *   availableSeats: number
@@ -116,11 +126,14 @@
  * Table occupancy details for a specific slot.
  * A table that is no longer assigned is listed while it still holds
  * confirmed allocations; it has no configured or remaining seats.
+ * Held seats are kept for pending waiting-list offers, so they are neither
+ * booked nor remaining.
  *
  * @typedef {DiningTableDTO & {
  *   isAssigned: boolean,
  *   configuredSeats: number,
  *   bookedSeats: number,
+ *   heldSeats: number,
  *   remainingSeats: number
  * }} TableOccupancyDTO
  */

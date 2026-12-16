@@ -45,16 +45,13 @@ async function getMealSlotsWithMenus() {
 }
 
 /**
- * Loads a meal slot's menu. Staff only; null means the slot has no menu.
+ * Loads the menu and the reservation impact for a staff meal slot.
  *
  * @param {number} slotId
- * @returns {Promise<MealSlotMenuDTO | null>}
+ * @returns {Promise<import("../models/models.js").StaffMenuResponseDTO>}
  */
 async function getMealSlotMenu(slotId) {
-  /** @type {{ menu: MealSlotMenuDTO | null }} */
-  const data = await request(`/capacity/meal-slots/${slotId}/menu`);
-
-  return data.menu;
+  return request(`/capacity/meal-slots/${slotId}/menu`);
 }
 
 /**
@@ -79,19 +76,16 @@ async function getPreviousMealSlotMenus(slotId) {
  * @param {number} slotId
  * @param {string} content
  * @param {import("../models/models.js").MenuEditorDetailsDTO} [details]
- * @returns {Promise<MealSlotMenuDTO>}
+ * @returns {Promise<import("../models/models.js").StaffMenuSaveResultDTO>}
  */
 async function saveMealSlotMenu(slotId, content, details) {
   /** @type {SaveMealSlotMenuRequestDTO & { details?: import("../models/models.js").MenuEditorDetailsDTO }} */
   const payload = details === undefined ? { content } : { content, details };
 
-  /** @type {{ menu: MealSlotMenuDTO }} */
-  const data = await request(`/capacity/meal-slots/${slotId}/menu`, {
+  return request(`/capacity/meal-slots/${slotId}/menu`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
-
-  return data.menu;
 }
 
 /** @param {number} slotId */

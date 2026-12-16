@@ -295,7 +295,7 @@ export default function MyBookingsList({ hikerId }) {
 
       <BookingGroup
         key={`upcoming:${filterKey}`}
-        title="Upcoming bookings"
+        title={linkedBookingId !== null ? "Reservation details" : "Upcoming bookings"}
         bookings={upcoming}
         onCancel={openCancelModal}
         onEdit={openEditModal}
@@ -304,7 +304,7 @@ export default function MyBookingsList({ hikerId }) {
 
       <BookingGroup
         key={`other:${filterKey}`}
-        title="Past and cancelled bookings"
+        title={linkedBookingId !== null ? "Reservation details" : "Past and cancelled bookings"}
         bookings={other}
         menuSlotIds={menuSlotIds}
       />
