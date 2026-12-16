@@ -6,7 +6,8 @@ const statuses = /** @type {const} */ ({
   waiting: { label: "Waiting list", variant: "warning", icon: "bi-hourglass-split" },
   offered: { label: "Offer available", variant: "success", icon: "bi-check-circle" },
   expired: { label: "Offer expired", variant: "secondary", icon: "bi-clock-history" },
-  confirmed: { label: "Confirmed · demo", variant: "primary", icon: "bi-calendar-check" },
+  accepted: { label: "Accepted", variant: "success", icon: "bi-calendar-check" },
+  cancelled: { label: "Request closed", variant: "secondary", icon: "bi-x-circle" },
 });
 
 const offerDate = new Intl.DateTimeFormat("en-GB", {
@@ -17,20 +18,21 @@ const offerDate = new Intl.DateTimeFormat("en-GB", {
 
 /**
  * @param {{
- *   entry: import("./waiting-list-demo-store.js").DemoWaitingEntry,
+ *   entry: import("../../models/models.js").WaitingListRequestDTO,
+ *   pending: boolean,
  *   onAccept: () => void,
  *   onWithdraw: () => void,
  * }} props
  */
-export default function WaitingListCard({ entry, onAccept, onWithdraw }) {
+export default function WaitingListCard({ entry, pending, onAccept, onWithdraw }) {
   const status = statuses[entry.status];
   const canWithdraw = entry.status === "waiting" || entry.status === "offered";
 
   return (
-    <article className="card flex-grow-1">
+    <article className="card flex-grow-1 w-100">
       <div className="card-body d-flex flex-column">
         <div className="d-flex justify-content-between align-items-start gap-2">
-          <h3 className="h5">{entry.mealName}</h3>
+          <h3 className="h5">{entry.slotName}</h3>
           <div className="mh-booking-status mh-waiting-list-status">
             <StatusBadge variant={status.variant}>
               <i className={`bi ${status.icon}`} aria-hidden="true" />
@@ -45,9 +47,9 @@ export default function WaitingListCard({ entry, onAccept, onWithdraw }) {
 
           <dt>Meal slot</dt>
           <dd>
-            <span className="d-block">{entry.mealName}</span>
+            <span className="d-block">{entry.slotName}</span>
             <span className="d-block small fw-normal">
-              {formatMealTimeRange(entry.startTime, entry.endTime)}
+              {formatMealTimeRange(entry.slotStartTime, entry.slotEndTime)}
             </span>
           </dd>
 
@@ -66,12 +68,11 @@ export default function WaitingListCard({ entry, onAccept, onWithdraw }) {
               <dd>Received</dd>
             </>
           )}
-          {entry.status === "offered" && entry.offerExpiresAt && (
+          {entry.status === "offered" && entry.offer && (
             <>
               <dt>Accept by</dt>
               <dd>
-                {offerDate.format(entry.offerExpiresAt)} (Rome time), or before
-                the meal starts if earlier
+                {offerDate.format(new Date(entry.offer.acceptanceDeadline))} (Rome time)
               </dd>
             </>
           )}
@@ -79,11 +80,11 @@ export default function WaitingListCard({ entry, onAccept, onWithdraw }) {
 
         {canWithdraw && (
           <div className="d-flex flex-wrap justify-content-end align-items-center gap-2 mt-auto pt-4">
-            <button type="button" className="btn btn-outline-secondary mh-waiting-list-action" onClick={onWithdraw}>
+            <button type="button" className="btn btn-outline-secondary mh-waiting-list-action" disabled={pending} onClick={onWithdraw}>
               Withdraw
             </button>
             {entry.status === "offered" && (
-              <button type="button" className="mh-primary-button mh-waiting-list-action" onClick={onAccept}>
+              <button type="button" className="mh-primary-button mh-waiting-list-action" disabled={pending} onClick={onAccept}>
                 Accept offer
               </button>
             )}
