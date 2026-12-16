@@ -390,6 +390,10 @@ legend.form-label {
   color: var(--mh-navy);
 }
 
+.mh-login-dialog-form.d-flex {
+  align-items: safe center;
+}
+
 .mh-login-dialog > .mh-login-close {
   position: absolute;
   top: var(--mh-glass-close-offset);
