@@ -22,6 +22,7 @@ vi.mock("../../src/hooks/useAuthLogic.js", () => ({
 vi.mock("../../src/API/my-bookings-api.js", async (importOriginal) => ({
   ...(await importOriginal()),
   getMyBookings: vi.fn(),
+  getWaitingListRequests: vi.fn(async () => []),
 }));
 
 vi.mock("../../src/pages/StaffCapacityPage.jsx", () => ({
