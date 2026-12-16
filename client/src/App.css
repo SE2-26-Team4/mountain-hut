@@ -960,6 +960,16 @@ button.mh-add-dietary-requirement:focus-visible {
   color: var(--mh-booking-status-past-color) !important;
 }
 
+.mh-waiting-list-status .text-bg-warning {
+  background-color: var(--mh-waiting-list-status-background) !important;
+  color: var(--mh-waiting-list-status-color) !important;
+}
+
+.mh-waiting-list-status .text-bg-success {
+  background-color: var(--mh-waiting-list-offer-background) !important;
+  color: var(--mh-waiting-list-offer-color) !important;
+}
+
 .mh-booking-status .text-bg-danger {
   background-color: var(--mh-booking-status-cancelled-background) !important;
   color: var(--mh-booking-status-cancelled-color) !important;
@@ -5031,6 +5041,58 @@ details > summary {
   background: var(--mh-copper);
   color: var(--mh-white);
   font-weight: var(--mh-weight-normal);
+}
+
+.mh-booking-search-button,
+.mh-availability-confirmation .mh-booking-confirm-button,
+.mh-menu-search-submit.btn,
+.mh-waiting-list-action {
+  min-height: var(--mh-public-action-height);
+  padding: var(--mh-public-action-padding-block) var(--mh-public-action-padding-inline);
+  border-radius: var(--mh-radius-pill);
+  font-size: var(--mh-text-md);
+  font-weight: var(--mh-weight-medium);
+}
+
+.mh-waiting-list-offer {
+  max-width: var(--mh-waiting-list-offer-max-width);
+  padding: clamp(var(--mh-space-3), 3vw, var(--mh-space-6));
+  border: var(--mh-border-width) solid var(--mh-waiting-list-offer-panel-border);
+  border-radius: var(--mh-cap-size-24);
+  background: var(--mh-waiting-list-offer-panel-background);
+  animation: mh-waiting-list-offer-pulse 1.8s ease-in-out infinite;
+}
+
+.mh-waiting-list-offer:hover,
+.mh-waiting-list-offer:focus-within {
+  border-color: var(--mh-waiting-list-offer-highlight-border);
+  box-shadow: var(--mh-waiting-list-offer-highlight-shadow);
+}
+
+@keyframes mh-waiting-list-offer-pulse {
+  50% {
+    border-color: var(--mh-waiting-list-offer-highlight-border);
+    box-shadow: var(--mh-waiting-list-offer-highlight-shadow);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-waiting-list-offer {
+    animation: none;
+  }
+}
+
+.mh-waiting-list-offer-multiple {
+  max-width: var(--mh-waiting-list-offers-max-width);
+}
+
+.mh-waiting-list-offer > h2 {
+  color: var(--mh-waiting-list-status-color);
+}
+
+.mh-my-bookings .mh-waiting-list-action {
+  min-height: var(--mh-my-bookings-action-size);
+  padding: var(--mh-cap-size-6) var(--mh-space-4);
 }
 
 .mh-menu-search-submit.btn:hover,
