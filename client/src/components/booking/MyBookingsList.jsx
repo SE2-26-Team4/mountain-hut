@@ -13,6 +13,7 @@ import BookingCard from "./BookingCard.jsx";
 import BookingConfirmationModal from "./BookingConfirmationModal.jsx";
 import CancelBookingModal from "./CancelBookingModal.jsx";
 import EditBookingModal from "./EditBookingModal.jsx";
+import WaitingListRequests from "./WaitingListRequests.jsx";
 
 const BOOKINGS_PER_BATCH = 6;
 
@@ -25,12 +26,34 @@ const BOOKINGS_PER_BATCH = 6;
 /**
  * @param {Object} props
  * @param {number} props.hikerId
+ * @param {boolean} [props.showWaitingList]
  */
-export default function MyBookingsList({ hikerId }) {
-  const { bookings, isLoading, errorMessage, retry, cancelBooking } =
-    useMyBookings(hikerId);
+export default function MyBookingsList({ hikerId, showWaitingList = false }) {
   const [searchParams] = useSearchParams();
   const linkedBookingId = searchParams.get("bookingId");
+  const includeWaitingList = showWaitingList && linkedBookingId === null;
+  const data = useMyBookings(hikerId, includeWaitingList);
+
+  return (
+    <ReservationList
+      hikerId={hikerId}
+      linkedBookingId={linkedBookingId}
+      includeWaitingList={includeWaitingList}
+      data={data}
+    />
+  );
+}
+
+/**
+ * @param {{
+ *   hikerId: number,
+ *   linkedBookingId: string | null,
+ *   includeWaitingList: boolean,
+ *   data: ReturnType<typeof useMyBookings>,
+ * }} props
+ */
+function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data }) {
+  const { bookings, isLoading, errorMessage, retry, cancelBooking } = data;
   const [menuSlotIds, setMenuSlotIds] = useState(
     () => new Set(/** @type {number[]} */ ([])),
   );
@@ -179,7 +202,7 @@ export default function MyBookingsList({ hikerId }) {
     );
   }
 
-  if (bookings.length === 0) {
+  if (bookings.length === 0 && !includeWaitingList) {
     return (
       <div>
         {linkedBookingId !== null ? (
@@ -233,6 +256,45 @@ export default function MyBookingsList({ hikerId }) {
   // Changing a filter or the sort order resets each group's visible count.
   const filterKey = `${hikerId}:${statusFilter}:${dateFilter}:${sortOrder}`;
 
+  const filters = linkedBookingId === null ? (
+    <div className="d-flex flex-wrap gap-3 mb-4">
+      <Form.Group controlId="booking-status-filter">
+        <Form.Label>Status</Form.Label>
+        <Form.Select
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+        >
+          <option>All</option>
+          {includeWaitingList && <option>Waiting list</option>}
+          <option>Upcoming</option>
+          <option>Past</option>
+          <option>Cancelled</option>
+        </Form.Select>
+      </Form.Group>
+
+      <Form.Group controlId="booking-date-filter">
+        <Form.Label>Date</Form.Label>
+        <Form.Control
+          type="date"
+          value={dateFilter}
+          onChange={(event) => setDateFilter(event.target.value)}
+        />
+      </Form.Group>
+
+      <Form.Group controlId="booking-sort-order">
+        <Form.Label>Sort by</Form.Label>
+        <Form.Select
+          value={sortOrder}
+          onChange={(event) => setSortOrder(event.target.value)}
+        >
+          <option value="default">Default</option>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </Form.Select>
+      </Form.Group>
+    </div>
+  ) : null;
+
   return (
     <>
       {cancellationFeedback && (
@@ -247,50 +309,32 @@ export default function MyBookingsList({ hikerId }) {
         </p>
       )}
 
-      {linkedBookingId === null && (
-        <div className="d-flex flex-wrap gap-3 mb-4">
-          <Form.Group controlId="booking-status-filter">
-            <Form.Label>Status</Form.Label>
-            <Form.Select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-            >
-              <option>All</option>
-              <option>Upcoming</option>
-              <option>Past</option>
-              <option>Cancelled</option>
-            </Form.Select>
-          </Form.Group>
+      {includeWaitingList ? (
+        <WaitingListRequests
+          data={data}
+          showRequests={statusFilter === "All" || statusFilter === "Waiting list"}
+          dateFilter={dateFilter}
+          sortOrder={sortOrder}
+        >
+          {filters}
+        </WaitingListRequests>
+      ) : filters}
 
-          <Form.Group controlId="booking-date-filter">
-            <Form.Label>Date</Form.Label>
-            <Form.Control
-              type="date"
-              value={dateFilter}
-              onChange={(event) => setDateFilter(event.target.value)}
-            />
-          </Form.Group>
-
-          <Form.Group controlId="booking-sort-order">
-            <Form.Label>Sort by</Form.Label>
-            <Form.Select
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-            >
-              <option value="default">Default</option>
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-            </Form.Select>
-          </Form.Group>
-        </div>
-      )}
-
-      {matchingBookings.length === 0 && (
-        <p role="status">
-          {linkedBookingId !== null
-            ? "This reservation is unavailable."
-            : "No bookings match these filters."}
-        </p>
+      {matchingBookings.length === 0 &&
+        statusFilter !== "Waiting list" &&
+        !(statusFilter === "All" && data.waitingList.length > 0) && (
+        linkedBookingId === null && bookings.length === 0 && statusFilter === "All" && !dateFilter ? (
+          <div>
+            <p role="status">You have no bookings yet.</p>
+            <Link to="/#reserve">Reserve a table</Link>
+          </div>
+        ) : (
+          <p role="status">
+            {linkedBookingId !== null
+              ? "This reservation is unavailable."
+              : "No bookings match these filters."}
+          </p>
+        )
       )}
 
       <BookingGroup
