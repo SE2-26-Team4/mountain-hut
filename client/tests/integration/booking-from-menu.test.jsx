@@ -206,8 +206,7 @@ it.each([
     role: "hiker",
     mustChangePassword: false,
   };
-  const storageKey = `mh-waitlist-demo:${hiker.id}`;
-  sessionStorage.removeItem(storageKey);
+  const joinRequest = vi.spyOn(BookingAPI, "joinWaitingList");
 
   try {
     render(
@@ -234,13 +233,73 @@ it.each([
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: "Check availability" }),
       );
-      expect(sessionStorage.getItem(storageKey)).toBeNull();
+      expect(joinRequest).not.toHaveBeenCalled();
     } else {
       expect(join).toBeNull();
     }
   } finally {
     cleanup();
     vi.unstubAllGlobals();
-    sessionStorage.removeItem(storageKey);
+  }
+});
+
+
+it("submits the selected details to the waiting list API", async () => {
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+  vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+  vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue([]);
+  vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+    totalAvailableSeats: 0,
+    tables: [],
+    bookingClosesAt: slot.bookingClosesAt,
+    slotName: slot.name,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+  });
+  const fetchRequest = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ request: { id: 33, status: "waiting" } }), {
+      status: 201,
+    }),
+  );
+  vi.stubGlobal("fetch", fetchRequest);
+
+  try {
+    render(
+      <MemoryRouter>
+        <BookingForm
+          user={{
+            id: 41,
+            full_name: "Test Hiker",
+            email: "hiker@example.com",
+            role: "hiker",
+            mustChangePassword: false,
+          }}
+          initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+        />
+      </MemoryRouter>,
+    );
+
+    const join = await screen.findByRole("button", { name: "Join waiting list" });
+    fireEvent.click(screen.getByRole("radio", { name: "No" }));
+    expect(join.disabled).toBe(false);
+    fireEvent.click(join);
+
+    await waitFor(() => expect(fetchRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/\/waiting-list-requests$/),
+      expect.objectContaining({
+        credentials: "include",
+        method: "POST",
+        body: JSON.stringify({
+          bookingDate: slot.slotDate,
+          slotId: slot.id,
+          partySize: 2,
+          dietaryRequirements: "",
+          specialRequests: "",
+        }),
+      }),
+    ));
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
   }
 });
