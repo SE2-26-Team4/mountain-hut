@@ -318,4 +318,35 @@
  * @property {"accepted" | "failed" | "skipped"} emailOutcome
  */
 
+/**
+ * @typedef {{
+ *   bookingDate: string,
+ *   slotId: number,
+ *   partySize: number,
+ *   dietaryRequirements?: string,
+ *   specialRequests?: string,
+ * }} JoinWaitingListRequestDTO
+ */
+
+/**
+ * @typedef {{
+ *   id: number,
+ *   bookingDate: string,
+ *   slotId: number,
+ *   slotName: string,
+ *   slotStartTime: string,
+ *   slotEndTime: string,
+ *   partySize: number,
+ *   dietaryRequirements: string,
+ *   specialRequests: string,
+ *   status: "waiting" | "offered" | "accepted" | "expired" | "cancelled",
+ *   offer: {
+ *     acceptanceDeadline: string,
+ *     allocations: {tableId: number, tableName: string, seatsReserved: number}[],
+ *   } | null,
+ * }} WaitingListRequestDTO
+ */
+
+/** @typedef {{ booking: BookingDTO, emailSent: boolean }} WaitingListAcceptanceDTO */
+
 export {};
