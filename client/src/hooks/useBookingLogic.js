@@ -609,6 +609,22 @@ export default function useBookingLogic({
     }
   }
 
+  function joinWaitingList() {
+    if (
+      !selectedMealSlot || !availability || requestsInvalid ||
+      alreadyBooked || isBookingWindowClosed || canAccommodateParty
+    ) {
+      throw new Error("Check availability again before joining the waiting list.");
+    }
+
+    return BookingAPI.joinWaitingList({
+      bookingDate,
+      slotId: selectedMealSlot.id,
+      partySize: requestedPartySize,
+      ...toBookingRequestFields(requests),
+    });
+  }
+
   // Expose state, derived values, and actions to booking components.
   return {
     bookingDate,
@@ -634,6 +650,7 @@ export default function useBookingLogic({
     changeBookingDate,
     changeMealSlot,
     changePartySize,
+    joinWaitingList,
     dismissAvailability: invalidateAvailability,
     handleSearch,
     handleReserve,
