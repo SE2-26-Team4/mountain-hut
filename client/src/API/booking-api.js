@@ -203,7 +203,20 @@ function cancelStaffBooking(bookingId, cancellation) {
   });
 }
 
+/**
+ * @param {import("../models/models.js").JoinWaitingListRequestDTO} details
+ * @returns {Promise<import("../models/models.js").WaitingListRequestDTO>}
+ */
+async function joinWaitingList(details) {
+  const { request: entry } = await request("/waiting-list-requests", {
+    method: "POST",
+    body: JSON.stringify(details),
+  });
+  return entry;
+}
+
 const BookingAPI = {
+  joinWaitingList,
   cancelStaffBooking,
   getMealSlots,
   getAvailability,
