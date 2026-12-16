@@ -567,6 +567,13 @@ describe("accepting a waiting-list offer", () => {
       [new Date(Date.now() - 1000).toISOString(), id],
     );
 
+    const list = await listRequests(hikers.mary);
+    expect(list.status).toBe(200);
+    expect(list.body.requests).toMatchObject([
+      { id, status: "expired", offer: null },
+    ]);
+    expect(await statusOf(id)).toBe("offered");
+
     const response = await accept(hikers.mary, id);
 
     expect(response.status).toBe(409);

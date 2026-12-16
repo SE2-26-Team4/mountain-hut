@@ -2,6 +2,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../contexts/auth-context.js";
 import MyBookingsList from "../components/booking/MyBookingsList.jsx";
+import WaitingListDemo from "../components/booking/WaitingListDemo.jsx";
 import SiteHeader from "../components/layout/SiteHeader.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 
@@ -56,6 +57,9 @@ export default function MyBookingsPage() {
           </p>
         </header>
 
+        {!bookingId && (
+          <WaitingListDemo key={user.id} hikerId={user.id} />
+        )}
         <MyBookingsList key={user.id} hikerId={user.id} />
       </main>
 

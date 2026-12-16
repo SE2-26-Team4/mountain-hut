@@ -38,6 +38,9 @@
   --mh-header-height: 4.5rem;
   --mh-input-height: 3.25rem;
   --mh-button-height: 3.4rem;
+  --mh-public-action-height: 3rem;
+  --mh-public-action-padding-block: var(--mh-space-2);
+  --mh-public-action-padding-inline: var(--mh-space-5);
   --mh-content-width: 90rem;
   --mh-page-padding: clamp(1.25rem, 4.5vw, 4rem);
   --mh-loading-height: 60vh;
@@ -283,6 +286,10 @@
   --mh-booking-status-past-color: #475569;
   --mh-booking-status-cancelled-background: #fce8e8;
   --mh-booking-status-cancelled-color: #9b2525;
+  --mh-waiting-list-status-background: #fff4d6;
+  --mh-waiting-list-status-color: #754d00;
+  --mh-waiting-list-offer-background: #dff3e7;
+  --mh-waiting-list-offer-color: #166347;
 
   /* HomePage and shared geometry — pages/HomePage.jsx, components/capacity/ */
   --mh-cap-assign-picker-flex: 1.5 1 0;
@@ -432,6 +439,12 @@
 
   /* Booking cards, reservation confirmation and booking form. */
   --mh-booking-ticket-max-width: 840px;
+  --mh-waiting-list-offer-max-width: 50rem;
+  --mh-waiting-list-offers-max-width: 60rem;
+  --mh-waiting-list-offer-panel-background: linear-gradient(145deg, #fff8e6, #fffdf7);
+  --mh-waiting-list-offer-panel-border: #e8cf93;
+  --mh-waiting-list-offer-highlight-border: #b98516;
+  --mh-waiting-list-offer-highlight-shadow: 0 0 0 4px rgba(185, 133, 22, 0.18);
   --mh-reservation-title-font-size: 26px;
   --mh-reservation-done-min-height: 50px;
   --mh-booking-countdown-font-size: 0.75rem;

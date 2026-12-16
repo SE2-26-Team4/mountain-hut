@@ -446,10 +446,17 @@ router.get(
 
     // Use the session user's ID rather than an ID supplied by the client.
     const requests = await getWaitingListRequests(user.id);
+    const now = Date.now();
 
-    return res
-      .status(200)
-      .json({ requests: requests.map(toWaitingListRequestDTO) });
+    return res.status(200).json({
+      requests: requests.map((request) => {
+        const dto = toWaitingListRequestDTO(request);
+        if (dto.offer && Date.parse(dto.offer.acceptanceDeadline) <= now) {
+          return { ...dto, status: "expired", offer: null };
+        }
+        return dto;
+      }),
+    });
   }),
 );
 
