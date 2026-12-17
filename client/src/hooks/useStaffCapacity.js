@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import CapacityAPI, { CapacityApiError } from "../API/capacity-api.js";
 import { addCalendarDays } from "../utils/weekly-schedule.js";
@@ -73,6 +73,28 @@ export default function useStaffCapacity() {
   const [diningTables, setDiningTables] = useState(
     /** @type {DiningTableDTO[]} */ ([]),
   );
+
+  const closureInProgress = useRef(false);
+  const [isClosingSlot, setIsClosingSlot] = useState(false);
+
+  /** @param {number} slotId */
+  async function closeMealSlot(slotId) {
+    if (closureInProgress.current) return null;
+
+    closureInProgress.current = true;
+    setIsClosingSlot(true);
+    try {
+      const result = await CapacityAPI.closeMealSlot(slotId);
+      // Updating the configuration also refreshes occupancy for the selected date.
+      setMealSlots((current) => current.map((slot) =>
+        slot.id === slotId ? { ...slot, ...result.mealSlot } : slot,
+      ));
+      return result;
+    } finally {
+      closureInProgress.current = false;
+      setIsClosingSlot(false);
+    }
+  }
 
   const occupancyRequest = useMemo(
     () => ({ date: selectedDate, mealSlots, diningTables }),
@@ -901,6 +923,8 @@ export default function useStaffCapacity() {
     getTableUnavailableReason,
     selectedDate,
     visibleMealSlots,
+    closeMealSlot,
+    isClosingSlot,
     occupancyBySlotId: currentOccupancy?.bySlotId,
     isLoadingOccupancy: isLoading || currentOccupancy === null,
     occupancyError: currentOccupancy?.error ?? "",
