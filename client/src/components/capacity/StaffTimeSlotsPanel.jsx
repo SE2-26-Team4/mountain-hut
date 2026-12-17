@@ -21,6 +21,7 @@ import { formatCount } from "../../utils/format-count.js";
  * @param {() => void} props.onCopyWeek
  * @param {(slot: ConfiguredMealSlot) => void} props.onAssign
  * @param {(slot: ConfiguredMealSlot) => void} props.onOpenMenu
+ * @param {(slot: ConfiguredMealSlot) => void} [props.onCloseSlot]
  * @param {(slot: ConfiguredMealSlot) => boolean} props.hasMenu
  */
 export default function StaffTimeSlotsPanel({
@@ -32,6 +33,7 @@ export default function StaffTimeSlotsPanel({
   onCopyWeek,
   onAssign,
   onOpenMenu,
+  onCloseSlot,
   hasMenu,
 }) {
   const [statusFilter, setStatusFilter] = useState("all");
@@ -311,6 +313,17 @@ export default function StaffTimeSlotsPanel({
                   Edit slot
                 </button>
                 */}
+                {slot.isActive && onCloseSlot && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger"
+                    aria-haspopup="dialog"
+                    aria-label={`Close slot ${slot.name}, ${slot.startTime}–${slot.endTime}`}
+                    onClick={() => onCloseSlot(slot)}
+                  >
+                    Close slot
+                  </button>
+                )}
                 {(canEditMenu(slot) || hasMenu(slot)) && (
                   <button
                     id={`edit-menu-${slot.id}`}
