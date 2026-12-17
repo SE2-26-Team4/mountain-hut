@@ -31,6 +31,8 @@ const date = new Intl.DateTimeFormat("sv-SE", {
   dateStyle: "short",
 }).format(new Date());
 
+const closedAt = "2026-12-17T11:00:00.000Z";
+
 const slot = {
   id: 42,
   name: "Lunch",
@@ -421,7 +423,7 @@ it.each([false, true])("menu stays read-only for a closed slot (existing menu: %
   const confirmation = screen.getByRole("dialog", { name: "Close meal slot?" });
   expect(within(confirmation).getByText(/cancels its confirmed reservations/)).toBeTruthy();
   const closeRequest = vi.spyOn(CapacityAPI, "closeMealSlot").mockResolvedValue({
-    mealSlot: { ...futureSlot, isActive: false },
+    mealSlot: { ...futureSlot, isActive: false, closedAt },
     cancellationCount: 0,
     emailOutcomes: [],
   });
@@ -495,7 +497,7 @@ it("keeps the slot open on error and refreshes occupancy after one successful re
   expect(loadOccupancy).toHaveBeenCalledTimes(1);
 
   await act(async () => finish({
-    mealSlot: { ...slot, isActive: false },
+    mealSlot: { ...slot, isActive: false, closedAt },
     cancellationCount: 2,
     emailOutcomes: [
       { bookingId: 7, emailOutcome: "failed" },
@@ -555,7 +557,7 @@ it("ignores the occupancy refresh for a closed slot after changing date", async 
     return new Promise((resolve) => { resolveClosedDate = resolve; });
   });
   vi.spyOn(CapacityAPI, "closeMealSlot").mockResolvedValue({
-    mealSlot: { ...slot, isActive: false },
+    mealSlot: { ...slot, isActive: false, closedAt },
     cancellationCount: 2,
     emailOutcomes: [],
   });
@@ -593,12 +595,16 @@ it("ignores the occupancy refresh for a closed slot after changing date", async 
   expect(screen.queryByText("Lunch", { selector: ".cap-slot-time small" })).toBeNull();
 });
 
-it("keeps a server-inactive slot read-only on a fresh page load", async () => {
+it.each([
+  ["Inactive", {}],
+  ["Closed", { closedAt }],
+])("shows a server slot as %s and keeps it read-only on a fresh page load", async (label, closure) => {
   auth.user = { role: "warden", name: "Test Warden" };
   const inactiveSlot = {
     ...slot,
     slotDate: "2099-12-17",
     isActive: false,
+    ...closure,
     hasMenu: true,
     tableIds: [activeTable.id],
   };
@@ -614,7 +620,7 @@ it("keeps a server-inactive slot read-only on a fresh page load", async () => {
   });
 
   await openCapacityForDate(inactiveSlot.slotDate);
-  const inactive = await screen.findByText("Inactive");
+  const inactive = await screen.findByText(label);
   expect(inactive.closest(".cap-slot-row-inactive")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /close slot lunch/i })).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit menu" })).toBeNull();
