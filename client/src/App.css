@@ -2594,6 +2594,10 @@ button.mh-add-dietary-requirement:focus-visible {
   border-radius: var(--mh-cap-size-13);
 }
 
+.cap-slot-row.cap-slot-row-inactive {
+  background-color: #f4f5f7;
+}
+
 .cap-slot-list {
   gap: var(--mh-cap-size-12);
 }
@@ -2834,6 +2838,11 @@ button.mh-add-dietary-requirement:focus-visible {
   font-weight: var(--mh-weight-medium);
   white-space: normal;
   text-align: left;
+}
+
+.cap-slot-status .text-bg-secondary {
+  background-color: #edf0f3 !important;
+  color: var(--mh-navy) !important;
 }
 
 .cap-slot-status .text-bg-success {
