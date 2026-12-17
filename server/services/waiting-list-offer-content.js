@@ -126,7 +126,10 @@ export function buildWaitingListOfferEmail(input) {
             <td bgcolor="#ffffff" style="background:#ffffff;padding:28px;border-radius:0 0 20px 20px;font-size:15px;line-height:1.65;">
               <p style="margin:0 0 12px;">${escapeHtml(greeting)}</p>
               <p style="margin:0 0 24px;color:#596873;">
-                Seats are being held for your group. Accept the offer by the deadline to confirm your booking.
+                Seats are being held for your group. Accept the offer to confirm your booking.
+              </p>
+              <p style="margin:0 0 24px;color:#596873;">
+                This offer expires on <strong>${escapeHtml(deadline)} (hut local time)</strong>.
               </p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
                 style="table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
@@ -137,7 +140,7 @@ export function buildWaitingListOfferEmail(input) {
                 <tr>
                   <td align="center" bgcolor="#c6531b" style="background-color:#c6531b;border-radius:999px;">
                     <a href="${escapeHtml(myBookingsUrl)}"
-                      style="display:inline-block;padding:10px 22px;border-radius:999px;color:#ffffff;font-size:15px;font-weight:400;text-decoration:none;">
+                      style="display:inline-block;padding:10px 22px;border-radius:999px;color:#ffffff;font-weight:400;text-decoration:none;font-size:15px;line-height:20px;text-align:center;vertical-align:middle;">
                       View offer
                     </a>
                   </td>
