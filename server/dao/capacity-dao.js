@@ -12,8 +12,9 @@ import { cancelWaitingListForSlot } from "./waiting-list-dao.js";
  * @typedef {import('../models/models.js').DiningTableInputDTO} DiningTableInputDTO
  * @typedef {import('../models/models.js').MealSlotCapacityDTO} MealSlotCapacityDTO
  *
- * @typedef {Omit<MealSlotDTO, 'isActive'> & {
- *   isActive: number
+ * @typedef {Omit<MealSlotDTO, 'isActive' | 'closedAt'> & {
+ *   isActive: number,
+ *   closedAt?: string | null
  * }} MealSlotRow
  *
  * @typedef {Omit<DiningTableDTO, 'isActive'> & {
@@ -151,9 +152,11 @@ export class WeeklyScheduleConflictError extends Error {
 function normalizeMealSlot(slot) {
   if (!slot) return null;
 
+  const { closedAt, ...fields } = slot;
   return {
-    ...slot,
+    ...fields,
     isActive: Boolean(slot.isActive),
+    ...(closedAt ? { closedAt } : {}),
   };
 }
 
@@ -496,7 +499,7 @@ export async function getMealSlots({ requireCapacity = false } = {}) {
          slot_date AS slotDate,
          start_time AS startTime,
          end_time AS endTime,
-         is_active AS isActive
+         is_active AS isActive, closed_at AS closedAt
        FROM meal_slots
        WHERE ? = 0 OR EXISTS (
          SELECT 1
@@ -1135,7 +1138,7 @@ export async function closeMealSlot(slotId) {
     /** @type {MealSlotRow | undefined} */
     const slot = await getAsync(
       `SELECT id, name, slot_date AS slotDate, start_time AS startTime,
-              end_time AS endTime, is_active AS isActive
+              end_time AS endTime, is_active AS isActive, closed_at AS closedAt
        FROM meal_slots WHERE id = ?`,
       [slotId],
     );
@@ -1161,7 +1164,11 @@ export async function closeMealSlot(slotId) {
       });
     }
 
-    await runAsync("UPDATE meal_slots SET is_active = 0 WHERE id = ?", [slotId]);
+    const closedAt = slot.closedAt ?? new Date().toISOString();
+    await runAsync(
+      "UPDATE meal_slots SET is_active = 0, closed_at = ? WHERE id = ?",
+      [closedAt, slotId],
+    );
     await runAsync(
       `UPDATE bookings SET status = 'cancelled'
        WHERE slot_id = ? AND booking_date = ? AND status = 'confirmed'`,
@@ -1170,7 +1177,7 @@ export async function closeMealSlot(slotId) {
     await cancelWaitingListForSlot(queries, slot.slotDate, slotId);
 
     return {
-      mealSlot: { ...slot, isActive: false },
+      mealSlot: { ...slot, isActive: false, closedAt },
       cancelledBookings,
     };
   });
@@ -1314,9 +1321,10 @@ export async function updateMealSlot(
           name = ?,
           start_time = ?,
           end_time = ?,
-          is_active = ?
+          is_active = ?,
+          closed_at = CASE WHEN ? = 1 THEN NULL ELSE closed_at END
       WHERE id = ?`,
-      [slotDate, name, startTime, endTime, isActive ? 1 : 0, slotId],
+      [slotDate, name, startTime, endTime, isActive ? 1 : 0, isActive ? 1 : 0, slotId],
     );
 
     // Return the updated record with a boolean active flag.
@@ -1328,7 +1336,7 @@ export async function updateMealSlot(
          slot_date AS slotDate,
          start_time AS startTime,
          end_time AS endTime,
-         is_active AS isActive
+         is_active AS isActive, closed_at AS closedAt
        FROM meal_slots
        WHERE id = ?`,
       [slotId],
