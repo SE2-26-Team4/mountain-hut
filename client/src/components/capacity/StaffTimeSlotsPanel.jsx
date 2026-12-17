@@ -14,6 +14,7 @@ import { formatCount } from "../../utils/format-count.js";
 /**
  * @param {Object} props
  * @param {ConfiguredMealSlot[]} props.slots
+ * @param {ReadonlySet<number>} [props.closedSlotIds]
  * @param {DiningTableDTO[]} props.tables
  * @param {Map<number, import('../../API/capacity-api.js').SlotOccupancy>} [props.occupancyBySlotId]
  * @param {boolean} [props.isLoadingOccupancy]
@@ -26,6 +27,7 @@ import { formatCount } from "../../utils/format-count.js";
  */
 export default function StaffTimeSlotsPanel({
   slots,
+  closedSlotIds,
   tables,
   occupancyBySlotId,
   isLoadingOccupancy = false,
@@ -176,7 +178,10 @@ export default function StaffTimeSlotsPanel({
             occupancy.totalRemainingSeats === 0;
 
           return (
-            <Row className="g-0 align-items-center cap-slot-row" key={slot.id}>
+            <Row
+              className={`g-0 align-items-center cap-slot-row${slot.isActive ? "" : " cap-slot-row-inactive"}`}
+              key={slot.id}
+            >
               <Col className="cap-slot-column-time cap-slot-time d-flex align-items-center">
                 <i className="bi bi-clock" aria-hidden="true" />
 
@@ -235,7 +240,10 @@ export default function StaffTimeSlotsPanel({
               <Col className="cap-slot-column-tables">
                 <div className="cap-slot-status">
                   {!slot.isActive ? (
-                    <StatusBadge>Inactive</StatusBadge>
+                    <StatusBadge>
+                      <i className="bi bi-slash-circle-fill" aria-hidden="true" />
+                      {closedSlotIds?.has(slot.id) ? "Closed" : "Inactive"}
+                    </StatusBadge>
                   ) : !hasTables ? (
                     <StatusBadge variant="warning">
                       <i
@@ -316,7 +324,7 @@ export default function StaffTimeSlotsPanel({
                 {slot.isActive && onCloseSlot && (
                   <button
                     type="button"
-                    className="btn btn-outline-danger"
+                    className="cap-outline"
                     aria-haspopup="dialog"
                     aria-label={`Close slot ${slot.name}, ${slot.startTime}–${slot.endTime}`}
                     onClick={() => onCloseSlot(slot)}
