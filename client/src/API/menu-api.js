@@ -95,6 +95,22 @@ async function deleteMealSlotMenu(slotId) {
   });
 }
 
+/**
+ * @param {AbortSignal} signal
+ * @returns {Promise<Array<{ id: string, name: string, src: string, inLibrary?: boolean }>>}
+ */
+export async function getDemoMenuImages(signal) {
+  try {
+    const response = await fetch("/api/demo/menu-images", { signal });
+    if (!response.ok) return [];
+
+    const { images } = await response.json();
+    return images;
+  } catch {
+    return [];
+  }
+}
+
 /** @typedef {{ id: string, name: string }} MenuImageRecord */
 
 /** @param {string} imageId */

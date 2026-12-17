@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import StaffCapacityPage from "../../src/pages/StaffCapacityPage.jsx";
 import CapacityAPI from "../../src/API/capacity-api.js";
+import MenuAPI from "../../src/API/menu-api.js";
 
 const auth = vi.hoisted(() => ({
   user: { role: "employee", name: "Test Employee" },
@@ -331,4 +332,120 @@ it("clears an occupancy error and displays data after changing to a working date
   expect(await screen.findByText("4 seats remaining")).toBeTruthy();
   expect(screen.queryByText(/Could not load occupancy/)).toBeNull();
   expect(screen.getByText("2 booked · 6 total")).toBeTruthy();
+});
+
+it.each([
+  ["employee", true, false],
+  ["warden", false, false],
+  ["warden", true, true],
+])("offers closure to %s for an active slot (%s)", async (role, isActive, canClose) => {
+  auth.user = { role, name: "Test Staff" };
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [{ ...slot, isActive, tableIds: [activeTable.id] }],
+    diningTables: [activeTable],
+  });
+  vi.spyOn(CapacityAPI, "getOccupancy").mockResolvedValue([]);
+
+  openCapacity();
+  await screen.findByText("Lunch", { selector: ".cap-slot-time small" });
+  const button = screen.queryByRole("button", { name: /close slot lunch/i });
+  expect(Boolean(button)).toBe(canClose);
+});
+
+it("keeps the meal slot active when the warden dismisses the confirmation", async () => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  const request = mockCapacityRequests(Response.json({ occupancy: [] }));
+  openCapacity();
+
+  const closeName = /close slot lunch/i;
+  fireEvent.click(await screen.findByRole("button", { name: closeName }));
+
+  const modal = screen.getByRole("dialog", { name: "Close meal slot?" });
+  expect(within(modal).getByText("Lunch")).toBeTruthy();
+  fireEvent.click(within(modal).getByRole("button", { name: "Keep slot open" }));
+
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Close meal slot?" })).toBeNull();
+  });
+  expect(screen.getByRole("button", { name: closeName })).toBeTruthy();
+  expect(request.mock.calls.some(([, options]) =>
+    options?.method && options.method !== "GET",
+  )).toBe(false);
+});
+
+it.each([false, true])("menu stays read-only for a closed slot (existing menu: %s)", async (hasMenu) => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  const futureSlot = {
+    ...slot,
+    slotDate: "2099-12-17",
+    hasMenu,
+    tableIds: [activeTable.id],
+  };
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [futureSlot],
+    diningTables: [activeTable],
+  });
+  vi.spyOn(CapacityAPI, "getOccupancy").mockResolvedValue([]);
+
+  const fetchRequest = vi.fn(async (url) => {
+    if (url === "/api/demo/menu-images") {
+      return Response.json({
+        images: [{ id: "demo-polenta", name: "Polenta", src: "/demo-menu-images/polenta.jpg" }],
+      });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal("fetch", fetchRequest);
+  vi.spyOn(MenuAPI, "getPreviousMealSlotMenus").mockResolvedValue([]);
+  const getMenu = vi.spyOn(MenuAPI, "getMealSlotMenu").mockResolvedValue({
+    menu: {
+      content: "Lunch menu",
+      details: {
+        type: "Set menu",
+        notes: "Served warm",
+        dishes: [
+          { id: "polenta", name: "Polenta", ingredients: "Cornmeal", allergens: [], imageId: "demo-polenta" },
+          { id: "soup", name: "Soup", ingredients: "", allergens: [], imageId: "soup-photo" },
+        ],
+      },
+    },
+  });
+
+  await openCapacityForDate(futureSlot.slotDate);
+  const closeName = /close slot lunch/i;
+  const close = await screen.findByRole("button", { name: closeName });
+  const editableAction = hasMenu ? "Edit menu" : "Add menu";
+  expect(screen.getByRole("button", { name: editableAction })).toBeTruthy();
+
+  fireEvent.click(close);
+  const confirmation = screen.getByRole("dialog", { name: "Close meal slot?" });
+  expect(within(confirmation).getByText(/cancels its confirmed reservations/)).toBeTruthy();
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Close slot" }));
+
+  const closed = await screen.findByText("Closed");
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Close meal slot?" })).toBeNull();
+  });
+  expect(closed.closest(".cap-slot-row-inactive")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: closeName })).toBeNull();
+  expect(screen.queryByRole("button", { name: editableAction })).toBeNull();
+  expect(fetchRequest).not.toHaveBeenCalled();
+
+  if (!hasMenu) {
+    expect(screen.queryByRole("button", { name: "View menu" })).toBeNull();
+    expect(getMenu).not.toHaveBeenCalled();
+    return;
+  }
+
+  fireEvent.click(screen.getByRole("button", { name: "View menu" }));
+  const preview = await screen.findByRole("dialog", { name: "Menu for Lunch" });
+  expect(within(preview).getByText("Polenta")).toBeTruthy();
+  expect(within(preview).getByText("Served warm")).toBeTruthy();
+  expect(within(preview).getByText(/ingredients: cornmeal/i)).toBeTruthy();
+  expect(preview.querySelector('img[src$="/menu-images/soup-photo"]')).toBeTruthy();
+  await waitFor(() => {
+    expect(preview.querySelector('img[src="/demo-menu-images/polenta.jpg"]')).toBeTruthy();
+  });
+  expect(within(preview).queryByRole("button", { name: /^save/i })).toBeNull();
+  expect(within(preview).queryByRole("button", { name: /^delete/i })).toBeNull();
 });
