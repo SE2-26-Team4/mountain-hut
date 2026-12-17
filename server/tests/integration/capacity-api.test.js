@@ -26,7 +26,7 @@ import {
   setMealSlotTables,
 } from "../../dao/capacity-dao.js";
 import { saveMealSlotMenu } from "../../dao/menu-dao.js";
-import { getAsync, initializeDatabase, runAsync } from "../../db.js";
+import { allAsync, getAsync, initializeDatabase, runAsync } from "../../db.js";
 import { initializeAccounts } from "../../init/init-accounts.js";
 import { hashPassword } from "../../services/password.js";
 
@@ -174,12 +174,14 @@ describe("POST /api/capacity/meal-slots/:slotId/close", () => {
   let table;
   let userIds;
   let bookings;
+  let additionalSlotIds;
   const date = "2098-01-03";
 
   beforeEach(async () => {
     emailMocks.send.mockReset().mockResolvedValue({ id: "test-email" });
     userIds = [];
     bookings = [];
+    additionalSlotIds = [];
     slot = await createMealSlot({
       slotDate: date, name: `Closure ${Math.random()}`,
       startTime: "12:00", endTime: "13:00",
@@ -223,10 +225,171 @@ describe("POST /api/capacity/meal-slots/:slotId/close", () => {
       await runAsync("DELETE FROM slot_tables WHERE slot_id = ?", [slot.id]);
       await runAsync("DELETE FROM meal_slots WHERE id = ?", [slot.id]);
     }
+    for (const additionalSlotId of additionalSlotIds) {
+      await runAsync(
+        `DELETE FROM booking_table_allocations
+         WHERE booking_id IN (SELECT id FROM bookings WHERE slot_id = ?)`,
+        [additionalSlotId],
+      );
+      await runAsync("DELETE FROM bookings WHERE slot_id = ?", [
+        additionalSlotId,
+      ]);
+      await runAsync("DELETE FROM slot_tables WHERE slot_id = ?", [
+        additionalSlotId,
+      ]);
+      await runAsync("DELETE FROM meal_slots WHERE id = ?", [
+        additionalSlotId,
+      ]);
+    }
     if (table) await runAsync("DELETE FROM dining_tables WHERE id = ?", [table.id]);
     for (const id of userIds) await runAsync("DELETE FROM users WHERE id = ?", [id]);
     slot = undefined;
     table = undefined;
+  });
+
+  describe("GET /api/capacity/meal-slots/:slotId/closure-preview", () => {
+    it("allows wardens, rejects employees and returns confirmed bookings for the slot date only", async () => {
+      const path = `/api/capacity/meal-slots/${slot.id}/closure-preview`;
+      expect((await request(app).get(path)).status).toBe(401);
+      expect((await hikerAgent.get(path)).status).toBe(403);
+      expect((await employeeAgent.get(path)).status).toBe(403);
+
+      const createHiker = async (label) => {
+        const result = await runAsync(
+          `INSERT INTO users (full_name, email, password_hash, role, phone)
+           VALUES (?, ?, 'preview-test-hash', 'hiker', ?)`,
+          [
+            `Preview ${label}`,
+            `preview-${label}-${Math.random()}@example.com`,
+            `+39000000000${userIds.length}`,
+          ],
+        );
+        userIds.push(result.lastID);
+        return result.lastID;
+      };
+
+      const dateMismatchHiker = await createHiker("other-date");
+      const dateMismatch = await runAsync(
+        `INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status)
+         VALUES (?, '2098-01-04', ?, 5, 'confirmed')`,
+        [dateMismatchHiker, slot.id],
+      );
+      const otherSlot = await createMealSlot({
+        slotDate: date,
+        name: `Same date other slot ${Math.random()}`,
+        startTime: "14:00",
+        endTime: "15:00",
+      });
+      additionalSlotIds.push(otherSlot.id);
+      const otherSlotHiker = await createHiker("other-slot");
+      await runAsync(
+        `INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status)
+         VALUES (?, ?, ?, 6, 'confirmed')`,
+        [otherSlotHiker, date, otherSlot.id],
+      );
+      await runAsync("UPDATE users SET phone = ? WHERE id = ?", [
+        "+39000111222",
+        userIds[0],
+      ]);
+
+      const response = await wardenAgent.get(path);
+      expect(response.status).toBe(200);
+      expect(response.body.bookingDate).toBe(date);
+      expect(response.body.slotId).toBe(slot.id);
+      expect(response.body.bookings).toEqual([
+        {
+          reference: `#${bookings[0].id}`,
+          hikerName: "Closure hiker 0",
+          partySize: 1,
+          email: bookings[0].email,
+          phone: "+39000111222",
+        },
+        {
+          reference: `#${bookings[1].id}`,
+          hikerName: "Closure hiker 1",
+          partySize: 1,
+          email: null,
+          phone: null,
+        },
+        {
+          reference: `#${bookings[2].id}`,
+          hikerName: "Closure hiker 2",
+          partySize: 1,
+          email: bookings[2].email,
+          phone: null,
+        },
+      ]);
+      expect(response.body.bookings).not.toContainEqual(
+        expect.objectContaining({ reference: `#${dateMismatch.lastID}` }),
+      );
+    });
+
+    it("returns an empty booking list for a slot with no confirmed reservations", async () => {
+      const emptySlot = await createMealSlot({
+        slotDate: date,
+        name: `Empty closure preview ${Math.random()}`,
+        startTime: "16:00",
+        endTime: "17:00",
+      });
+      additionalSlotIds.push(emptySlot.id);
+
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${emptySlot.id}/closure-preview`,
+      );
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        slotId: emptySlot.id,
+        bookingDate: date,
+        bookings: [],
+      });
+    });
+
+    it("does not change the slot, bookings or allocations, or send emails", async () => {
+      const readState = async () => ({
+        slot: await getAsync("SELECT * FROM meal_slots WHERE id = ?", [slot.id]),
+        bookings: await allAsync(
+          "SELECT * FROM bookings WHERE slot_id = ? ORDER BY id",
+          [slot.id],
+        ),
+        allocations: await allAsync(
+          `SELECT a.* FROM booking_table_allocations AS a
+           JOIN bookings AS b ON b.id = a.booking_id
+           WHERE b.slot_id = ? ORDER BY a.booking_id, a.table_id`,
+          [slot.id],
+        ),
+      });
+      const before = await readState();
+
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${slot.id}/closure-preview`,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body.bookings).toHaveLength(3);
+      expect(await readState()).toEqual(before);
+      expect(emailMocks.send).not.toHaveBeenCalled();
+    });
+
+    it.each(["0", "1.5", "9007199254740992", "__normalized_id__"])(
+      "rejects invalid slot ID %s",
+      async (slotId) => {
+        const response = await wardenAgent.get(
+          `/api/capacity/meal-slots/${slotId}/closure-preview`,
+        );
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe("INVALID_INPUT");
+      },
+    );
+
+    it("returns 404 for a missing slot", async () => {
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${Number.MAX_SAFE_INTEGER}/closure-preview`,
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe("NOT_FOUND");
+    });
   });
 
   it("allows only wardens and leaves bookings unchanged when access is denied", async () => {

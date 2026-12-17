@@ -43,6 +43,22 @@
  */
 
 /**
+ * @typedef {Object} MealSlotClosurePreviewBookingDTO
+ * @property {string} reference - Human-readable booking reference, for example "#42".
+ * @property {string} hikerName
+ * @property {number} partySize
+ * @property {string | null} email
+ * @property {string | null} phone
+ */
+
+/**
+ * @typedef {Object} MealSlotClosurePreviewResponseDTO
+ * @property {number} slotId
+ * @property {string} bookingDate - Resolved from the saved meal slot.
+ * @property {MealSlotClosurePreviewBookingDTO[]} bookings
+ */
+
+/**
  * @typedef {Object} CloseMealSlotResponseDTO
  * @property {MealSlotDTO} mealSlot
  * @property {number} cancellationCount
