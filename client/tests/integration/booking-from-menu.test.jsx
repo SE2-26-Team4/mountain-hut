@@ -9,7 +9,7 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import BookingAPI from "../../src/API/booking-api.js";
+import BookingAPI, { BookingApiError } from "../../src/API/booking-api.js";
 import * as MyBookingsAPI from "../../src/API/my-bookings-api.js";
 import BookingForm from "../../src/components/booking/BookingForm.jsx";
 
@@ -341,6 +341,58 @@ it.each(["waiting", "offered"])("shows the existing %s request instead of the jo
     }).getAttribute("href")).toBe("/my-bookings?waitingListId=33");
     expect(screen.queryByRole("button", { name: "Join waiting list" })).toBeNull();
     expect(joinRequest).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the join form closed when a duplicate request cannot be reloaded", async () => {
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+
+  try {
+    vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+    vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+      totalAvailableSeats: 0,
+      tables: [],
+      bookingClosesAt: slot.bookingClosesAt,
+      slotName: slot.name,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+    vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue([]);
+    const getRequests = vi.spyOn(MyBookingsAPI, "getWaitingListRequests")
+      .mockResolvedValueOnce([])
+      .mockRejectedValue(new Error("Could not load waiting list"));
+    const joinRequest = vi.spyOn(BookingAPI, "joinWaitingList").mockRejectedValue(
+      new BookingApiError("Existing waiting list request", 409, "DUPLICATE_WAITING_LIST_REQUEST"),
+    );
+
+    render(
+      <MemoryRouter>
+        <BookingForm
+          user={{ id: 41, role: "hiker", mustChangePassword: false }}
+          initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+        />
+      </MemoryRouter>,
+    );
+
+    const join = await screen.findByRole("button", { name: "Join waiting list" });
+    fireEvent.click(screen.getByRole("radio", { name: "No" }));
+
+    await act(async () => {
+      fireEvent.click(join);
+    });
+
+    expect(joinRequest).toHaveBeenCalledTimes(1);
+    expect(getRequests).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("heading", {
+      name: "You’re already on the waiting list",
+    })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join waiting list" })).toBeNull();
+    expect(screen.getByRole("link", {
+      name: "View request in My Bookings",
+    }).getAttribute("href")).toBe("/my-bookings");
   } finally {
     cleanup();
     vi.unstubAllGlobals();
