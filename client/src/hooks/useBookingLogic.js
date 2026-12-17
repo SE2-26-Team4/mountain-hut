@@ -609,7 +609,11 @@ export default function useBookingLogic({
     }
   }
 
-  function joinWaitingList() {
+  async function joinWaitingList() {
+    if (bookingInProgressRef.current) {
+      throw new Error("A booking request is already in progress.");
+    }
+
     if (
       !selectedMealSlot || !availability || requestsInvalid ||
       alreadyBooked || isBookingWindowClosed || canAccommodateParty
@@ -617,12 +621,24 @@ export default function useBookingLogic({
       throw new Error("Check availability again before joining the waiting list.");
     }
 
-    return BookingAPI.joinWaitingList({
-      bookingDate,
-      slotId: selectedMealSlot.id,
-      partySize: requestedPartySize,
-      ...toBookingRequestFields(requests),
-    });
+    bookingInProgressRef.current = true;
+    try {
+      return await BookingAPI.joinWaitingList({
+        bookingDate,
+        slotId: selectedMealSlot.id,
+        partySize: requestedPartySize,
+        ...toBookingRequestFields(requests),
+      });
+    } catch (error) {
+      if (error instanceof BookingApiError && error.status === 409 &&
+          error.code === "WAITING_LIST_NOT_NEEDED") {
+        bookingInProgressRef.current = false;
+        await handleSearch();
+      }
+      throw error;
+    } finally {
+      bookingInProgressRef.current = false;
+    }
   }
 
   // Expose state, derived values, and actions to booking components.
