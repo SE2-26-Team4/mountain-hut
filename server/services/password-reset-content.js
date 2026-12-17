@@ -147,7 +147,7 @@ export function buildPasswordResetEmail({ fullName, email, token }) {
               </p>
               <p style="margin:0 0 24px;">
                 <a href="${escapeHtml(link)}"
-                  style="display:inline-block;padding:13px 22px;border-radius:999px;background:#c6531b;color:#ffffff;text-decoration:none;font-weight:700;">
+                  style="display:inline-block;padding:10px 22px;border-radius:999px;background:#c6531b;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;line-height:20px;text-align:center;vertical-align:middle;">
                   Choose a new password
                 </a>
               </p>

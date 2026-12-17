@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import BookingAPI, { BookingApiError } from "../API/booking-api.js";
-import { getMyBookings } from "../API/my-bookings-api.js";
+import { getMyBookings, getWaitingListRequests } from "../API/my-bookings-api.js";
 import {
   bookingRequestsTooLong,
   emptyBookingRequests,
@@ -164,6 +164,11 @@ export default function useBookingLogic({
   // Track pending operations, errors, and optional party requirements.
   const [isLoadingSlots, setIsLoadingSlots] = useState(true);
   const [isSearching, setIsSearching] = useState(false);
+  const [waitingListMatch, setWaitingListMatch] = useState(
+    /** @type {number | true | null} */ (null),
+  );
+  const alreadyOnWaitingList = waitingListMatch !== null;
+  const waitingListRequestId = typeof waitingListMatch === "number" ? waitingListMatch : null;
   const [isBooking, setIsBooking] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [requests, setRequests] = useState(emptyBookingRequests);
@@ -291,6 +296,7 @@ export default function useBookingLogic({
   function invalidateAvailability() {
     requestId.current += 1;
 
+    setWaitingListMatch(null);
     setAvailability(null);
     setExistingBooking(null);
     setErrorMessage("");
@@ -349,7 +355,7 @@ export default function useBookingLogic({
    *
    * @param {import('react').SubmitEvent<HTMLFormElement>} [event]
    */
-  async function handleSearch(event) {
+  async function handleSearch(event, knownWaitingListRequest = false) {
     event?.preventDefault();
 
     // Availability is public; login is required only when reserving.
@@ -358,6 +364,7 @@ export default function useBookingLogic({
     if (bookingInProgressRef.current) return;
 
     invalidateAvailability();
+    if (knownWaitingListRequest) setWaitingListMatch(true);
 
     // Require a valid date, meal slot, and positive whole number of guests.
     if (
@@ -402,10 +409,13 @@ export default function useBookingLogic({
     setIsSearching(true);
 
     try {
-      const [result, bookings] = await Promise.all([
+      const [result, bookings, waitingList] = await Promise.all([
         BookingAPI.getAvailability(bookingDate, Number(selectedMealSlotId)),
         user?.role === "hiker"
           ? getMyBookings().catch(() => [])
+          : Promise.resolve([]),
+        user?.role === "hiker" && !user.mustChangePassword
+          ? getWaitingListRequests().catch(() => undefined)
           : Promise.resolve([]),
       ]);
 
@@ -421,6 +431,14 @@ export default function useBookingLogic({
         selectionRef.current === currentSelection
       ) {
         setAvailability(result);
+        const activeRequest = (waitingList ?? []).find((entry) =>
+          entry.bookingDate === bookingDate &&
+          entry.slotId === Number(selectedMealSlotId) &&
+          (entry.status === "waiting" || entry.status === "offered"),
+        );
+        if (waitingList !== undefined) {
+          setWaitingListMatch(activeRequest?.id ?? null);
+        }
         setExistingBooking(
           match && user ? { userId: user.id, bookingId: match.id } : null,
         );
@@ -609,6 +627,45 @@ export default function useBookingLogic({
     }
   }
 
+  async function joinWaitingList() {
+    if (bookingInProgressRef.current) {
+      throw new Error("A booking request is already in progress.");
+    }
+
+    if (
+      !selectedMealSlot || !availability || requestsInvalid ||
+      alreadyBooked || alreadyOnWaitingList || isBookingWindowClosed || canAccommodateParty
+    ) {
+      throw new Error("Check availability again before joining the waiting list.");
+    }
+
+    bookingInProgressRef.current = true;
+    const submittedSelection = selectionKey;
+    try {
+      return await BookingAPI.joinWaitingList({
+        bookingDate,
+        slotId: selectedMealSlot.id,
+        partySize: requestedPartySize,
+        ...toBookingRequestFields(requests),
+      });
+    } catch (error) {
+      if (error instanceof BookingApiError && error.status === 409 &&
+          error.code === "DUPLICATE_WAITING_LIST_REQUEST" &&
+          selectionRef.current === submittedSelection) {
+        bookingInProgressRef.current = false;
+        await handleSearch(undefined, true);
+      }
+      if (error instanceof BookingApiError && error.status === 409 &&
+          error.code === "WAITING_LIST_NOT_NEEDED") {
+        bookingInProgressRef.current = false;
+        await handleSearch();
+      }
+      throw error;
+    } finally {
+      bookingInProgressRef.current = false;
+    }
+  }
+
   // Expose state, derived values, and actions to booking components.
   return {
     bookingDate,
@@ -634,6 +691,7 @@ export default function useBookingLogic({
     changeBookingDate,
     changeMealSlot,
     changePartySize,
+    joinWaitingList,
     dismissAvailability: invalidateAvailability,
     handleSearch,
     handleReserve,
@@ -641,5 +699,7 @@ export default function useBookingLogic({
     bookingCountdownLabel,
     isBookingDeadlineNear,
     alreadyBooked,
+    alreadyOnWaitingList,
+    waitingListRequestId,
   };
 }

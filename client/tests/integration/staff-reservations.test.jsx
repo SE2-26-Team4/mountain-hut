@@ -770,6 +770,9 @@ it("summarizes the hiker requests and lets the warden keep the reservation", asy
   }));
 
   const modal = screen.getByRole("dialog", { name: "Cancel reservation #101?" });
+  expect(
+    within(modal).getByText("If the freed seats fit a party on the waiting list, the system will create a table offer and attempt to notify the hiker by email."),
+  ).toBeTruthy();
   expect(within(modal).getByText("Anna Rossi")).toBeTruthy();
   expect(modal.querySelector(".mh-cancellation-mark")).toBeTruthy();
   expect(within(modal).getByRole("button", { name: "Cancel reservation" }).disabled).toBe(true);

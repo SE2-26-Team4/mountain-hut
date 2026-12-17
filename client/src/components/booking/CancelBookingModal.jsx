@@ -58,12 +58,13 @@ export default function CancelBookingModal({
       backdrop={isCancelling ? "static" : true}
       keyboard={!isCancelling}
       centered
+      scrollable
       contentClassName="mh-reservation-modal"
       aria-labelledby="cancel-booking-title"
     >
       <Modal.Header
         closeButton={!isCancelling}
-        className="mh-reservation-header mh-reservation-header-centered position-relative z-3"
+        className="mh-reservation-header mh-reservation-header-centered position-relative z-3 border-bottom pb-3"
       >
         <div className="flex-grow-1 text-center">
           <CancellationMark />
@@ -121,6 +122,12 @@ export default function CancelBookingModal({
                 : "Your seats will be released for other guests and you will receive a cancellation email."}
               {" "}This action cannot be undone.
             </p>
+            {isStaff && (
+              <p className="text-secondary mt-2 mb-0">
+                If the freed seats fit a party on the waiting list, the system will
+                create a table offer and attempt to notify the hiker by email.
+              </p>
+            )}
           </>
         )}
       </Modal.Body>

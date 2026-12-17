@@ -1,34 +1,10 @@
 import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
-import { buildBookingConfirmationEmail } from "./booking-confirmation-content.js";
+import {
+  buildBookingConfirmationEmail,
+  dietaryRequirementsForEmail,
+} from "./booking-confirmation-content.js";
 import { sendBookingConfirmationEmail } from "./booking-confirmation-service.js";
 import { getMenuForSlot } from "./menu-service.js";
-
-/** @param {string} [saved] */
-function dietaryRequirementsForEmail(saved = "") {
-  if (!saved) return [];
-
-  try {
-    const entries = JSON.parse(saved);
-    if (
-      Array.isArray(entries) &&
-      entries.every(
-        (entry) =>
-          typeof entry?.description === "string" &&
-          typeof entry?.hasAllergies === "boolean",
-      )
-    ) {
-      return entries.map(({ description, hasAllergies }, index) => ({
-        description,
-        hasAllergies,
-        label: `Dietary requirement · Guest ${index + 1}`,
-      }));
-    }
-  } catch {
-    // Fall back to the stored text if the list cannot be parsed.
-  }
-
-  return [{ hasAllergies: false, description: `Dietary requirements:\n${saved}` }];
-}
 
 /**
  * Sends a confirmation for an already saved or cancelled booking.

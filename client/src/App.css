@@ -5101,6 +5101,19 @@ details > summary {
   max-width: var(--mh-waiting-list-offers-max-width);
 }
 
+.mh-waiting-list-countdown {
+  background-color: var(--bs-warning);
+  color: #000;
+  padding: .4rem .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1200px) {
+  .mh-waiting-list-offer-three {
+    max-width: 82rem;
+  }
+}
+
 .mh-waiting-list-offer > h2 {
   color: var(--mh-waiting-list-status-color);
 }
@@ -5945,4 +5958,23 @@ details > summary {
 
 .staff-reservation-allocation-disclosure > summary {
   padding-inline-start: var(--mh-space-4);
+}
+
+.mh-availability-status-waitlisted {
+  background: var(--mh-waiting-list-status-background);
+}
+
+.mh-availability-waitlist-icon {
+  background-color: #f7da8a;
+  color: var(--mh-waiting-list-status-color);
+}
+
+.mh-availability-waitlist-link {
+  color: var(--mh-copper);
+  text-decoration: underline;
+}
+
+.mh-availability-waitlist-link:hover,
+.mh-availability-waitlist-link:focus-visible {
+  color: var(--mh-copper-hover);
 }

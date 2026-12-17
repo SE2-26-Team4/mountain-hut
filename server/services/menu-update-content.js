@@ -403,7 +403,7 @@ ${warningIconHtml}
                 <tr>
                   <td align="center">
                     <a href="${escapeHtml(menuUrl.toString())}"
-                      style="display:inline-block;padding:10px 22px;background:#c6531b;border-radius:999px;color:#ffffff;font-weight:400;text-decoration:none;">
+                      style="display:inline-block;padding:10px 22px;background:#c6531b;border-radius:999px;color:#ffffff;font-weight:400;text-decoration:none;font-size:15px;line-height:20px;text-align:center;vertical-align:middle;">
                       ${escapeHtml(menuLabel)}
                     </a>
                   </td>
