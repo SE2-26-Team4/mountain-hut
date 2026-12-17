@@ -332,3 +332,42 @@ it("clears an occupancy error and displays data after changing to a working date
   expect(screen.queryByText(/Could not load occupancy/)).toBeNull();
   expect(screen.getByText("2 booked · 6 total")).toBeTruthy();
 });
+
+it.each([
+  ["employee", true, false],
+  ["warden", false, false],
+  ["warden", true, true],
+])("offers closure to %s for an active slot (%s)", async (role, isActive, canClose) => {
+  auth.user = { role, name: "Test Staff" };
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [{ ...slot, isActive, tableIds: [activeTable.id] }],
+    diningTables: [activeTable],
+  });
+  vi.spyOn(CapacityAPI, "getOccupancy").mockResolvedValue([]);
+
+  openCapacity();
+  await screen.findByText("Lunch", { selector: ".cap-slot-time small" });
+  const button = screen.queryByRole("button", { name: /close slot lunch/i });
+  expect(Boolean(button)).toBe(canClose);
+});
+
+it("keeps the meal slot active when the warden dismisses the confirmation", async () => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  const request = mockCapacityRequests(Response.json({ occupancy: [] }));
+  openCapacity();
+
+  const closeName = /close slot lunch/i;
+  fireEvent.click(await screen.findByRole("button", { name: closeName }));
+
+  const modal = screen.getByRole("dialog", { name: "Close meal slot?" });
+  expect(within(modal).getByText("Lunch")).toBeTruthy();
+  fireEvent.click(within(modal).getByRole("button", { name: "Keep slot open" }));
+
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Close meal slot?" })).toBeNull();
+  });
+  expect(screen.getByRole("button", { name: closeName })).toBeTruthy();
+  expect(request.mock.calls.some(([, options]) =>
+    options?.method && options.method !== "GET",
+  )).toBe(false);
+});
