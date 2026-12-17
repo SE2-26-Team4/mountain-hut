@@ -70,6 +70,21 @@ async function loadDatabase() {
 }
 
 describe("database initialization", () => {
+
+  it("creates meal slots with no closure timestamp by default", async () => {
+    await loadDatabase();
+    await db.initializeDatabase();
+    await db.runAsync(
+      "INSERT INTO meal_slots (slot_date, name, start_time, end_time, is_active) VALUES (?, ?, ?, ?, ?)",
+      ["2099-12-17", "Inactive Lunch", "12:00", "13:00", 0],
+    );
+
+    expect(await db.getAsync(
+      "SELECT is_active AS isActive, closed_at AS closedAt FROM meal_slots WHERE name = ?",
+      ["Inactive Lunch"],
+    )).toEqual({ isActive: 0, closedAt: null });
+  });
+
   // Initialization must create the application tables and enforce foreign keys.
   it("creates the expected tables and enables foreign keys", async () => {
     await loadDatabase();

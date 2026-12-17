@@ -37,7 +37,8 @@ CREATE TABLE meal_slots (
   start_time TEXT NOT NULL,
   end_time TEXT NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1
-    CHECK (is_active IN (0, 1))
+    CHECK (is_active IN (0, 1)),
+  closed_at TEXT DEFAULT NULL
 );
 
 CREATE UNIQUE INDEX idx_meal_slots_name_times

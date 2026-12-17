@@ -10,14 +10,24 @@ import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
  *   slot: import("../../API/capacity-api.js").ConfiguredMealSlot,
  *   onHide: () => void,
  *   onConfirm: () => void,
+ *   isSubmitting: boolean,
+ *   error: string,
  * }} props
  */
-export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
+export default function CloseMealSlotModal({ slot, onHide, onConfirm, isSubmitting, error }) {
   const titleId = useId();
 
   return (
-    <Modal show centered scrollable onHide={onHide} aria-labelledby={titleId}>
-      <Modal.Header closeButton>
+    <Modal
+      show
+      centered
+      scrollable
+      onHide={isSubmitting ? undefined : onHide}
+      backdrop={isSubmitting ? "static" : true}
+      keyboard={!isSubmitting}
+      aria-labelledby={titleId}
+    >
+      <Modal.Header closeButton={!isSubmitting}>
         <div className="flex-grow-1 text-center">
           <CancellationMark />
           <Modal.Title id={titleId} className="mt-3">Close meal slot?</Modal.Title>
@@ -37,14 +47,16 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
           </div>
         </dl>
         <p>Closing this slot cancels its confirmed reservations and prevents new bookings.</p>
-        <p className="small text-body-secondary mb-0">
-          Demo only. Confirming simulates the closure on this page.
-        </p>
+        {error && <p className="text-danger mb-0" role="alert">{error}</p>}
       </Modal.Body>
 
       <Modal.Footer>
-        <button type="button" className="cap-outline" onClick={onHide}>Keep slot open</button>
-        <Button type="button" variant="danger" onClick={onConfirm}>Close slot</Button>
+        <button type="button" className="cap-outline" onClick={onHide} disabled={isSubmitting}>
+          Keep slot open
+        </button>
+        <Button type="button" variant="danger" onClick={onConfirm} disabled={isSubmitting}>
+          {isSubmitting ? "Closing slot…" : "Close slot"}
+        </Button>
       </Modal.Footer>
     </Modal>
   );

@@ -75,10 +75,25 @@ function StaffCapacityContent({ user, onLogout }) {
   const [slotToClose, setSlotToClose] = useState(
     /** @type {import("../API/capacity-api.js").ConfiguredMealSlot | null} */ (null),
   );
-  const [demoClosedSlotIds, setDemoClosedSlotIds] = useState(
-    () => new Set(/** @type {number[]} */ ([])),
+  const [closureError, setClosureError] = useState("");
+  const [closureResult, setClosureResult] = useState(
+    /** @type {import("../models/models.js").CloseMealSlotResponseDTO | null} */ (null),
   );
-  const [closureFeedback, setClosureFeedback] = useState("");
+
+  async function confirmSlotClosure() {
+    if (!slotToClose) return;
+
+    setClosureError("");
+    try {
+      const result = await staff.closeMealSlot(slotToClose.id);
+      if (!result) return;
+
+      setClosureResult(result);
+      setSlotToClose(null);
+    } catch (error) {
+      setClosureError(error instanceof Error ? error.message : "Could not close the meal slot.");
+    }
+  }
 
   const [menuSaveResult, setMenuSaveResult] = useState(
     /** @type {import("../models/models.js").StaffMenuSaveResultDTO | null} */ (
@@ -135,6 +150,13 @@ function StaffCapacityContent({ user, onLogout }) {
               <Alert variant="danger">{staff.errorMessage}</Alert>
             )}
 
+          {closureResult && (
+            <Alert variant="success" role="status">
+              Meal slot closed. {closureResult.cancellationCount} {closureResult.cancellationCount === 1
+                ? "reservation cancelled." : "reservations cancelled."}
+            </Alert>
+          )}
+
           {menuFeedback && <Alert variant="success">{menuFeedback}</Alert>}
 
           {staff.feedbackMessage && (
@@ -172,11 +194,12 @@ function StaffCapacityContent({ user, onLogout }) {
                   </div>
                 )}
                 <StaffTimeSlotsPanel
-                  slots={staff.visibleMealSlots.map((slot) =>
-                    demoClosedSlotIds.has(slot.id) ? { ...slot, isActive: false } : slot,
-                  )}
-                  closedSlotIds={demoClosedSlotIds}
-                  onCloseSlot={user.role === "warden" ? setSlotToClose : undefined}
+                  slots={staff.visibleMealSlots}
+                  onCloseSlot={user.role === "warden" ? (slot) => {
+                    setClosureError("");
+                    setClosureResult(null);
+                    setSlotToClose(slot);
+                  } : undefined}
                   tables={staff.diningTables}
                   occupancyBySlotId={staff.occupancyBySlotId}
                   isLoadingOccupancy={staff.isLoadingOccupancy}
@@ -195,18 +218,14 @@ function StaffCapacityContent({ user, onLogout }) {
             </Row>
           )}
 
-          {closureFeedback && <Alert variant="success" role="status">{closureFeedback}</Alert>}
-
           {slotToClose && (
             <CloseMealSlotModal
               key={slotToClose.id}
               slot={slotToClose}
               onHide={() => setSlotToClose(null)}
-              onConfirm={() => {
-                setDemoClosedSlotIds((current) => new Set(current).add(slotToClose.id));
-                setClosureFeedback("Meal slot closed in this demo. Saved reservations are unchanged.");
-                setSlotToClose(null);
-              }}
+              onConfirm={confirmSlotClosure}
+              isSubmitting={staff.isClosingSlot}
+              error={closureError}
             />
           )}
 

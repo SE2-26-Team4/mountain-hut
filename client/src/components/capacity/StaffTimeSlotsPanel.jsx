@@ -14,7 +14,6 @@ import { formatCount } from "../../utils/format-count.js";
 /**
  * @param {Object} props
  * @param {ConfiguredMealSlot[]} props.slots
- * @param {ReadonlySet<number>} [props.closedSlotIds]
  * @param {DiningTableDTO[]} props.tables
  * @param {Map<number, import('../../API/capacity-api.js').SlotOccupancy>} [props.occupancyBySlotId]
  * @param {boolean} [props.isLoadingOccupancy]
@@ -27,7 +26,6 @@ import { formatCount } from "../../utils/format-count.js";
  */
 export default function StaffTimeSlotsPanel({
   slots,
-  closedSlotIds,
   tables,
   occupancyBySlotId,
   isLoadingOccupancy = false,
@@ -242,7 +240,7 @@ export default function StaffTimeSlotsPanel({
                   {!slot.isActive ? (
                     <StatusBadge>
                       <i className="bi bi-slash-circle-fill" aria-hidden="true" />
-                      {closedSlotIds?.has(slot.id) ? "Closed" : "Inactive"}
+                      {slot.closedAt ? "Closed" : "Inactive"}
                     </StatusBadge>
                   ) : !hasTables ? (
                     <StatusBadge variant="warning">

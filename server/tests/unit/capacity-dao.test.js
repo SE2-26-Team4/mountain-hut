@@ -23,6 +23,7 @@ vi.mock('../../db.js', () => ({
 }));
 
 import {
+  closeMealSlot,
   createMealSlot,
   createDiningTable,
   DuplicateNameError,
@@ -120,4 +121,19 @@ describe('capacity DAO duplicate names', () => {
 
     expect(mocks.runAsync).not.toHaveBeenCalled();
   });
+});
+
+it('aborts slot closure when a confirmed booking cannot be read', async () => {
+  mocks.getAsync
+    .mockResolvedValueOnce({
+      id: 42, slotDate: '2099-12-17', name: 'Dinner',
+      startTime: '19:00', endTime: '20:00', isActive: 1,
+    })
+    .mockResolvedValueOnce(undefined);
+  mocks.allAsync.mockResolvedValueOnce([
+    { id: 7, full_name: 'Test Hiker', email: 'hiker@example.com' },
+  ]);
+
+  await expect(closeMealSlot(42)).rejects.toThrow('Booking 7 could not be read.');
+  expect(mocks.runAsync).not.toHaveBeenCalled();
 });
