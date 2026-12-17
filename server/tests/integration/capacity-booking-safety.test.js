@@ -657,9 +657,14 @@ describe('meal slot closure', () => {
     const otherOffer = await addRequest(otherSlot, 1, 'offered');
     const sameDayOffer = await addRequest(sameDaySlot, 1, 'offered');
 
-    expect(await closeMealSlot(slot.id)).toMatchObject({
-      mealSlot: { id: slot.id, isActive: false },
+    const result = await closeMealSlot(slot.id);
+    expect(result).toMatchObject({
+      mealSlot: { id: slot.id, isActive: false, closedAt: expect.any(String) },
       cancelledBookings: [{ booking: { id: confirmedId, status: 'cancelled' } }],
+    });
+    expect((await getMealSlots()).find((item) => item.id === slot.id)).toMatchObject({
+      isActive: false,
+      closedAt: result.mealSlot.closedAt,
     });
     expect(await allAsync(
       'SELECT id, status FROM bookings WHERE id IN (?, ?, ?) ORDER BY id',
@@ -699,9 +704,26 @@ describe('meal slot closure', () => {
       bookingDate: slot.slotDate, slotId: slot.id,
     });
     expect(await closeMealSlot(slot.id)).toMatchObject({
-      mealSlot: { isActive: false }, cancelledBookings: [],
+      mealSlot: { isActive: false, closedAt: result.mealSlot.closedAt }, cancelledBookings: [],
     });
     expect(await closeMealSlot(Number.MAX_SAFE_INTEGER)).toBeNull();
+  });
+
+  it('clears the closure timestamp on reactivation and keeps normal deactivation distinct', async () => {
+    const closed = await closeMealSlot(slot.id);
+    expect(closed.mealSlot).toMatchObject({
+      isActive: false,
+      closedAt: expect.any(String),
+    });
+
+    const reopened = await updateMealSlot(slot.id, { ...slot, isActive: true });
+    expect(reopened.isActive).toBe(true);
+    expect(reopened).not.toHaveProperty('closedAt');
+
+    const inactive = await updateMealSlot(slot.id, { ...slot, isActive: false });
+    expect(inactive.isActive).toBe(false);
+    expect(inactive).not.toHaveProperty('closedAt');
+    expect((await getMealSlots()).find(({ id }) => id === slot.id)).toEqual(inactive);
   });
 
   it('rolls back slot, bookings, waiting requests and holds if cancellation fails', async () => {
