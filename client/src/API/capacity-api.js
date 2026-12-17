@@ -263,7 +263,16 @@ async function getScheduleCopyHistory(signal) {
   return data.copies;
 }
 
+/**
+ * @param {number} slotId
+ * @returns {Promise<import("../models/models.js").CloseMealSlotResponseDTO>}
+ */
+async function closeMealSlot(slotId) {
+  return request(`/capacity/meal-slots/${slotId}/close`, { method: "POST" });
+}
+
 const CapacityAPI = {
+  closeMealSlot,
   getConfiguration,
   getOccupancy,
   createMealSlot,
