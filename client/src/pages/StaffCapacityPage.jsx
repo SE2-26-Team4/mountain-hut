@@ -75,9 +75,6 @@ function StaffCapacityContent({ user, onLogout }) {
   const [slotToClose, setSlotToClose] = useState(
     /** @type {import("../API/capacity-api.js").ConfiguredMealSlot | null} */ (null),
   );
-  const [closedSlotIds, setClosedSlotIds] = useState(
-    () => new Set(/** @type {number[]} */ ([])),
-  );
   const [closureError, setClosureError] = useState("");
   const [closureResult, setClosureResult] = useState(
     /** @type {import("../models/models.js").CloseMealSlotResponseDTO | null} */ (null),
@@ -91,7 +88,6 @@ function StaffCapacityContent({ user, onLogout }) {
       const result = await staff.closeMealSlot(slotToClose.id);
       if (!result) return;
 
-      setClosedSlotIds((current) => new Set(current).add(result.mealSlot.id));
       setClosureResult(result);
       setSlotToClose(null);
     } catch (error) {
@@ -199,7 +195,6 @@ function StaffCapacityContent({ user, onLogout }) {
                 )}
                 <StaffTimeSlotsPanel
                   slots={staff.visibleMealSlots}
-                  closedSlotIds={closedSlotIds}
                   onCloseSlot={user.role === "warden" ? (slot) => {
                     setClosureError("");
                     setClosureResult(null);
