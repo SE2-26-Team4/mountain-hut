@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   MyBookingsApiError,
@@ -85,10 +85,10 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
   const [waitingListError, setWaitingListError] = useState('');
   const [waitingListAttempt, setWaitingListAttempt] = useState(0);
 
-  const reloadWaitingList = () => {
+  const reloadWaitingList = useCallback(() => {
     setWaitingListError('');
     setWaitingListAttempt((current) => current + 1);
-  };
+  }, []);
 
   useEffect(() => {
     if (!includeWaitingList || hikerId === undefined) return;
