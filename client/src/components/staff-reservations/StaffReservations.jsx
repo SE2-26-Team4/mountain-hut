@@ -2,12 +2,14 @@ import { useState } from "react";
 
 import useStaffReservations from "../../hooks/useStaffReservations.js";
 import ReservationDetailsModal from "./ReservationDetailsModal.jsx";
+import ReservationCancelDialog from "./ReservationCancelDialog.jsx";
 import ReservationEditDialog from "./ReservationEditDialog.jsx";
 import ReservationFilters from "./ReservationFilters.jsx";
 import ReservationResults from "./ReservationResults.jsx";
 import StaffBookingConfirmationModal from "../staff-booking/StaffBookingConfirmationModal.jsx";
 import BookingAPI from "../../API/booking-api.js";
 import { isAccessDenied } from "../../API/api-request.js";
+import AutoDismissAlert from "../common/AutoDismissAlert.jsx";
 
 const emailFeedback = {
   accepted: "The email provider accepted the notification.",
@@ -15,18 +17,45 @@ const emailFeedback = {
   failed: "The notification email could not be sent.",
 };
 
+const cancellationEmailFeedback = {
+  accepted: "The email provider accepted the cancellation notification.",
+  failed: "The cancellation email could not be sent.",
+  skipped: "No email address is available for this reservation.",
+};
+
 /**
- * @param {{ onSessionExpired?: () => void }} props - onSessionExpired runs
- *   when the server no longer accepts the staff session.
+ * @param {{
+ *   isWarden?: boolean,
+ *   onSessionExpired?: () => void,
+ *   initialDate?: string,
+ *   initialSlotId?: string,
+ *   initialStatus?: string,
+ * }} props
  */
-export default function StaffReservations({ onSessionExpired }) {
+export default function StaffReservations({
+  isWarden = false,
+  onSessionExpired,
+  initialDate,
+  initialSlotId,
+  initialStatus,
+}) {
   const { filters, results, applySavedReservation } = useStaffReservations({
     onSessionExpired,
+    initialDate,
+    initialSlotId,
+    initialStatus,
   });
   const [detailsId, setDetailsId] = useState(
     /** @type {number | null} */ (null),
   );
   const [editId, setEditId] = useState(/** @type {number | null} */ (null));
+  const [cancellationResult, setCancellationResult] = useState(
+    /** @type {import("../../models/models.js").StaffCancellationResultDTO | null} */ (null),
+  );
+  const [reservationToCancel, setReservationToCancel] = useState(
+    /** @type {import("../../models/models.js").StaffReservationDTO | null} */ (null),
+  );
+
   const [confirmation, setConfirmation] = useState(
     /** @type {(
      *   import("../booking/BookingConfirmationModal.jsx").BookingConfirmation &
@@ -67,12 +96,38 @@ export default function StaffReservations({ onSessionExpired }) {
 
   return (
     <>
+      {cancellationResult && (
+        <AutoDismissAlert
+          key={`cancelled:${cancellationResult.booking.id}`}
+          variant={cancellationResult.emailOutcome === "failed" ? "warning" : "success"}
+          role="status"
+        >
+          Reservation cancelled successfully.{" "}
+          {cancellationEmailFeedback[cancellationResult.emailOutcome]}
+        </AutoDismissAlert>
+      )}
+
       <ReservationFilters {...filters} />
       <ReservationResults
         {...results}
         onViewDetails={setDetailsId}
         onEdit={setEditId}
+        onCancel={isWarden ? setReservationToCancel : undefined}
       />
+
+      {isWarden && reservationToCancel && (
+        <ReservationCancelDialog
+          key={reservationToCancel.id}
+          reservation={reservationToCancel}
+          onSessionExpired={onSessionExpired}
+          onClose={() => setReservationToCancel(null)}
+          onCancelled={(result) => {
+            applySavedReservation(result.booking);
+            setReservationToCancel(null);
+            setCancellationResult(result);
+          }}
+        />
+      )}
 
       {detailsId !== null && (
         <ReservationDetailsModal

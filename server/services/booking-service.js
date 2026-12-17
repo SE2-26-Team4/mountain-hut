@@ -12,6 +12,8 @@ import { searchHikers } from "../dao/auth-dao.js";
 
 import { getMealSlotCapacity, getMealSlots } from "../dao/capacity-dao.js";
 
+import { listActiveWaitingListHolds } from "../dao/waiting-list-dao.js";
+
 import { getBookingDeadline } from "./booking-time.js";
 import { isValidEmailFormat } from "./email-validation.js";
 import { generateInitialPassword, hashPassword } from "./password.js";
@@ -100,18 +102,23 @@ function validateBookingSelection(bookingDate, slotId) {
 /* HELPERS */
 
 /**
- * Calculates remaining seats from confirmed bookings.
+ * Calculates remaining seats from confirmed bookings and pending offers.
  * Different parties may share a table.
  * Inactive tables have no bookable seats.
  *
  * @param {DiningTableDTO[]} tables
  * @param {BookingDTO[]} bookings
+ * @param {{ tableId: number, seatsReserved: number }[]} holds - Seats held
+ *   by pending waiting-list offers, with one entry per table.
  * @returns {DiningTableAvailabilityDTO[]}
  */
-function calculateAvailableTables(tables, bookings) {
-  // Accumulate reserved seats by table across all confirmed bookings.
+function calculateAvailableTables(tables, bookings, holds) {
+  // [REQUIREMENT] MH-16: Seats offered to the waiting list are not available to other bookings.
+  // Start from the held seats, then add those of all confirmed bookings.
   /** @type {Map<number, number>} */
-  const reservedSeatsByTable = new Map();
+  const reservedSeatsByTable = new Map(
+    holds.map(({ tableId, seatsReserved }) => [tableId, seatsReserved]),
+  );
 
   for (const booking of bookings) {
     // Cancelled bookings do not occupy seats.
@@ -181,9 +188,10 @@ export async function getMealSlotAvailability(bookingDate, slotId) {
 
   // Read existing bookings to determine which seats are already occupied.
   const bookings = await getBookingsByDateAndSlot(bookingDate, slotId);
+  const holds = await listActiveWaitingListHolds(bookingDate, slotId);
 
   // Calculate the free seats remaining at each assigned table.
-  const tables = calculateAvailableTables(slotCapacity.tables, bookings);
+  const tables = calculateAvailableTables(slotCapacity.tables, bookings, holds);
 
   // Return slot details, the booking deadline, and total remaining seats.
   // The deadline is included for the client to check the booking window.
@@ -341,6 +349,26 @@ function validateBookingDetails(
   }
 }
 
+/**
+ * Validates booking fields shared by a waiting-list request.
+ *
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @param {number} partySize
+ * @param {string} dietaryRequirements
+ * @param {string} [specialRequests]
+ */
+export function validateWaitingListBooking(
+  bookingDate,
+  slotId,
+  partySize,
+  dietaryRequirements,
+  specialRequests = "",
+) {
+  validateBookingDateAndSlot(bookingDate, slotId);
+  validateBookingDetails(partySize, specialRequests, dietaryRequirements);
+}
+
 /* TABLE ASSIGNMENT VALIDATION */
 
 /**
@@ -440,8 +468,13 @@ async function checkTableAssignmentAvailability(bookingId, allocations) {
     await getBookingsByDateAndSlot(booking.bookingDate, booking.slotId)
   ).filter((otherBooking) => otherBooking.id !== bookingId);
 
+  const holds = await listActiveWaitingListHolds(
+    booking.bookingDate,
+    booking.slotId,
+  );
+
   const tablesById = new Map(
-    calculateAvailableTables(slotCapacity.tables, otherBookings).map(
+    calculateAvailableTables(slotCapacity.tables, otherBookings, holds).map(
       (table) => [table.id, table],
     ),
   );

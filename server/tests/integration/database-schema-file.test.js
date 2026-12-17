@@ -137,6 +137,38 @@ it('defines the same menu table and constraints in the SQL schema file', async (
       .rejects.toThrow();
     await expect(exec('INSERT INTO meal_slot_menus (slot_id) VALUES (999)'))
       .rejects.toThrow();
+
+    await exec(`INSERT INTO users (full_name, email, password_hash, role)
+      VALUES ('Waiting Hiker', 'waiting@example.com', 'hash', 'hiker')`);
+    await exec(`INSERT INTO dining_tables (name, seat_count)
+      VALUES ('Table 1', 4)`);
+    await exec(`INSERT INTO waiting_list_requests
+      (hiker_id, booking_date, slot_id, party_size, dietary_requirements,
+       special_requests, request_order, status, offer_deadline)
+      VALUES (1, '2099-01-01', 1, 2, 'Vegetarian', 'Near a window', 1,
+       'offered', '2099-01-01T11:00:00Z')`);
+    await exec(`INSERT INTO waiting_list_table_allocations
+      (request_id, table_id, seats_reserved)
+      VALUES (1, 1, 2)`);
+    expect(await get(`SELECT status, offer_deadline, special_requests
+      FROM waiting_list_requests WHERE id = 1`)).toEqual({
+      status: 'offered',
+      offer_deadline: '2099-01-01T11:00:00Z',
+      special_requests: 'Near a window',
+    });
+    expect(await get(`SELECT seats_reserved
+      FROM waiting_list_table_allocations WHERE request_id = 1`)).toEqual({
+      seats_reserved: 2,
+    });
+    await expect(exec(`INSERT INTO waiting_list_requests
+      (hiker_id, booking_date, slot_id, party_size, request_order, status)
+      VALUES (1, '2099-01-01', 1, 0, 2, 'waiting')`)).rejects.toThrow();
+    await expect(exec(`INSERT INTO waiting_list_requests
+      (hiker_id, booking_date, slot_id, party_size, request_order, special_requests)
+      VALUES (1, '2099-01-01', 1, 2, 2, '${'x'.repeat(1001)}')`)).rejects.toThrow();
+    await expect(exec(`INSERT INTO waiting_list_table_allocations
+      (request_id, table_id, seats_reserved)
+      VALUES (999, 1, 1)`)).rejects.toThrow();
   } finally {
     await new Promise((resolve, reject) => connection.close((error) =>
       error ? reject(error) : resolve()));

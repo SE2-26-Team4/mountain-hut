@@ -56,6 +56,22 @@ describe("getAllocationTables", () => {
     ]);
   });
 
+  it("excludes the seats held for pending waiting-list offers", () => {
+    const table = {
+      id: 1,
+      name: "Table A",
+      isActive: true,
+      isAssigned: true,
+      configuredSeats: 6,
+      bookedSeats: 3,
+      heldSeats: 2,
+    };
+
+    expect(
+      getAllocationTables([table], [{ tableId: 1, seatsReserved: 2 }]),
+    ).toEqual([{ id: 1, name: "Table A", availableSeats: 3 }]);
+  });
+
   it("keeps availability between zero and the configured capacity", () => {
     const tables = [
       {

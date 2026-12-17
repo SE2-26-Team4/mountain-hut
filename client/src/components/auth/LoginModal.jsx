@@ -96,7 +96,7 @@ function LoginModal({
             className={
               view === "sign-up"
                 ? "mh-login-dialog-form"
-                : "mh-login-dialog-form d-flex align-items-center"
+                : "mh-login-dialog-form d-flex"
             }
           >
             {view === "login" && (

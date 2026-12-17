@@ -247,6 +247,26 @@ describe("client API contracts", () => {
     },
   );
 
+  it("cancels a staff reservation with a DELETE and the session cookie", async () => {
+    const payload = {
+      booking: { id: 12, status: "cancelled" },
+      emailSent: false,
+      emailRecipient: null,
+      emailOutcome: "skipped",
+    };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(payload));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const cancellation = { requestedBy: "hiker" };
+    expect(await BookingAPI.cancelStaffBooking(12, cancellation)).toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${API_URL}/staff/bookings/12`, {
+      method: "DELETE",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cancellation),
+    });
+  });
+
   it("sends a staff reservation email retry as an authenticated POST", async () => {
     const result = {
       emailSent: true,

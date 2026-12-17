@@ -8,6 +8,13 @@ const menuPath = `/api/capacity/meal-slots/${slotId}/menu`;
 const previousPath = `/api/capacity/meal-slots/${slotId}/previous-menus`;
 const menu = { id: 8, slotId, content: "Soup" };
 const previousMenu = { id: 7, slotId: 41, content: "Polenta" };
+const impact = { confirmedReservations: 3, reservationsWithEmail: 2 };
+const savedMenu = {
+  menu: { ...menu, content: "Barley soup" },
+  menuChanged: true,
+  menuEvent: "updated",
+  emailOutcomes: { accepted: 1, failed: 1, missingAddresses: 1 },
+};
 
 afterEach(() => {
   cleanup();
@@ -22,14 +29,14 @@ describe("useStaffMenus", () => {
       }
 
       if (url === menuPath && options.method === "PUT") {
-        return Response.json({ menu: { ...menu, content: "Barley soup" } });
+        return Response.json(savedMenu);
       }
 
       if (url === menuPath && options.method === "DELETE") {
         return new Response(null, { status: 204 });
       }
 
-      if (url === menuPath) return Response.json({ menu });
+      if (url === menuPath) return Response.json({ menu, impact });
 
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -44,15 +51,15 @@ describe("useStaffMenus", () => {
     });
 
     expect(result.current.menu).toEqual(menu);
+    expect(result.current.impact).toEqual(impact);
     expect(result.current.previousMenus).toEqual([previousMenu]);
 
     const details = { type: "Set menu", notes: "Barley soup", dishes: [] };
 
     await act(async () => {
-      expect(await result.current.saveMenu("Barley soup", details)).toEqual({
-        ...menu,
-        content: "Barley soup",
-      });
+      expect(await result.current.saveMenu("Barley soup", details)).toEqual(
+        savedMenu,
+      );
     });
 
     expect(fetchMock).toHaveBeenCalledWith(

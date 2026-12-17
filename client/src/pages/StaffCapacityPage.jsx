@@ -16,6 +16,8 @@ import Alert from "../components/common/AutoDismissAlert.jsx";
 import CopyWeekModal from "../components/capacity/CopyWeekModal.jsx";
 import ScheduleCopyActions from "../components/capacity/ScheduleCopyActions.jsx";
 import MenuEditorModal from "../components/menu/MenuEditorModal.jsx";
+import MenuReservationWarningModal from "../components/menu/MenuReservationWarningModal.jsx";
+import MenuSaveFeedbackModal from "../components/menu/MenuSaveFeedbackModal.jsx";
 import { formatPublicMenu } from "../utils/menu-draft.js";
 import MenuDetails from "../components/menu/MenuDetails.jsx";
 import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
@@ -75,6 +77,12 @@ function StaffCapacityContent({ user, onLogout }) {
     () => new Set(/** @type {number[]} */ ([])),
   );
   const [closureFeedback, setClosureFeedback] = useState("");
+
+  const [menuSaveResult, setMenuSaveResult] = useState(
+    /** @type {import("../models/models.js").StaffMenuSaveResultDTO | null} */ (
+      null
+    ),
+  );
 
   return (
     <Row
@@ -204,17 +212,24 @@ function StaffCapacityContent({ user, onLogout }) {
               key={menuSlot.id}
               slot={menuSlot}
               onHide={() => setMenuSlot(null)}
-              onMenuChange={(hasMenu) => {
+              onMenuChange={(hasMenu, saved) => {
                 setMenuStatusBySlot((current) =>
                   new Map(current).set(menuSlot.id, hasMenu),
                 );
-                setMenuFeedback(
-                  hasMenu
-                    ? "Menu saved successfully."
-                    : "Menu deleted successfully.",
-                );
+                if (saved) {
+                  setMenuSaveResult(saved);
+                } else {
+                  setMenuFeedback("Menu deleted successfully.");
+                }
                 setMenuSlot(null);
               }}
+            />
+          )}
+
+          {menuSaveResult && (
+            <MenuSaveFeedbackModal
+              result={menuSaveResult}
+              onClose={() => setMenuSaveResult(null)}
             />
           )}
 
@@ -301,12 +316,17 @@ function StaffCapacityContent({ user, onLogout }) {
  * @param {{
  *   slot: import("../API/capacity-api.js").ConfiguredMealSlot,
  *   onHide: () => void,
- *   onMenuChange: (hasMenu: boolean) => void,
+ *   onMenuChange: (
+ *     hasMenu: boolean,
+ *     saved?: import("../models/models.js").StaffMenuSaveResultDTO
+ *   ) => void,
  * }} props
  */
 function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
+  const [hasConfirmedImpact, setHasConfirmedImpact] = useState(false);
   const {
     menu,
+    impact,
     previousMenus,
     previousMenusError,
     isLoadingMenu,
@@ -368,6 +388,19 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
     );
   }
 
+  if (impact && impact.confirmedReservations > 0 && !hasConfirmedImpact) {
+    return (
+      <MenuReservationWarningModal
+        impact={impact}
+        hasMenu={Boolean(menu)}
+        onClose={onHide}
+        onContinue={() => setHasConfirmedImpact(true)}
+        bookingDate={slot.slotDate}
+        slotId={slot.id}
+      />
+    );
+  }
+
   return (
     <MenuEditorModal
       slot={slot}
@@ -387,7 +420,7 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
         const saved = await saveMenu(formatPublicMenu(details), details);
         if (!saved) return false;
 
-        onMenuChange(true);
+        onMenuChange(true, saved);
         return true;
       }}
       onDelete={

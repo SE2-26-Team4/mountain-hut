@@ -29,6 +29,11 @@ vi.mock('../../dao/capacity-dao.js', () => ({
   getMealSlots: mocks.getMealSlots,
 }));
 
+// No waiting-list offer holds seats in these tests.
+vi.mock('../../dao/waiting-list-dao.js', () => ({
+  listActiveWaitingListHolds: async () => [],
+}));
+
 import {
   createBookingForHiker,
   getMealSlotAvailability,
