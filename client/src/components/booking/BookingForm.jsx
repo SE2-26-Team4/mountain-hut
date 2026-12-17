@@ -102,6 +102,7 @@ export default function BookingForm({
             user?.role === "hiker" &&
             booking.selectedMealSlot &&
             !booking.alreadyBooked &&
+            !booking.alreadyOnWaitingList &&
             !booking.isBookingWindowClosed &&
             !booking.canAccommodateParty
               ? (
