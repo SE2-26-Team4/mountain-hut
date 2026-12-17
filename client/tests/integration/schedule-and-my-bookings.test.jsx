@@ -567,6 +567,27 @@ describe("waiting list in my bookings", () => {
     offer: { acceptanceDeadline: "2092-12-08T10:00:00Z", allocations: [] },
   };
 
+  it("opens only the linked waiting list request and keeps its offer actionable", async () => {
+    getMyBookings.mockResolvedValue([booking]);
+    getWaitingListRequests.mockResolvedValue([
+      { ...request, id: 34, slotName: "Other waiting list service" },
+      offered,
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={["/my-bookings?waitingListId=33"]}>
+        <MyBookingsList hikerId={11} showWaitingList />
+      </MemoryRouter>,
+    );
+
+    const accept = await screen.findByRole("button", { name: "Accept offer" });
+    expect(accept.disabled).toBe(false);
+    expect(screen.queryByText("Other waiting list service")).toBeNull();
+    expect(screen.queryByText("Booking #21")).toBeNull();
+    expect(screen.getByRole("link", { name: "View all bookings" })
+      .getAttribute("href")).toBe("/my-bookings");
+  });
+
   it("filters ordinary bookings and waiting list requests by status", async () => {
     getMyBookings.mockResolvedValue([booking]);
     getWaitingListRequests.mockResolvedValue([request]);
