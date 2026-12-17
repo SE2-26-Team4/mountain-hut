@@ -295,8 +295,8 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
      - **Book a meal.** Try booking **Dinner** seven days after the first
        startup for 6 guests across two tables.
        - **Join the waiting list.** Check availability for **Dinner
-         (19:00–20:00)** ten days after the demo database was first
-         initialized. The slot is fully booked. Select **Join waiting list**
+         (19:00–20:00)** on days 10, 11, 12, or 13 after the demo database
+         was first initialized. All four slots start fully booked. Select **Join waiting list**
          and open **My Bookings** to see your request. Select **Withdraw**
          if you no longer want a table.
        - **Accept a table offer.** If seats become available and you receive
