@@ -7,6 +7,7 @@ import useStaffCapacity from "../hooks/useStaffCapacity.js";
 import useStaffMenus from "../hooks/useStaffMenus.js";
 import AssignTablesModal from "../components/capacity/AssignTablesModal.jsx";
 import CapacityFormModal from "../components/capacity/CapacityFormModal.jsx";
+import CloseMealSlotModal from "../components/capacity/CloseMealSlotModal.jsx";
 import StaffDateSelector from "../components/capacity/StaffDateSelector.jsx";
 import StaffSidebar from "../components/capacity/StaffSidebar.jsx";
 import StaffTablesPanel from "../components/capacity/StaffTablesPanel.jsx";
@@ -67,6 +68,13 @@ function StaffCapacityContent({ user, onLogout }) {
     () => new Map(/** @type {[number, boolean][]} */ ([])),
   );
   const [menuFeedback, setMenuFeedback] = useState("");
+  const [slotToClose, setSlotToClose] = useState(
+    /** @type {import("../API/capacity-api.js").ConfiguredMealSlot | null} */ (null),
+  );
+  const [demoClosedSlotIds, setDemoClosedSlotIds] = useState(
+    () => new Set(/** @type {number[]} */ ([])),
+  );
+  const [closureFeedback, setClosureFeedback] = useState("");
 
   return (
     <Row
@@ -154,7 +162,10 @@ function StaffCapacityContent({ user, onLogout }) {
                   </div>
                 )}
                 <StaffTimeSlotsPanel
-                  slots={staff.visibleMealSlots}
+                  slots={staff.visibleMealSlots.map((slot) =>
+                    demoClosedSlotIds.has(slot.id) ? { ...slot, isActive: false } : slot,
+                  )}
+                  onCloseSlot={user.role === "warden" ? setSlotToClose : undefined}
                   tables={staff.diningTables}
                   occupancyBySlotId={staff.occupancyBySlotId}
                   isLoadingOccupancy={staff.isLoadingOccupancy}
@@ -171,6 +182,21 @@ function StaffCapacityContent({ user, onLogout }) {
                 />
               </Col>
             </Row>
+          )}
+
+          {closureFeedback && <Alert variant="success" role="status">{closureFeedback}</Alert>}
+
+          {slotToClose && (
+            <CloseMealSlotModal
+              key={slotToClose.id}
+              slot={slotToClose}
+              onHide={() => setSlotToClose(null)}
+              onConfirm={() => {
+                setDemoClosedSlotIds((current) => new Set(current).add(slotToClose.id));
+                setClosureFeedback("Meal slot closed in this demo. Saved reservations are unchanged.");
+                setSlotToClose(null);
+              }}
+            />
           )}
 
           {menuSlot && (
