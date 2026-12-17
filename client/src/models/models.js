@@ -54,6 +54,14 @@
  */
 
 /**
+ * @typedef {Object} CloseMealSlotResponseDTO
+ * @property {MealSlotDTO} mealSlot
+ * @property {number} cancellationCount
+ * @property {{ bookingId: number, emailRecipient: string | null,
+ *   emailOutcome: "accepted" | "failed" | "skipped" }[]} emailOutcomes
+ */
+
+/**
  * @typedef {Object} MealSlotDTO
  * @property {number} id
  * @property {string} slotDate - Calendar date in YYYY-MM-DD format.
