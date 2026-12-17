@@ -355,7 +355,7 @@ export default function useBookingLogic({
    *
    * @param {import('react').SubmitEvent<HTMLFormElement>} [event]
    */
-  async function handleSearch(event) {
+  async function handleSearch(event, knownWaitingListRequest = false) {
     event?.preventDefault();
 
     // Availability is public; login is required only when reserving.
@@ -364,6 +364,7 @@ export default function useBookingLogic({
     if (bookingInProgressRef.current) return;
 
     invalidateAvailability();
+    if (knownWaitingListRequest) setWaitingListMatch(true);
 
     // Require a valid date, meal slot, and positive whole number of guests.
     if (
@@ -651,9 +652,8 @@ export default function useBookingLogic({
       if (error instanceof BookingApiError && error.status === 409 &&
           error.code === "DUPLICATE_WAITING_LIST_REQUEST" &&
           selectionRef.current === submittedSelection) {
-        setWaitingListMatch(true);
         bookingInProgressRef.current = false;
-        await handleSearch();
+        await handleSearch(undefined, true);
       }
       if (error instanceof BookingApiError && error.status === 409 &&
           error.code === "WAITING_LIST_NOT_NEEDED") {
