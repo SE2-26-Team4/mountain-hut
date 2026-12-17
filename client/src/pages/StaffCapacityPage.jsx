@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Col, Modal, Row, Spinner } from "react-bootstrap";
 import { Navigate, useNavigate } from "react-router-dom";
 
@@ -21,7 +21,9 @@ import MenuSaveFeedbackModal from "../components/menu/MenuSaveFeedbackModal.jsx"
 import { formatPublicMenu } from "../utils/menu-draft.js";
 import MenuDetails from "../components/menu/MenuDetails.jsx";
 import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
-import MenuAPI from "../API/menu-api.js";
+import MenuAPI, { getDemoMenuImages } from "../API/menu-api.js";
+import { formatBookingDate } from "../utils/format-booking-date.js";
+import { formatMealTimeRange } from "../utils/format-meal-slot.js";
 import { canEditMenu } from "../utils/meal-slot-menu.js";
 
 /**
@@ -173,6 +175,7 @@ function StaffCapacityContent({ user, onLogout }) {
                   slots={staff.visibleMealSlots.map((slot) =>
                     demoClosedSlotIds.has(slot.id) ? { ...slot, isActive: false } : slot,
                   )}
+                  closedSlotIds={demoClosedSlotIds}
                   onCloseSlot={user.role === "warden" ? setSlotToClose : undefined}
                   tables={staff.diningTables}
                   occupancyBySlotId={staff.occupancyBySlotId}
@@ -338,6 +341,26 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
     saveError,
   } = useStaffMenus(slot.id);
 
+  const isReadOnly = !canEditMenu(slot);
+  const hasDemoPhotos = Boolean(
+    menu?.details?.dishes.some(({ imageId }) => imageId.startsWith("demo-")),
+  );
+  const [demoPhotosById, setDemoPhotosById] = useState(
+    /** @type {Map<string, string>} */ (new Map()),
+  );
+
+  useEffect(() => {
+    if (!isReadOnly || !hasDemoPhotos) return;
+
+    const controller = new AbortController();
+    void getDemoMenuImages(controller.signal).then((images) => {
+      if (!controller.signal.aborted) {
+        setDemoPhotosById(new Map(images.map(({ id, src }) => [id, src])));
+      }
+    });
+    return () => controller.abort();
+  }, [isReadOnly, hasDemoPhotos]);
+
   if (isLoadingMenu || isLoadingPreviousMenus || loadError) {
     return (
       <Modal show onHide={onHide}>
@@ -355,7 +378,7 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
     );
   }
 
-  if (!canEditMenu(slot)) {
+  if (isReadOnly) {
     const details = menu?.details;
 
     return (
@@ -366,18 +389,28 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
 
         <Modal.Body>
           {details ? (
-            <MenuDetails
-              menu={{
-                ...details,
-                dishes: details.dishes.map(({ imageId, ...dish }) => ({
-                  ...dish,
-                  photoUrl:
-                    imageId && !imageId.startsWith("demo-")
-                      ? MenuAPI.getMenuImageUrl(imageId)
-                      : null,
-                })),
-              }}
-            />
+            <div className="mh-staff-menu-preview">
+              <div className="mh-staff-menu-preview-heading">
+                <strong>{slot.name}</strong>
+                <div className="small">
+                  {formatBookingDate(slot.slotDate)} · {formatMealTimeRange(slot.startTime, slot.endTime)}
+                </div>
+              </div>
+
+              <div className="p-3">
+                <MenuDetails
+                  menu={{
+                    ...details,
+                    dishes: details.dishes.map(({ imageId, ...dish }) => ({
+                      ...dish,
+                      photoUrl: imageId.startsWith("demo-")
+                        ? demoPhotosById.get(imageId) ?? null
+                        : imageId ? MenuAPI.getMenuImageUrl(imageId) : null,
+                    })),
+                  }}
+                />
+              </div>
+            </div>
           ) : menu ? (
             <MenuMarkdown content={menu.content} />
           ) : (
