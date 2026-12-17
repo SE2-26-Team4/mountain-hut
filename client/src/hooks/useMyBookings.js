@@ -84,6 +84,7 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
   );
   const [waitingListError, setWaitingListError] = useState('');
   const [waitingListAttempt, setWaitingListAttempt] = useState(0);
+  const [waitingListLoaded, setWaitingListLoaded] = useState(false);
 
   const reloadWaitingList = useCallback(() => {
     setWaitingListError('');
@@ -104,6 +105,9 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
             error instanceof Error ? error.message : 'Could not load your waiting list.',
           );
         }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setWaitingListLoaded(true);
       });
 
     return () => controller.abort();
@@ -206,6 +210,7 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
     cancelBooking,
     waitingList,
     waitingListError,
+    waitingListLoaded,
     reloadWaitingList,
     updateWaitingList,
   };
