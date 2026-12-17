@@ -26,7 +26,7 @@ import {
   setMealSlotTables,
 } from "../../dao/capacity-dao.js";
 import { saveMealSlotMenu } from "../../dao/menu-dao.js";
-import { getAsync, initializeDatabase, runAsync } from "../../db.js";
+import { allAsync, getAsync, initializeDatabase, runAsync } from "../../db.js";
 import { initializeAccounts } from "../../init/init-accounts.js";
 import { hashPassword } from "../../services/password.js";
 
@@ -342,6 +342,53 @@ describe("POST /api/capacity/meal-slots/:slotId/close", () => {
         bookingDate: date,
         bookings: [],
       });
+    });
+
+    it("does not change the slot, bookings or allocations, or send emails", async () => {
+      const readState = async () => ({
+        slot: await getAsync("SELECT * FROM meal_slots WHERE id = ?", [slot.id]),
+        bookings: await allAsync(
+          "SELECT * FROM bookings WHERE slot_id = ? ORDER BY id",
+          [slot.id],
+        ),
+        allocations: await allAsync(
+          `SELECT a.* FROM booking_table_allocations AS a
+           JOIN bookings AS b ON b.id = a.booking_id
+           WHERE b.slot_id = ? ORDER BY a.booking_id, a.table_id`,
+          [slot.id],
+        ),
+      });
+      const before = await readState();
+
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${slot.id}/closure-preview`,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body.bookings).toHaveLength(3);
+      expect(await readState()).toEqual(before);
+      expect(emailMocks.send).not.toHaveBeenCalled();
+    });
+
+    it.each(["0", "1.5", "9007199254740992", "__normalized_id__"])(
+      "rejects invalid slot ID %s",
+      async (slotId) => {
+        const response = await wardenAgent.get(
+          `/api/capacity/meal-slots/${slotId}/closure-preview`,
+        );
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe("INVALID_INPUT");
+      },
+    );
+
+    it("returns 404 for a missing slot", async () => {
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${Number.MAX_SAFE_INTEGER}/closure-preview`,
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe("NOT_FOUND");
     });
   });
 
