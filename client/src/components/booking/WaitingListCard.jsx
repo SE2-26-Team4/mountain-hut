@@ -20,17 +20,20 @@ const offerDate = new Intl.DateTimeFormat("en-GB", {
  * @param {{
  *   entry: import("../../models/models.js").WaitingListRequestDTO,
  *   pending: boolean,
+ *   countdown?: import("react").ReactNode,
  *   onAccept: () => void,
  *   onWithdraw: () => void,
  * }} props
  */
-export default function WaitingListCard({ entry, pending, onAccept, onWithdraw }) {
+export default function WaitingListCard({ entry, pending, countdown, onAccept, onWithdraw }) {
   const status = statuses[entry.status];
   const canWithdraw = entry.status === "waiting" || entry.status === "offered";
 
   return (
     <article className="card flex-grow-1 w-100">
-      <div className="card-body d-flex flex-column">
+      <div className={countdown ? "card-body d-flex flex-column pt-3" : "card-body d-flex flex-column"}>
+        {countdown}
+
         <div className="d-flex justify-content-between align-items-start gap-2">
           <h3 className="h5">{entry.slotName}</h3>
           <div className="mh-booking-status mh-waiting-list-status">
@@ -72,7 +75,7 @@ export default function WaitingListCard({ entry, pending, onAccept, onWithdraw }
             <>
               <dt>Accept by</dt>
               <dd>
-                {offerDate.format(new Date(entry.offer.acceptanceDeadline))} (Rome time)
+                {offerDate.format(new Date(entry.offer.acceptanceDeadline))} (hut local time)
               </dd>
             </>
           )}
