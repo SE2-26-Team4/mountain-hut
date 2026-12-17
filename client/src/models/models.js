@@ -70,6 +70,7 @@
  * @property {string} startTime - Time in HH:mm format.
  * @property {string} endTime - Time in HH:mm format.
  * @property {boolean} isActive
+ * @property {string} [closedAt] - ISO timestamp recorded by the close-slot action.
  */
 
 /**
