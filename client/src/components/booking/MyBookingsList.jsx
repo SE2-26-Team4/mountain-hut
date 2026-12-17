@@ -33,6 +33,32 @@ export default function MyBookingsList({ hikerId, showWaitingList = false }) {
   const linkedBookingId = searchParams.get("bookingId");
   const includeWaitingList = showWaitingList && linkedBookingId === null;
   const data = useMyBookings(hikerId, includeWaitingList);
+  const waitingListId = includeWaitingList ? searchParams.get("waitingListId") : null;
+
+  if (waitingListId !== null) {
+    const requests = data.waitingList.filter((entry) =>
+      String(entry.id) === waitingListId && entry.status !== "accepted",
+    );
+
+    return (
+      <>
+        <p><Link to="/my-bookings">View all bookings</Link></p>
+        <WaitingListRequests
+          data={{ ...data, waitingList: requests }}
+          bookingCount={0}
+          showRequests
+          dateFilter=""
+          sortOrder="default"
+        >
+          {!data.waitingListLoaded ? (
+            <p role="status">Loading your waiting list request…</p>
+          ) : !data.waitingListError && requests.length === 0 ? (
+            <p role="status">This waiting list request is unavailable.</p>
+          ) : null}
+        </WaitingListRequests>
+      </>
+    );
+  }
 
   return (
     <ReservationList
