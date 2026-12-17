@@ -5959,3 +5959,22 @@ details > summary {
 .staff-reservation-allocation-disclosure > summary {
   padding-inline-start: var(--mh-space-4);
 }
+
+.mh-availability-status-waitlisted {
+  background: var(--mh-waiting-list-status-background);
+}
+
+.mh-availability-waitlist-icon {
+  background-color: #f7da8a;
+  color: var(--mh-waiting-list-status-color);
+}
+
+.mh-availability-waitlist-link {
+  color: var(--mh-copper);
+  text-decoration: underline;
+}
+
+.mh-availability-waitlist-link:hover,
+.mh-availability-waitlist-link:focus-visible {
+  color: var(--mh-copper-hover);
+}
