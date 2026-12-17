@@ -245,6 +245,7 @@ it.each([
 
 
 it("submits the selected details to the waiting list API", async () => {
+  vi.spyOn(MyBookingsAPI, "getWaitingListRequests").mockResolvedValue([]);
   vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
   vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
   vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue([]);
@@ -298,6 +299,48 @@ it("submits the selected details to the waiting list API", async () => {
         }),
       }),
     ));
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+
+it.each(["waiting", "offered"])("shows the existing %s request instead of the join form", async (status) => {
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+  try {
+    vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+    vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+      totalAvailableSeats: 0,
+      tables: [],
+      bookingClosesAt: slot.bookingClosesAt,
+      slotName: slot.name,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+    vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue([]);
+    vi.spyOn(MyBookingsAPI, "getWaitingListRequests").mockResolvedValue([
+      { id: 33, bookingDate: slot.slotDate, slotId: slot.id, status },
+    ]);
+    const joinRequest = vi.spyOn(BookingAPI, "joinWaitingList");
+
+    render(
+      <MemoryRouter>
+        <BookingForm
+          user={{ id: 41, role: "hiker", mustChangePassword: false }}
+          initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", {
+      name: "You’re already on the waiting list",
+    })).toBeTruthy();
+    expect(screen.getByRole("link", {
+      name: "View request in My Bookings",
+    }).getAttribute("href")).toBe("/my-bookings?waitingListId=33");
+    expect(screen.queryByRole("button", { name: "Join waiting list" })).toBeNull();
+    expect(joinRequest).not.toHaveBeenCalled();
   } finally {
     cleanup();
     vi.unstubAllGlobals();
