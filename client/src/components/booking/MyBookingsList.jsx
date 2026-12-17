@@ -254,6 +254,20 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
     );
 
   // Changing a filter or the sort order resets each group's visible count.
+  const waitingRequestCount = includeWaitingList &&
+    (statusFilter === "All" || statusFilter === "Waiting list")
+    ? data.waitingList.filter((entry) =>
+        (entry.status === "waiting" || entry.status === "expired" || entry.status === "cancelled") &&
+        (!dateFilter || entry.bookingDate === dateFilter),
+      ).length
+    : 0;
+  const useTicketLayout = matchingBookings.length + waitingRequestCount < 3;
+  const hasOnlyOffers =
+    includeWaitingList &&
+    bookings.length === 0 &&
+    data.waitingList.length > 0 &&
+    data.waitingList.every((entry) => entry.status === "offered" && entry.offer);
+
   const filterKey = `${hikerId}:${statusFilter}:${dateFilter}:${sortOrder}`;
 
   const filters = linkedBookingId === null ? (
@@ -312,6 +326,7 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
       {includeWaitingList ? (
         <WaitingListRequests
           data={data}
+          bookingCount={matchingBookings.length}
           showRequests={statusFilter === "All" || statusFilter === "Waiting list"}
           dateFilter={dateFilter}
           sortOrder={sortOrder}
@@ -320,10 +335,9 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
         </WaitingListRequests>
       ) : filters}
 
-      {matchingBookings.length === 0 &&
-        statusFilter !== "Waiting list" &&
-        !(statusFilter === "All" && data.waitingList.length > 0) && (
-        linkedBookingId === null && bookings.length === 0 && statusFilter === "All" && !dateFilter ? (
+      {matchingBookings.length === 0 && waitingRequestCount === 0 && (
+        linkedBookingId === null && bookings.length === 0 &&
+        data.waitingList.length === 0 ? (
           <div>
             <p role="status">You have no bookings yet.</p>
             <Link to="/#reserve">Reserve a table</Link>
@@ -332,7 +346,11 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
           <p role="status">
             {linkedBookingId !== null
               ? "This reservation is unavailable."
-              : "No bookings match these filters."}
+              : hasOnlyOffers
+                ? "No bookings or waiting list requests to display."
+                : includeWaitingList
+                  ? "No bookings or waiting list requests match these filters."
+                  : "No bookings match these filters."}
           </p>
         )
       )}
@@ -341,6 +359,7 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
         key={`upcoming:${filterKey}`}
         title={linkedBookingId !== null ? "Reservation details" : "Upcoming bookings"}
         bookings={upcoming}
+        useTicketLayout={useTicketLayout}
         onCancel={openCancelModal}
         onEdit={openEditModal}
         menuSlotIds={menuSlotIds}
@@ -350,6 +369,7 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
         key={`other:${filterKey}`}
         title={linkedBookingId !== null ? "Reservation details" : "Past and cancelled bookings"}
         bookings={other}
+        useTicketLayout={useTicketLayout}
         menuSlotIds={menuSlotIds}
       />
 
@@ -384,18 +404,18 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
  * @param {Object} props
  * @param {string} props.title
  * @param {BookingWithStatus[]} props.bookings
+ * @param {boolean} props.useTicketLayout
  * @param {(booking: BookingDTO) => void} [props.onCancel]
  * @param {(booking: BookingDTO) => void} [props.onEdit]
  * @param {Set<number>} props.menuSlotIds
  */
-function BookingGroup({ title, bookings, onCancel, onEdit, menuSlotIds }) {
+function BookingGroup({ title, bookings, useTicketLayout, onCancel, onEdit, menuSlotIds }) {
   const [visibleCount, setVisibleCount] = useState(BOOKINGS_PER_BATCH);
 
   if (bookings.length === 0) return null;
 
   const visibleBookings = bookings.slice(0, visibleCount);
   const hasMoreBookings = visibleBookings.length < bookings.length;
-  const useTicketLayout = bookings.length < 3;
 
   return (
     <section className="mb-5" aria-label={title}>
