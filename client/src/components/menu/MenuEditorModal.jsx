@@ -4,6 +4,7 @@ import { Button, Col, Form, Modal, Row } from "react-bootstrap";
 import MenuAPI, { getDemoMenuImages } from "../../API/menu-api.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
+import MealSlotSummary from "../capacity/MealSlotSummary.jsx";
 import MenuEditor from "./MenuEditor.jsx";
 import MenuDetails from "./MenuDetails.jsx";
 import {
@@ -140,12 +141,11 @@ export default function MenuEditorModal({
       (dish.ingredients.trim() || dish.allergens.length > 0 || dish.imageId),
   );
 
+  const isMenuEmpty = namedDishes.length === 0 && !draft.notes.trim();
   const saveBlockedReason =
     unnamedDishIndex !== -1
       ? `Enter a name for dish ${unnamedDishIndex + 1} or remove it before saving.`
-      : !namedDishes.length && !draft.notes.trim()
-        ? "Add at least one dish or write a menu note."
-        : "";
+      : "";
   const libraryImages = [
     ...demoImages.filter((image) => image.inLibrary !== false),
     ...images,
@@ -304,7 +304,7 @@ export default function MenuEditorModal({
       return;
     }
 
-    if (saveBlockedReason) return;
+    if (isMenuEmpty) return;
 
     await onSave({ ...draft, dishes: namedDishes });
   }
@@ -333,12 +333,7 @@ export default function MenuEditorModal({
         </Modal.Header>
 
         <Modal.Body>
-          <div className="bg-body-tertiary rounded p-3 mb-3">
-            <div className="text-secondary small">Selected time slot</div>
-            <strong>
-              {slot.name} · {selectedDate} · {timeRange}
-            </strong>
-          </div>
+          <MealSlotSummary slot={{ ...slot, slotDate: date }} />
 
           <section
             className="mh-staff-menu-reuse cap-previous-configuration mb-3"
@@ -799,22 +794,22 @@ export default function MenuEditorModal({
             {saveBlockedReason}
           </div>
 
-          <Button
+          <button
             type="button"
-            variant="outline-secondary"
+            className="cap-outline mh-staff-modal-action"
             disabled={isSubmitting}
             onClick={onHide}
           >
             Close
-          </Button>
+          </button>
 
-          <Button
+          <button
             type="button"
-            className="mh-staff-menu-footer-primary"
+            className="cap-primary mh-staff-modal-action"
             disabled={
               isSubmitting ||
               confirmDelete ||
-              (unnamedDishIndex === -1 && Boolean(saveBlockedReason))
+              (unnamedDishIndex === -1 && isMenuEmpty)
             }
             aria-describedby={
               saveBlockedReason ? `${titleId}-save-help` : undefined
@@ -822,7 +817,7 @@ export default function MenuEditorModal({
             onClick={saveMenu}
           >
             {isSubmitting && !confirmDelete ? "Saving…" : "Save menu"}
-          </Button>
+          </button>
         </Modal.Footer>
       </Modal>
 
@@ -857,9 +852,7 @@ export default function MenuEditorModal({
           </Modal.Header>
 
           <Modal.Body>
-            <p className="fw-semibold">
-              {slot.name} · {selectedDate} · {timeRange}
-            </p>
+            <MealSlotSummary slot={{ ...slot, slotDate: date }} />
             <p className="text-secondary mb-0">
               The saved menu will be removed from this time slot. This action
               cannot be undone.
