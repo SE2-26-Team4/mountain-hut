@@ -91,3 +91,23 @@ it("posts a slot closure with session credentials and returns the cancellation o
     expect.objectContaining({ method: "POST", credentials: "include" }),
   );
 });
+
+it("loads the closure preview from the dedicated endpoint with the session and abort signal", async () => {
+  const preview = {
+    slotId: 42,
+    bookingDate: "2099-12-17",
+    bookings: [
+      { reference: "#7", hikerName: "Test Hiker", partySize: 2, email: null, phone: null },
+    ],
+  };
+  const fetchRequest = vi.fn().mockResolvedValue(Response.json(preview));
+  const { signal } = new AbortController();
+  vi.stubGlobal("fetch", fetchRequest);
+
+  await expect(CapacityAPI.getMealSlotClosurePreview(42, signal)).resolves.toEqual(preview);
+  expect(fetchRequest).toHaveBeenCalledExactlyOnceWith(
+    "/api/capacity/meal-slots/42/closure-preview",
+    expect.objectContaining({ credentials: "include", signal }),
+  );
+  expect(fetchRequest.mock.calls[0][1].method ?? "GET").toBe("GET");
+});

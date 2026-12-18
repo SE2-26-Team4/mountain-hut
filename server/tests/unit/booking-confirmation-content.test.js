@@ -292,7 +292,7 @@ it.each([123, "not-a-date", "2026-02-30", "2026-13-01", "0000-01-01"])(
 describe("booking cancellation email content", () => {
   it.each([
     ["hiker", "Your cancellation request is confirmed", "As requested, your reservation"],
-    ["mountain_hut", "Mountain Hut has cancelled your reservation", "Mountain Hut has cancelled your reservation and released your seats."],
+    ["mountain_hut", "Mountain Hut has cancelled your reservation", "We’re very sorry to let you know that we’ve had to cancel your reservation at Mountain Hut."],
   ])("uses the cancellation wording for %s", (cancellationRequestedBy, title, intro) => {
     const email = buildBookingConfirmationEmail({
       ...createInput(),

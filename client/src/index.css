@@ -660,3 +660,9 @@ input.form-control:is(:autofill, :-webkit-autofill):focus {
     inset 0 0 0 var(--mh-auth-autofill-shadow-spread) var(--mh-white),
     0 0 0 var(--bs-focus-ring-width) var(--bs-focus-ring-color);
 }
+
+.mh-staff-login-card input.form-control:is(:autofill, :-webkit-autofill):focus {
+  box-shadow:
+    inset 0 0 0 var(--mh-auth-autofill-shadow-spread) var(--mh-white),
+    var(--mh-focus-ring);
+}

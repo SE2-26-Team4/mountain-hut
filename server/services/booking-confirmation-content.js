@@ -283,7 +283,7 @@ export function buildBookingConfirmationEmail(input) {
     },
     mountain_hut: {
       title: "Mountain Hut has cancelled your reservation",
-      intro: "Mountain Hut has cancelled your reservation and released your seats.",
+      intro: "We’re very sorry to let you know that we’ve had to cancel your reservation at Mountain Hut.",
     },
   };
   const cancellationMessage = isCancellation && input.cancellationRequestedBy
@@ -300,9 +300,12 @@ export function buildBookingConfirmationEmail(input) {
     ? cancellationMessage?.intro ??
       "Your table booking at the Mountain Hut has been cancelled and your seats have been released."
     : `Your table booking at the Mountain Hut is ${action}.`;
-  const followUp = isCancellation
-    ? "We hope to welcome you another time."
-    : "We look forward to welcoming you.";
+  let followUp = "We look forward to welcoming you.";
+  if (isCancellation) {
+    followUp = input.cancellationRequestedBy === "mountain_hut"
+      ? "We sincerely apologize for the disruption to your plans and hope to welcome you another time."
+      : "We hope to welcome you another time.";
+  }
   const signOff = isCancellation ? "Kind regards," : "See you soon,";
   const closing = `Please quote booking reference ${reference} if you need to contact the hut.`;
 

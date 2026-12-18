@@ -12,7 +12,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import StaffCapacityPage from "../../src/pages/StaffCapacityPage.jsx";
 import CapacityAPI from "../../src/API/capacity-api.js";
-import BookingAPI from "../../src/API/booking-api.js";
 import MenuAPI from "../../src/API/menu-api.js";
 
 const auth = vi.hoisted(() => ({
@@ -93,8 +92,12 @@ async function selectTableForAssignment(slotDate) {
   fireEvent.click(screen.getByLabelText("Select Table A"));
 }
 
+function closurePreview(bookings = []) {
+  return { slotId: slot.id, bookingDate: date, bookings };
+}
+
 beforeEach(() => {
-  vi.spyOn(BookingAPI, "listStaffReservations").mockResolvedValue([]);
+  vi.spyOn(CapacityAPI, "getMealSlotClosurePreview").mockResolvedValue(closurePreview());
 });
 
 afterEach(() => {
@@ -368,7 +371,7 @@ it("keeps the meal slot active when the warden dismisses the confirmation", asyn
   fireEvent.click(await screen.findByRole("button", { name: closeName }));
 
   const modal = screen.getByRole("dialog", { name: "Close meal slot?" });
-  expect(within(modal).getByText("Lunch")).toBeTruthy();
+  expect(within(modal).getByText("Lunch, 12:00 - 13:00")).toBeTruthy();
   fireEvent.click(within(modal).getByRole("button", { name: "Keep slot open" }));
 
   await waitFor(() => {
@@ -426,7 +429,7 @@ it.each([false, true])("menu stays read-only for a closed slot (existing menu: %
 
   fireEvent.click(close);
   const confirmation = screen.getByRole("dialog", { name: "Close meal slot?" });
-  expect(within(confirmation).getByText(/cancels its confirmed reservations/)).toBeTruthy();
+  expect(within(confirmation).getByText("Closing this slot prevents new bookings.")).toBeTruthy();
   const closeRequest = vi.spyOn(CapacityAPI, "closeMealSlot").mockResolvedValue({
     mealSlot: { ...futureSlot, isActive: false, closedAt },
     cancellationCount: 0,
@@ -444,6 +447,10 @@ it.each([false, true])("menu stays read-only for a closed slot (existing menu: %
   expect(screen.queryByRole("button", { name: editableAction })).toBeNull();
   expect(fetchRequest).not.toHaveBeenCalled();
   expect(closeRequest).toHaveBeenCalledExactlyOnceWith(slot.id);
+
+  const result = within(await screen.findByRole("dialog", { name: "Meal slot closed" }));
+  fireEvent.click(result.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Meal slot closed" })).toBeNull());
 
   if (!hasMenu) {
     expect(screen.queryByRole("button", { name: "View menu" })).toBeNull();
@@ -513,11 +520,13 @@ it("keeps the slot open on error and refreshes occupancy after one successful re
   }));
 
   expect(await screen.findByText("Closed")).toBeTruthy();
-  const alert = screen.getByRole("status");
-  expect(alert.classList.contains("mh-floating-alert")).toBe(true);
-  expect(alert.classList.contains("alert-success")).toBe(true);
-  expect(within(alert).getByText("Meal slot closed. 2 reservations cancelled.")).toBeTruthy();
-  expect(screen.queryByRole("alert")).toBeNull();
+  const result = within(await screen.findByRole("dialog", { name: "Meal slot closed" }));
+  expect(result.getByText("2 reservations cancelled.")).toBeTruthy();
+  expect(result.getByRole("link", { name: "View reservations with failed notifications (1)" })
+    .getAttribute("href")).toContain("status=cancelled#notification-bookings=7&notification-outcome=failed");
+  expect(result.getByRole("link", { name: "View reservations without email (1)" })
+    .getAttribute("href")).toContain("status=cancelled#notification-bookings=8&notification-outcome=skipped");
+  fireEvent.click(result.getByRole("button", { name: "Done" }));
   expect(screen.queryByText("2 booked · 6 total")).toBeNull();
   expect(loadOccupancy).toHaveBeenCalledTimes(2);
   expect(loadOccupancy).toHaveBeenLastCalledWith(date, expect.any(AbortSignal));
@@ -583,6 +592,9 @@ it("ignores the occupancy refresh for a closed slot after changing date", async 
     expect(screen.queryByRole("dialog", { name: "Close meal slot?" })).toBeNull();
   });
 
+  const result = within(await screen.findByRole("dialog", { name: "Meal slot closed" }));
+  fireEvent.click(result.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Meal slot closed" })).toBeNull());
   const dateInput = screen.getByLabelText("Configuration date");
   fireEvent.change(dateInput, { target: { value: nextSlot.slotDate } });
   expect(await screen.findByText("5 seats remaining")).toBeTruthy();
@@ -648,13 +660,11 @@ it.each([true, false])(
   async (hasConfirmed) => {
     auth.user = { role: "warden", name: "Test Warden" };
     mockCapacityRequests(Response.json({ occupancy: [] }));
-    const listed = vi.spyOn(BookingAPI, "listStaffReservations").mockResolvedValue([
-      { id: 11, status: "cancelled", hikerName: "Already Cancelled" },
-      ...(hasConfirmed ? [{
-        id: 12, status: "confirmed", hikerName: "Anna Rossi",
-        hikerEmail: "anna@example.com", partySize: 2,
-      }] : []),
-    ]);
+    const listed = vi.mocked(CapacityAPI.getMealSlotClosurePreview)
+      .mockResolvedValueOnce(closurePreview(hasConfirmed ? [{
+        reference: "#12", hikerName: "Anna Rossi",
+        email: "anna@example.com", phone: null, partySize: 2,
+      }] : []));
     openCapacity();
 
     const closeName = /close slot lunch/i;
@@ -663,22 +673,21 @@ it.each([true, false])(
 
     if (hasConfirmed) {
       const link = await dialog.findByRole("link", {
-        name: "Click here to open all confirmed reservations for this meal slot in a new tab",
+        name: "View affected reservations (opens in a new tab)",
       });
-      expect(link.textContent.trim()).toBe("Click here");
       expect(link.getAttribute("href")).toBe(
         `/staff/reservations?bookingDate=${date}&slotId=${slot.id}&status=confirmed`,
       );
       expect(link.getAttribute("target")).toBe("_blank");
-      expect(dialog.getByText("1 reservation with an email address can be notified.")).toBeTruthy();
+      expect(dialog.getByText("With an email address").nextElementSibling.textContent).toBe("1");
+      expect(dialog.getByText("A cancellation email will be sent where possible to guests with an email address.")).toBeTruthy();
       expect(dialog.queryByText("View affected reservations (1)")).toBeNull();
-      expect(dialog.getByText("1 confirmed reservation will be cancelled.")).toBeTruthy();
+      expect(dialog.getByText("Confirmed reservations to cancel").nextElementSibling.textContent).toBe("1");
     } else {
       expect(await dialog.findByText("No confirmed reservations will be cancelled.")).toBeTruthy();
     }
 
-    expect(dialog.queryByText("Already Cancelled")).toBeNull();
-    expect(listed).toHaveBeenCalledExactlyOnceWith({ bookingDate: date, slotId: slot.id });
+    expect(listed).toHaveBeenCalledExactlyOnceWith(slot.id, expect.any(AbortSignal));
     expect(dialog.getByRole("button", { name: "Close slot" }).disabled).toBe(false);
 
     fireEvent.click(dialog.getByRole("button", { name: "Keep slot open" }));
@@ -692,9 +701,9 @@ it("blocks closure while the preview loads or fails and enables it after retry",
   mockCapacityRequests(Response.json({ occupancy: [] }));
 
   let rejectPreview;
-  vi.spyOn(BookingAPI, "listStaffReservations")
+  vi.mocked(CapacityAPI.getMealSlotClosurePreview)
     .mockReturnValueOnce(new Promise((_, reject) => { rejectPreview = reject; }))
-    .mockResolvedValueOnce([]);
+    .mockResolvedValueOnce(closurePreview());
 
   openCapacity();
   fireEvent.click(await screen.findByRole("button", { name: /close slot lunch/i }));
@@ -714,17 +723,17 @@ it("blocks closure while the preview loads or fails and enables it after retry",
 it("keeps the affected reservations link available when no guests have an email address", async () => {
   auth.user = { role: "warden", name: "Test Warden" };
   mockCapacityRequests(Response.json({ occupancy: [] }));
-  vi.mocked(BookingAPI.listStaffReservations).mockResolvedValueOnce([
-    { id: 12, status: "confirmed", hikerName: "Anna Rossi", hikerEmail: null, partySize: 2 },
-  ]);
+  vi.mocked(CapacityAPI.getMealSlotClosurePreview).mockResolvedValueOnce(closurePreview([
+    { reference: "#12", hikerName: "Anna Rossi", email: null, phone: null, partySize: 2 },
+  ]));
 
   openCapacity();
   fireEvent.click(await screen.findByRole("button", { name: /close slot lunch/i }));
   const dialog = within(screen.getByRole("dialog", { name: "Close meal slot?" }));
 
-  expect(await dialog.findByText("None of these reservations has an email address.")).toBeTruthy();
+  expect((await dialog.findByText("Without an email address")).nextElementSibling.textContent).toBe("1");
   expect(dialog.getByRole("link", {
-    name: "Click here to open all confirmed reservations for this meal slot in a new tab",
+    name: "View affected reservations (opens in a new tab)",
   }).getAttribute("href")).toBe(
     `/staff/reservations?bookingDate=${date}&slotId=${slot.id}&status=confirmed`,
   );
@@ -735,9 +744,9 @@ it("ignores a preview failure after the closure dialog has been dismissed", asyn
   mockCapacityRequests(Response.json({ occupancy: [] }));
 
   let rejectPreview;
-  const listReservations = vi.mocked(BookingAPI.listStaffReservations)
+  const listReservations = vi.mocked(CapacityAPI.getMealSlotClosurePreview)
     .mockReturnValueOnce(new Promise((_, reject) => { rejectPreview = reject; }))
-    .mockResolvedValueOnce([]);
+    .mockResolvedValueOnce(closurePreview());
   const closeRequest = vi.spyOn(CapacityAPI, "closeMealSlot");
 
   openCapacity();
@@ -764,5 +773,7 @@ it("ignores a preview failure after the closure dialog has been dismissed", asyn
   expect(reopened.getByText("No confirmed reservations will be cancelled.")).toBeTruthy();
   expect(reopened.queryByText(/Could not load affected reservations/)).toBeNull();
   expect(listReservations).toHaveBeenCalledTimes(2);
+  expect(listReservations.mock.calls[0][1].aborted).toBe(true);
+  expect(listReservations.mock.calls[1][1].aborted).toBe(false);
   expect(closeRequest).not.toHaveBeenCalled();
 });

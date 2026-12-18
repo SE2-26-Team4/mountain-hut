@@ -9,14 +9,32 @@ import StaffReservations from "../components/staff-reservations/StaffReservation
 export default function StaffReservationsPage() {
   const { user, isLoading, handleLogout, handleSessionExpired } = useAuth();
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const params = new URLSearchParams(search);
   const date = params.get("bookingDate") ?? "";
   const slot = params.get("slotId") ?? "";
   const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
   const initialSlotId = initialDate && /^[1-9]\d*$/.test(slot) ? slot : "";
-  const initialStatus =
-    initialSlotId && params.get("status") === "confirmed" ? "confirmed" : "";
+  const status = params.get("status");
+  const initialStatus = initialSlotId && (status === "confirmed" || status === "cancelled") ? status : "";
+  const isAffectedView = Boolean(initialSlotId && initialStatus);
+  const notificationParams = new URLSearchParams(hash.slice(1));
+  const outcomeIds = notificationParams.get("notification-bookings");
+  const notificationOutcome = notificationParams.get("notification-outcome");
+  const notificationIds = outcomeIds === null ? undefined : new Set(
+    outcomeIds.split(",").filter((id) => /^[1-9]\d*$/.test(id)).map(Number),
+  );
+  let title = isAffectedView ? "Affected reservations" : "Reservations";
+  if (notificationIds) {
+    if (notificationOutcome === "failed") {
+      title = "Reservations with failed notifications";
+    } else if (notificationOutcome === "skipped") {
+      title = "Reservations without email";
+    } else {
+      title = "Reservations requiring follow-up";
+    }
+  }
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const handleSignOut = async () => {
     await handleLogout();
@@ -31,7 +49,7 @@ export default function StaffReservationsPage() {
   // session ended while the page was open.
   if (!user) {
     return (
-      <Navigate to="/staff/login" replace state={{ from: pathname + search }} />
+      <Navigate to="/staff/login" replace state={{ from: pathname + search + hash }} />
     );
   }
 
@@ -73,15 +91,25 @@ export default function StaffReservationsPage() {
         <div className="cap-content staff-booking-content">
           <section className="cap-panel staff-booking-panel">
             <div className="cap-panel-heading">
-              <h1 id="staff-reservations-title">Reservations</h1>
+              <h1 id="staff-reservations-title">{title}</h1>
             </div>
+            {(isAffectedView || notificationIds) && (
+              <p className="small text-body-secondary">
+                {notificationIds
+                  ? "Only reservations linked to this notification result are shown."
+                  : "Only reservations affected by the selected meal slot action are shown."}{" "}
+                <a className="link-primary" href={pathname}>View all reservations</a>.
+              </p>
+            )}
             <StaffReservations
-              key={search}
+              key={search + hash}
               isWarden={user.role === "warden"}
               onSessionExpired={handleSessionExpired}
               initialDate={initialDate}
               initialSlotId={initialSlotId}
               initialStatus={initialStatus}
+              lockSlotFilters={isAffectedView}
+              notificationIds={notificationIds}
             />
           </section>
         </div>

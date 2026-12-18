@@ -119,7 +119,7 @@ export default function ReservationDetailsModal({
             </dl>
 
             <details className="staff-edit-reservation-allocation staff-reservation-allocation-disclosure">
-              <summary id="reservation-table-history">
+              <summary id="reservation-table-history" className="link-primary small">
                 {isCancelled ? "Previous table allocation" : "Assigned tables"}
               </summary>
 

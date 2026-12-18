@@ -30,6 +30,8 @@ const cancellationEmailFeedback = {
  *   initialDate?: string,
  *   initialSlotId?: string,
  *   initialStatus?: string,
+ *   lockSlotFilters?: boolean,
+ *   notificationIds?: ReadonlySet<number>,
  * }} props
  */
 export default function StaffReservations({
@@ -38,12 +40,15 @@ export default function StaffReservations({
   initialDate,
   initialSlotId,
   initialStatus,
+  lockSlotFilters = false,
+  notificationIds,
 }) {
   const { filters, results, applySavedReservation } = useStaffReservations({
     onSessionExpired,
     initialDate,
     initialSlotId,
     initialStatus,
+  notificationIds,
   });
   const [detailsId, setDetailsId] = useState(
     /** @type {number | null} */ (null),
@@ -107,7 +112,7 @@ export default function StaffReservations({
         </AutoDismissAlert>
       )}
 
-      <ReservationFilters {...filters} />
+      <ReservationFilters {...filters} lockSlotFilters={lockSlotFilters} />
       <ReservationResults
         {...results}
         onViewDetails={setDetailsId}

@@ -14,6 +14,7 @@ import BookingAPI, { BookingApiError } from "../../src/API/booking-api.js";
 import ReservationEditDialog from "../../src/components/staff-reservations/ReservationEditDialog.jsx";
 import StaffReservations from "../../src/components/staff-reservations/StaffReservations.jsx";
 import CapacityAPI from "../../src/API/capacity-api.js";
+import * as reservationsCsv from "../../src/utils/reservations-csv.js";
 
 vi.mock("../../src/API/capacity-api.js", () => ({
   default: { getOccupancy: vi.fn() },
@@ -973,4 +974,54 @@ it.each([
   await waitFor(() => expect(modal.queryByRole("status")).toBeNull());
   expect(modal.getByText((text) => text.includes(message))).toBeTruthy();
   expect(BookingAPI.cancelStaffBooking).not.toHaveBeenCalled();
+});
+
+it("combines contact filters and exports exactly the matching reservations", async () => {
+  const reachable = { ...secondLunchReservation, hikerPhone: "+39 333 123 4567" };
+  BookingAPI.listStaffReservations.mockResolvedValue([lunchReservation, reachable, dinnerReservation]);
+  const download = vi.spyOn(reservationsCsv, "exportReservationsCsv").mockImplementation(() => {});
+  try {
+    render(<StaffReservations initialDate={bookingDate} />);
+    const table = await screen.findByRole("table", { name: "Reservations" });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "missing" } });
+    fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "available" } });
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(within(table).getByText(reachable.hikerName)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Export filtered CSV" }));
+    expect(download).toHaveBeenCalledExactlyOnceWith([reachable], bookingDate);
+  } finally {
+    download.mockRestore();
+  }
+});
+
+it("locks the slot filters while keeping contact filters and export available", async () => {
+  BookingAPI.listStaffReservations.mockResolvedValue([lunchReservation]);
+  render(
+    <StaffReservations
+      initialDate={bookingDate}
+      initialSlotId={String(lunchReservation.slotId)}
+      initialStatus="confirmed"
+      lockSlotFilters
+    />,
+  );
+  await screen.findByRole("table", { name: "Reservations" });
+
+  for (const label of ["Date", "Meal service", "Status"]) {
+    expect(screen.getByLabelText(label).disabled).toBe(true);
+  }
+  expect(screen.getByLabelText("Date").value).toBe(bookingDate);
+  expect(screen.getByLabelText("Meal service").value).toBe(String(lunchReservation.slotId));
+  expect(screen.getByLabelText("Status").value).toBe("confirmed");
+  for (const label of ["Sort by", "Email", "Phone"]) {
+    expect(screen.getByLabelText(label).disabled).toBe(false);
+  }
+  expect(screen.getByRole("button", { name: "Export filtered CSV" }).disabled).toBe(false);
+});
+
+it("limits a notification result to its own reservation IDs", async () => {
+  BookingAPI.listStaffReservations.mockResolvedValue([lunchReservation, secondLunchReservation, dinnerReservation]);
+  render(<StaffReservations initialDate={bookingDate} notificationIds={new Set([secondLunchReservation.id])} />);
+  const table = await screen.findByRole("table", { name: "Reservations" });
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  expect(within(table).getByText(secondLunchReservation.hikerName)).toBeTruthy();
 });

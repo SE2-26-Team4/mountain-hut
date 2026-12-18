@@ -271,7 +271,17 @@ async function closeMealSlot(slotId) {
   return request(`/capacity/meal-slots/${slotId}/close`, { method: "POST" });
 }
 
+/**
+ * @param {number} slotId
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<import("../models/models.js").MealSlotClosurePreviewResponseDTO>}
+ */
+async function getMealSlotClosurePreview(slotId, signal) {
+  return request("/capacity/meal-slots/" + slotId + "/closure-preview", { signal });
+}
+
 const CapacityAPI = {
+  getMealSlotClosurePreview,
   closeMealSlot,
   getConfiguration,
   getOccupancy,

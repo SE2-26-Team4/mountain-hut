@@ -8,6 +8,7 @@ import useStaffMenus from "../hooks/useStaffMenus.js";
 import AssignTablesModal from "../components/capacity/AssignTablesModal.jsx";
 import CapacityFormModal from "../components/capacity/CapacityFormModal.jsx";
 import CloseMealSlotModal from "../components/capacity/CloseMealSlotModal.jsx";
+import StaffNotificationResultModal from "../components/capacity/StaffNotificationResultModal.jsx";
 import StaffDateSelector from "../components/capacity/StaffDateSelector.jsx";
 import StaffSidebar from "../components/capacity/StaffSidebar.jsx";
 import StaffTablesPanel from "../components/capacity/StaffTablesPanel.jsx";
@@ -96,7 +97,8 @@ function StaffCapacityContent({ user, onLogout }) {
   }
 
   const [menuSaveResult, setMenuSaveResult] = useState(
-    /** @type {import("../models/models.js").StaffMenuSaveResultDTO | null} */ (
+    /** @type {{ result: import("../models/models.js").StaffMenuSaveResultDTO,
+     *   slot: import("../models/models.js").MealSlotDTO } | null} */ (
       null
     ),
   );
@@ -151,10 +153,32 @@ function StaffCapacityContent({ user, onLogout }) {
             )}
 
           {closureResult && (
-            <Alert variant="success" role="status">
-              Meal slot closed. {closureResult.cancellationCount} {closureResult.cancellationCount === 1
-                ? "reservation cancelled." : "reservations cancelled."}
-            </Alert>
+            <StaffNotificationResultModal
+              title="Meal slot closed"
+              slot={closureResult.mealSlot}
+              status="cancelled"
+              message={`${closureResult.cancellationCount} ${closureResult.cancellationCount === 1
+                ? "reservation cancelled." : "reservations cancelled."}`}
+              onClose={() => setClosureResult(null)}
+              rows={[
+                {
+                  label: "Accepted by the email provider",
+                  count: closureResult.emailOutcomes.filter(({ emailOutcome }) => emailOutcome === "accepted").length,
+                },
+                ...[
+                  { outcome: /** @type {const} */ ("failed"), label: "Failed to send", linkLabel: "View reservations with failed notifications" },
+                  { outcome: /** @type {const} */ ("skipped"), label: "Skipped because no email address was available", linkLabel: "View reservations without email" },
+                ].map(({ outcome, label, linkLabel }) => {
+                  const ids = closureResult.emailOutcomes
+                    .filter(({ emailOutcome }) => emailOutcome === outcome)
+                    .map(({ bookingId }) => bookingId);
+                  return {
+                    label, count: ids.length, ids, linkLabel,
+                    outcome: /** @type {"failed" | "skipped"} */ (outcome),
+                  };
+                }),
+              ]}
+            />
           )}
 
           {menuFeedback && <Alert variant="success">{menuFeedback}</Alert>}
@@ -239,7 +263,7 @@ function StaffCapacityContent({ user, onLogout }) {
                   new Map(current).set(menuSlot.id, hasMenu),
                 );
                 if (saved) {
-                  setMenuSaveResult(saved);
+                  setMenuSaveResult({ result: saved, slot: menuSlot });
                 } else {
                   setMenuFeedback("Menu deleted successfully.");
                 }
@@ -250,7 +274,8 @@ function StaffCapacityContent({ user, onLogout }) {
 
           {menuSaveResult && (
             <MenuSaveFeedbackModal
-              result={menuSaveResult}
+              result={menuSaveResult.result}
+              slot={menuSaveResult.slot}
               onClose={() => setMenuSaveResult(null)}
             />
           )}
@@ -447,8 +472,7 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
         hasMenu={Boolean(menu)}
         onClose={onHide}
         onContinue={() => setHasConfirmedImpact(true)}
-        bookingDate={slot.slotDate}
-        slotId={slot.id}
+        slot={slot}
       />
     );
   }
