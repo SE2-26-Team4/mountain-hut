@@ -9,7 +9,6 @@ const links = [
   ["calendar-check", "Reservations", "/staff/reservations"],
   ["people", "Staff Booking", "/staff/bookings"],
   ["calendar3", "Tables & Slots", "/staff/capacity"],
-  ["fork-knife", "Menu"],
 ];
 
 /**
