@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { Alert, Button, Modal, Table } from "react-bootstrap";
+import { Alert, Button, Modal } from "react-bootstrap";
+import { Link } from "react-router-dom";
 
 import BookingAPI from "../../API/booking-api.js";
 import { formatCount } from "../../utils/format-count.js";
@@ -23,6 +24,12 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
   const [previewError, setPreviewError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { id: slotId, slotDate: bookingDate } = slot;
+  const reservationFilters = new URLSearchParams({
+    bookingDate,
+    slotId: String(slotId),
+    status: "confirmed",
+  });
+  const withEmail = preview?.filter((booking) => booking.hikerEmail?.trim()).length ?? 0;
 
   useEffect(() => {
     let active = true;
@@ -44,25 +51,14 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
 
   return (
     <Modal show centered scrollable onHide={onHide} aria-labelledby={titleId}>
-      <Modal.Header closeButton>
-        <div className="flex-grow-1 text-center">
+      <Modal.Header className="justify-content-center text-center p-4">
+        <div>
           <CancellationMark />
-          <Modal.Title id={titleId} className="mt-3">Close meal slot?</Modal.Title>
+          <h2 id={titleId} className="h4 mt-3 mb-0">Close meal slot?</h2>
         </div>
       </Modal.Header>
 
-      <Modal.Body>
-        <dl className="mh-reservation-summary mb-3">
-          <div className="mh-reservation-detail">
-            <dt>Meal service</dt><dd>{slot.name}</dd>
-          </div>
-          <div className="mh-reservation-detail">
-            <dt>Date</dt><dd>{formatBookingDate(slot.slotDate)}</dd>
-          </div>
-          <div className="mh-reservation-detail">
-            <dt>Time</dt><dd>{formatMealTimeRange(slot.startTime, slot.endTime)}</dd>
-          </div>
-        </dl>
+      <Modal.Body className="text-center p-4">
         <p>Closing this slot cancels its confirmed reservations and prevents new bookings.</p>
         <section className="mb-3" aria-labelledby={`${titleId}-preview`}>
           <h3 id={`${titleId}-preview`} className="h6">Affected reservations</h3>
@@ -89,47 +85,38 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
           {preview && preview.length > 0 && (
             <>
               <p>{formatCount(preview.length, "confirmed reservation")} will be cancelled.</p>
-              <Table responsive className="align-middle mb-0">
-                <caption className="visually-hidden">Confirmed reservations affected by closure</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Reservation</th>
-                    <th scope="col">Hiker</th>
-                    <th scope="col">Guests</th>
-                    <th scope="col">Contact</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.map((booking) => {
-                    const phone = "hikerPhone" in booking && typeof booking.hikerPhone === "string"
-                      ? booking.hikerPhone.trim()
-                      : "";
-                    const dialNumber = phone.replace(/[^\d+]/g, "");
-
-                    return (
-                      <tr key={booking.id}>
-                        <th scope="row">#{booking.id}</th>
-                        <td>{booking.hikerName}</td>
-                        <td>{booking.partySize}</td>
-                        <td>
-                          {booking.hikerEmail && <div>{booking.hikerEmail}</div>}
-                          {phone && (
-                            <div>
-                              {/^\+?\d+$/.test(dialNumber)
-                                ? <a href={`tel:${dialNumber}`}>{phone}</a>
-                                : phone}
-                            </div>
-                          )}
-                          {!booking.hikerEmail && !phone && "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </Table>
+              <p className="text-body-secondary">
+                {withEmail > 0
+                  ? `${formatCount(withEmail, "reservation")} with an email address can be notified.`
+                  : "None of these reservations has an email address."}
+              </p>
+              <p className="mb-2">
+                <Link
+                  className="link-primary"
+                  to={`/staff/reservations?${reservationFilters.toString()}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Click here to open all confirmed reservations for this meal slot in a new tab"
+                >
+                  Click here
+                </Link>{" "}
+                to open all confirmed reservations for this meal slot in a new tab.
+              </p>
             </>
           )}
         </section>
+
+        <dl className="mh-reservation-summary mb-3 text-start">
+          <div className="mh-reservation-detail">
+            <dt>Meal service</dt><dd>{slot.name}</dd>
+          </div>
+          <div className="mh-reservation-detail">
+            <dt>Date</dt><dd>{formatBookingDate(slot.slotDate)}</dd>
+          </div>
+          <div className="mh-reservation-detail">
+            <dt>Time</dt><dd>{formatMealTimeRange(slot.startTime, slot.endTime)}</dd>
+          </div>
+        </dl>
 
         <p className="small text-body-secondary mb-0">
           Demo only. Confirming simulates the closure on this page.
@@ -137,7 +124,9 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
       </Modal.Body>
 
       <Modal.Footer>
-        <button type="button" className="cap-outline" onClick={onHide}>Keep slot open</button>
+        <Button type="button" variant="outline-secondary" onClick={onHide}>
+          Keep slot open
+        </Button>
         <Button
           type="button"
           variant="danger"
