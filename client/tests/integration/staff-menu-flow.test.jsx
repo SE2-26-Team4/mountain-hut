@@ -212,12 +212,11 @@ it("warns before editing a booked slot and reports partial email failures", asyn
     fireEvent.click(screen.getByRole("button", { name: "Edit menu" }));
 
     const warning = await screen.findByRole("dialog", { name: warningName });
-    expect(within(warning).getByText("3 confirmed reservations")).toBeTruthy();
+    expect(within(warning).getByText("Confirmed reservations").nextElementSibling.textContent).toBe("3");
 
     const contacts = within(warning).getByRole("link", {
-      name: "Click here to open all confirmed reservations for this meal slot in a new tab",
+      name: "View affected reservations (opens in a new tab)",
     });
-    expect(contacts.textContent.trim()).toBe("Click here");
     expect(contacts.getAttribute("href")).toBe(
       "/staff/reservations?bookingDate=2092-12-02&slotId=42&status=confirmed",
     );
@@ -255,34 +254,11 @@ it("warns before editing a booked slot and reports partial email failures", asyn
       expect(term.nextElementSibling?.textContent).toBe("1");
     }
 
-    for (const [outcome, label, name, reference] of [
-      ["accepted", "Accepted by the email provider", "Ada Rossi", "#11"],
-      ["failed", "Failed to send", "Luca Bianchi", "#12"],
-      ["skipped", "Skipped because no email address was available", "Anna Conti", "#13"],
-    ]) {
-      const summary = within(result).getByText(`View ${outcome} reservations (1)`);
-      const details = summary.closest("details");
-
-      expect(details?.open).toBe(false);
-      fireEvent.click(summary);
-      expect(details?.open).toBe(true);
-
-      const list = within(result).getByRole("region", {
-        name: `${label} — reservation details`,
-      });
-      expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-      expect(list.textContent).toContain(name);
-      expect(list.textContent).toContain(reference);
-
-      if (outcome === "failed") {
-        expect(
-          within(list).getByRole("link", { name: "+39 333 123 4567" }).getAttribute("href"),
-        ).toBe("tel:+393331234567");
-      }
-
-      fireEvent.click(summary);
-      expect(details?.open).toBe(false);
-    }
+    const failed = within(result).getByRole("link", { name: "View reservations with failed notifications (1)" });
+    const missing = within(result).getByRole("link", { name: "View reservations without email (1)" });
+    expect(failed.getAttribute("href")).toContain("status=confirmed#notification-bookings=12&notification-outcome=failed");
+    expect(missing.getAttribute("href")).toContain("status=confirmed#notification-bookings=13&notification-outcome=skipped");
+    expect(within(result).getAllByRole("link")).toHaveLength(2);
 
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0][0].content).toContain("Mushroom Soup");
