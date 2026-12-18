@@ -5347,21 +5347,6 @@ details > summary {
   background-color: var(--mh-staff-menu-preview-background) !important;
 }
 
-.mh-staff-menu-footer-primary.btn {
-  --bs-btn-color: var(--mh-white);
-  --bs-btn-bg: var(--mh-copper);
-  --bs-btn-border-color: var(--mh-copper);
-  --bs-btn-hover-color: var(--mh-white);
-  --bs-btn-hover-bg: var(--mh-copper-hover);
-  --bs-btn-hover-border-color: var(--mh-copper-hover);
-  --bs-btn-active-color: var(--mh-white);
-  --bs-btn-active-bg: var(--mh-copper-hover);
-  --bs-btn-active-border-color: var(--mh-copper-hover);
-  --bs-btn-disabled-color: var(--mh-white);
-  --bs-btn-disabled-bg: var(--mh-copper);
-  --bs-btn-disabled-border-color: var(--mh-copper);
-}
-
 /* ==========================================================================
    MenuDetails — components/menu/MenuDetails.jsx
    ========================================================================== */
@@ -5991,4 +5976,38 @@ details > summary {
 .mh-availability-waitlist-link:hover,
 .mh-availability-waitlist-link:focus-visible {
   color: var(--mh-copper-hover);
+}
+
+.mh-staff-modal-summary dl > div,
+dl.mh-staff-modal-summary > div {
+  padding-block: var(--mh-space-1);
+}
+
+.staff-reservation-summary.staff-reservation-summary-facts {
+  margin-bottom: var(--mh-space-4);
+}
+
+.staff-reservation-summary.staff-reservation-summary-facts dd {
+  margin-bottom: 0;
+}
+
+.mh-staff-modal-summary dd {
+  margin-bottom: 0;
+  font-weight: var(--mh-weight-medium);
+}
+
+.modal-footer .mh-staff-modal-action {
+  min-height: var(--mh-cap-size-47);
+  padding-inline: var(--mh-cap-size-20);
+  border-radius: var(--mh-cap-size-12);
+  font-size: var(--mh-cap-size-14);
+}
+
+.modal-footer .mh-staff-modal-danger {
+  --cap-orange: #c52639;
+  --mh-copper-hover: #a71f30;
+}
+
+.modal-footer .mh-staff-modal-action:disabled {
+  opacity: 0.6;
 }
