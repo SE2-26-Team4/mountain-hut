@@ -2,7 +2,9 @@ import { Col, Form, Row } from "react-bootstrap";
 
 import ExistingHikerPicker from "../staff-booking/ExistingHikerPicker.jsx";
 
-/** @param {ReturnType<typeof import("../../hooks/useStaffReservations.js").default>["filters"]} props */
+/** @param {ReturnType<typeof import("../../hooks/useStaffReservations.js").default>["filters"] & {
+ *   lockSlotFilters?: boolean,
+ * }} props */
 export default function ReservationFilters({
   bookingDate,
   slotId,
@@ -15,6 +17,11 @@ export default function ReservationFilters({
   onStatusChange,
   onSortChange,
   hikerPicker,
+  emailFilter,
+  phoneFilter,
+  onEmailChange,
+  onPhoneChange,
+  lockSlotFilters = false,
 }) {
   return (
     <section aria-label="Reservation filters">
@@ -29,6 +36,7 @@ export default function ReservationFilters({
           <Form.Label>Date</Form.Label>
           <Form.Control
             type="date"
+            disabled={lockSlotFilters}
             value={bookingDate}
             onChange={(event) => onDateChange(event.target.value)}
           />
@@ -45,9 +53,12 @@ export default function ReservationFilters({
           <Form.Select
             value={slotId}
             onChange={(event) => onServiceChange(event.target.value)}
-            disabled={!bookingDate || isLoading || services.size === 0}
+            disabled={lockSlotFilters || !bookingDate || isLoading || services.size === 0}
           >
             <option value="">All meal services</option>
+            {lockSlotFilters && slotId && !services.has(Number(slotId)) && (
+              <option value={slotId}>Meal service #{slotId}</option>
+            )}
             {[...services].map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -66,6 +77,7 @@ export default function ReservationFilters({
           <Form.Label>Status</Form.Label>
           <Form.Select
             value={status}
+            disabled={lockSlotFilters}
             onChange={(event) => onStatusChange(event.target.value)}
           >
             <option value="">All statuses</option>
@@ -91,6 +103,28 @@ export default function ReservationFilters({
             <option value="status">Status (confirmed first)</option>
           </Form.Select>
         </Form.Group>
+      </Row>
+
+      <Row className="staff-reservation-filters mt-1">
+        {[
+          { label: "Email", value: emailFilter, onChange: onEmailChange },
+          { label: "Phone", value: phoneFilter, onChange: onPhoneChange },
+        ].map(({ label, value, onChange }) => (
+          <Form.Group
+            as={Col}
+            xs={6}
+            lg={3}
+            key={label}
+            controlId={"reservations-contact-" + label.toLowerCase()}
+          >
+            <Form.Label>{label}</Form.Label>
+            <Form.Select value={value} onChange={(event) => onChange(event.target.value)}>
+              <option value="">Any</option>
+              <option value="available">Available</option>
+              <option value="missing">Missing</option>
+            </Form.Select>
+          </Form.Group>
+        ))}
       </Row>
 
       <ExistingHikerPicker optional {...hikerPicker} />
