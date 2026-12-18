@@ -4159,6 +4159,11 @@ button.cap-sidebar-toggle:focus-visible {
 }
 
 @media (min-width: 1250.01px) {
+  .cap-slot-list {
+    border-block: var(--mh-border-width) solid var(--bs-border-color);
+    padding-block: var(--mh-space-2);
+  }
+
   .cap-table-list,
   .cap-slot-list {
     overflow-y: scroll;
