@@ -30,6 +30,7 @@ import { getMenuImage } from "../dao/menu-image-dao.js";
 import { demoMenuImages } from "../init/demo-menus.js";
 import { requireStaff, requireWarden } from "../middleware/require-role.js";
 import { sendBookingConfirmation } from "../services/booking-notification-service.js";
+import { processAllWaitingLists } from "../services/waiting-list-service.js";
 import {
   validateDiningTable,
   validateMealSlot,
@@ -682,6 +683,9 @@ router.put(
       });
     }
 
+    // A reactivated slot can offer its free seats again.
+    await processAllWaitingLists();
+
     return res.json({ mealSlot });
   }),
 );
@@ -738,6 +742,9 @@ router.put(
       });
     }
 
+    // Added or reactivated seats can serve any slot that uses the table.
+    await processAllWaitingLists();
+
     return res.json({ diningTable });
   }),
 );
@@ -775,6 +782,10 @@ router.put(
           },
         });
       }
+
+      // [REQUIREMENT] MH-16: Notifications are sent to the first booking in the waiting list which matches seats availability.
+      // Seats added by staff are offered before anyone else can book them.
+      await processAllWaitingLists();
 
       // Return the saved table assignments and recalculated capacity.
       return res.json({ capacity });

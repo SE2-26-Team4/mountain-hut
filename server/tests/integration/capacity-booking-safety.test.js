@@ -750,16 +750,19 @@ describe('meal slot closure', () => {
   });
 
   it.each([
-    ['inactive', 'UPDATE meal_slots SET is_active = 0 WHERE id = ?', []],
-    ['moved to another date', 'UPDATE meal_slots SET slot_date = ? WHERE id = ?', ['2030-01-04']],
-  ])('rejects acceptance and processing for a slot %s with a stale offer', async (_scenario, sql, parameters) => {
+    ['inactive', 'UPDATE meal_slots SET is_active = 0 WHERE id = ?', [], true],
+    ['moved to another date', 'UPDATE meal_slots SET slot_date = ? WHERE id = ?', ['2030-01-04'], false],
+  ])('rejects acceptance and processing for a slot %s with a stale offer', async (_scenario, sql, parameters, listed) => {
     const offered = await addRequest(slot, 1, 'offered');
     const waiting = await addRequest(slot, 2, 'waiting');
     await runAsync(sql, [...parameters, slot.id]);
     await expect(acceptOffer(userId, offered)).rejects.toMatchObject({ code: 'SLOT_INACTIVE' });
-    expect(await listWaitingListSlots()).not.toContainEqual({
-      bookingDate: slot.slotDate, slotId: slot.id,
-    });
+
+    // An inactive slot stays listed so that its requests close when the meal
+    // starts; a moved slot no longer matches the date of its requests.
+    expect((await listWaitingListSlots()).some(
+      ({ bookingDate, slotId }) => bookingDate === slot.slotDate && slotId === slot.id,
+    )).toBe(listed);
     expect(await processWaitingListSlot(slot.slotDate, slot.id)).toEqual([]);
     expect(await requestState(offered)).toMatchObject({ status: 'offered', holds: 1 });
     expect(await requestState(waiting)).toMatchObject({ status: 'waiting', holds: 0 });

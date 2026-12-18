@@ -49,6 +49,9 @@ let slotId;
 let tableId;
 let blockingBookingId;
 
+/** Tables added to the slot by a test, removed together with the slot. */
+const extraTableIds = [];
+
 /**
  * Registers an account and signs it in with its own cookie jar.
  *
@@ -217,7 +220,9 @@ afterEach(async () => {
   await runAsync("DELETE FROM bookings WHERE slot_id = ?", [slotId]);
   await runAsync("DELETE FROM slot_tables WHERE slot_id = ?", [slotId]);
   await runAsync("DELETE FROM meal_slots WHERE id = ?", [slotId]);
-  await runAsync("DELETE FROM dining_tables WHERE id = ?", [tableId]);
+  for (const id of [tableId, ...extraTableIds.splice(0)]) {
+    await runAsync("DELETE FROM dining_tables WHERE id = ?", [id]);
+  }
 });
 
 afterAll(async () => {
@@ -493,6 +498,164 @@ describe("withdrawing from a waiting list", () => {
       },
     ]);
     expect(emailsTo(hikers.piter.email)).toHaveLength(1);
+  });
+});
+
+describe("seats added by staff", () => {
+  // [REQUIREMENT] MH-16: Notifications are sent to the first booking in the waiting list which matches seats availability.
+  it.each([
+    {
+      change: "a larger table",
+      addSeats: async () => {
+        const { name } = await getAsync(
+          "SELECT name FROM dining_tables WHERE id = ?",
+          [tableId],
+        );
+        return staff.employee.agent
+          .put(`/api/capacity/dining-tables/${tableId}`)
+          .send({ name, seatCount: 6, isActive: true });
+      },
+    },
+    {
+      change: "another table",
+      addSeats: async () => {
+        const { lastID } = await runAsync(
+          "INSERT INTO dining_tables (name, seat_count) VALUES (?, 2)",
+          [`Waiting list API extra table ${randomUUID()}`],
+        );
+        extraTableIds.push(lastID);
+        return staff.employee.agent
+          .put(`/api/capacity/meal-slots/${slotId}/tables`)
+          .send({ tableIds: [tableId, lastID] });
+      },
+    },
+  ])("offers the seats of $change before anyone can book them", async ({ addSeats }) => {
+    const { id } = (await join(hikers.mary)).body.request;
+
+    const response = await addSeats();
+    expect(response.status).toBe(200);
+
+    expect(await statusOf(id)).toBe("offered");
+    expect(emailsTo(hikers.mary.email)).toHaveLength(1);
+
+    const booking = await hikers.piter.agent
+      .post("/api/bookings")
+      .send({ bookingDate, slotId, partySize: 2 });
+    expect(booking.status).toBe(409);
+    expect(booking.body.error.code).toBe("NO_AVAILABILITY");
+  });
+
+  it("offers the free seats of a reactivated slot", async () => {
+    const { id } = (await join(hikers.mary)).body.request;
+
+    // Seats freed while the slot is inactive are not offered.
+    await runAsync("UPDATE meal_slots SET is_active = 0 WHERE id = ?", [slotId]);
+    await freeSeats();
+    expect(await statusOf(id)).toBe("waiting");
+
+    const response = await staff.employee.agent
+      .put(`/api/capacity/meal-slots/${slotId}`)
+      .send({
+        slotDate: bookingDate,
+        name: slotName,
+        startTime: "12:00",
+        endTime: "14:00",
+        isActive: true,
+      });
+    expect(response.status).toBe(200);
+
+    expect(await statusOf(id)).toBe("offered");
+    expect(emailsTo(hikers.mary.email)).toHaveLength(1);
+  });
+});
+
+// [REQUIREMENT] MH-16: In case of no acceptance within the deadline, a next person from the waiting list is retrieved.
+describe("seats of an offer past its deadline", () => {
+  /**
+   * The deadline of the offer passes, but the periodic processing has not
+   * run yet, so the request is still marked as offered.
+   *
+   * @param {number} id
+   */
+  const lapse = (id) =>
+    runAsync(
+      "UPDATE waiting_list_requests SET offer_deadline = ? WHERE id = ?",
+      [new Date(Date.now() - 1000).toISOString(), id],
+    );
+
+  /** Mary's offer of the four free seats lapses while Piter is waiting. */
+  async function lapseMaryOffer() {
+    const mary = (await join(hikers.mary, { partySize: 4 })).body.request;
+    const piter = (await join(hikers.piter, { partySize: 4 })).body.request;
+    await freeSeats();
+    expect(await statusOf(mary.id)).toBe("offered");
+    await lapse(mary.id);
+    return { mary, piter };
+  }
+
+  it.each([
+    {
+      action: "a hiker booking",
+      book: () =>
+        hikers.guest.agent
+          .post("/api/bookings")
+          .send({ bookingDate, slotId, partySize: 4 }),
+    },
+    {
+      action: "a staff booking",
+      book: () =>
+        staff.employee.agent.post("/api/staff/bookings").send({
+          hiker: { type: "existing", hikerId: hikers.guest.id },
+          bookingDate,
+          slotId,
+          partySize: 4,
+          dietaryRequirements: "",
+        }),
+    },
+  ])("offers them to the next request before $action", async ({ book }) => {
+    const { mary, piter } = await lapseMaryOffer();
+
+    const response = await book();
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("NO_AVAILABILITY");
+    expect(await statusOf(mary.id)).toBe("expired");
+    expect(await statusOf(piter.id)).toBe("offered");
+    expect(emailsTo(hikers.piter.email)).toHaveLength(1);
+  });
+
+  it("offers them to the next request before a staff edit", async () => {
+    const mary = (await join(hikers.mary)).body.request;
+    const piter = (await join(hikers.piter)).body.request;
+    const edit = (partySize) =>
+      staff.employee.agent
+        .put(`/api/staff/bookings/${blockingBookingId}`)
+        .send({ partySize, dietaryRequirements: "" });
+
+    // Staff reduce the guest's party, and the two free seats go to Mary.
+    expect((await edit(2)).status).toBe(200);
+    expect(await statusOf(mary.id)).toBe("offered");
+    await lapse(mary.id);
+
+    // The seats go to Piter, so the party cannot grow back.
+    const response = await edit(4);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("NO_AVAILABILITY");
+    expect(await statusOf(mary.id)).toBe("expired");
+    expect(await statusOf(piter.id)).toBe("offered");
+  });
+
+  it("offers them to the next request before a new one joins", async () => {
+    const { mary, piter } = await lapseMaryOffer();
+
+    // The seats are no longer free, so the guest can join after Piter.
+    const response = await join(hikers.guest, { partySize: 4 });
+
+    expect(response.status).toBe(201);
+    expect(response.body.request.status).toBe("waiting");
+    expect(await statusOf(mary.id)).toBe("expired");
+    expect(await statusOf(piter.id)).toBe("offered");
   });
 });
 
