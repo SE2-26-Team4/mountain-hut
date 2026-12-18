@@ -1,13 +1,11 @@
 import { useEffect, useId, useState } from "react";
-import { Alert, Button, Modal } from "react-bootstrap";
+import { Alert, Modal } from "react-bootstrap";
 import { Link } from "react-router-dom";
 
-import BookingAPI from "../../API/booking-api.js";
-import { formatCount } from "../../utils/format-count.js";
+import CapacityAPI from "../../API/capacity-api.js";
 
 import CancellationMark from "../common/CancellationMark.jsx";
-import { formatBookingDate } from "../../utils/format-booking-date.js";
-import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
+import MealSlotSummary from "./MealSlotSummary.jsx";
 
 /**
  * @param {{
@@ -21,35 +19,35 @@ import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 export default function CloseMealSlotModal({ slot, onHide, onConfirm, isSubmitting, error }) {
   const titleId = useId();
   const [preview, setPreview] = useState(
-    /** @type {import("../../models/models.js").StaffReservationDTO[] | null} */ (null),
+    /** @type {import("../../models/models.js").MealSlotClosurePreviewResponseDTO | null} */ (null),
   );
   const [previewError, setPreviewError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { id: slotId, slotDate: bookingDate } = slot;
   const reservationFilters = new URLSearchParams({
-    bookingDate,
+    bookingDate: preview?.bookingDate ?? bookingDate,
     slotId: String(slotId),
     status: "confirmed",
   });
-  const withEmail = preview?.filter((booking) => booking.hikerEmail?.trim()).length ?? 0;
+  const bookings = preview?.bookings ?? [];
+  const withEmail = bookings.filter((booking) => booking.email?.trim()).length;
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function loadPreview() {
       try {
-        const bookings = await BookingAPI.listStaffReservations({ bookingDate, slotId });
-        if (active) {
-          setPreview(bookings.filter((booking) => booking.status === "confirmed"));
-        }
+        const result = await CapacityAPI.getMealSlotClosurePreview(slotId, signal);
+        if (!signal.aborted) setPreview(result);
       } catch {
-        if (active) setPreviewError(true);
+        if (!signal.aborted) setPreviewError(true);
       }
     }
 
     void loadPreview();
-    return () => { active = false; };
-  }, [bookingDate, slotId, attempt]);
+    return () => controller.abort();
+  }, [slotId, attempt]);
 
 
   return (
@@ -70,19 +68,9 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm, isSubmitti
       </Modal.Header>
 
       <Modal.Body>
-        <dl className="mh-reservation-summary mb-3">
-          <div className="mh-reservation-detail">
-            <dt>Meal service</dt><dd>{slot.name}</dd>
-          </div>
-          <div className="mh-reservation-detail">
-            <dt>Date</dt><dd>{formatBookingDate(slot.slotDate)}</dd>
-          </div>
-          <div className="mh-reservation-detail">
-            <dt>Time</dt><dd>{formatMealTimeRange(slot.startTime, slot.endTime)}</dd>
-          </div>
-        </dl>
-        <p>Closing this slot cancels its confirmed reservations and prevents new bookings.</p>
-        <section className="mb-3" aria-labelledby={`${titleId}-preview`}>
+        <MealSlotSummary slot={slot} />
+        <p>Closing this slot prevents new bookings.</p>
+        <section className="staff-reservation-summary" aria-labelledby={`${titleId}-preview`}>
           <h3 id={`${titleId}-preview`} className="h6">Affected reservations</h3>
 
           {previewError && (
@@ -103,45 +91,53 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm, isSubmitti
           {preview === null && !previewError && (
             <p role="status">Loading affected reservations…</p>
           )}
-          {preview?.length === 0 && <p>No confirmed reservations will be cancelled.</p>}
-          {preview && preview.length > 0 && (
-            <>
-              <p>{formatCount(preview.length, "confirmed reservation")} will be cancelled.</p>
-              <p className="text-body-secondary">
-                {withEmail > 0
-                  ? `${formatCount(withEmail, "reservation")} with an email address can be notified.`
-                  : "None of these reservations has an email address."}
-              </p>
-              <p className="mb-2">
-                <Link
-                  className="link-primary"
-                  to={`/staff/reservations?${reservationFilters.toString()}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Click here to open all confirmed reservations for this meal slot in a new tab"
-                >
-                  Click here
-                </Link>{" "}
-                to open all confirmed reservations for this meal slot in a new tab.
-              </p>
-            </>
+          {preview && bookings.length === 0 && <p>No confirmed reservations will be cancelled.</p>}
+          {bookings.length > 0 && (
+            <dl className="mh-staff-modal-summary mb-0">
+              <div className="d-flex justify-content-between gap-3">
+                <dt className="staff-reservation-summary-label fw-normal">Confirmed reservations to cancel</dt><dd>{bookings.length}</dd>
+              </div>
+              <div className="d-flex justify-content-between gap-3">
+                <dt className="staff-reservation-summary-label fw-normal">With an email address</dt><dd>{withEmail}</dd>
+              </div>
+              <div className="d-flex justify-content-between gap-3">
+                <dt className="staff-reservation-summary-label fw-normal">Without an email address</dt><dd>{bookings.length - withEmail}</dd>
+              </div>
+            </dl>
+          )}
+          {bookings.length > 0 && (
+            <p className="mt-2 mb-0">
+              <Link
+                className="link-primary small"
+                to={`/staff/reservations?${reservationFilters.toString()}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View affected reservations (opens in a new tab)
+              </Link>
+            </p>
           )}
         </section>
+        {withEmail > 0 && (
+          <p className="small text-body-secondary mb-2">
+            A cancellation email will be sent where possible to guests with an email address.
+          </p>
+        )}
         {error && <p className="text-danger mb-0" role="alert">{error}</p>}
       </Modal.Body>
 
       <Modal.Footer>
-        <button type="button" className="cap-outline" onClick={onHide} disabled={isSubmitting}>
+        <button type="button" className="cap-outline mh-staff-modal-action" onClick={onHide} disabled={isSubmitting}>
           Keep slot open
         </button>
-        <Button
+        <button
           type="button"
-          variant="danger"
+          className="cap-primary mh-staff-modal-action mh-staff-modal-danger"
           onClick={onConfirm}
           disabled={isSubmitting || preview === null || previewError}
         >
           {isSubmitting ? "Closing slot…" : "Close slot"}
-        </Button>
+        </button>
       </Modal.Footer>
     </Modal>
   );
