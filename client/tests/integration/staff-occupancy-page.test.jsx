@@ -710,3 +710,59 @@ it("blocks closure while the preview loads or fails and enables it after retry",
   expect(await dialog.findByText("No confirmed reservations will be cancelled.")).toBeTruthy();
   expect(dialog.getByRole("button", { name: "Close slot" }).disabled).toBe(false);
 });
+
+it("keeps the affected reservations link available when no guests have an email address", async () => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  mockCapacityRequests(Response.json({ occupancy: [] }));
+  vi.mocked(BookingAPI.listStaffReservations).mockResolvedValueOnce([
+    { id: 12, status: "confirmed", hikerName: "Anna Rossi", hikerEmail: null, partySize: 2 },
+  ]);
+
+  openCapacity();
+  fireEvent.click(await screen.findByRole("button", { name: /close slot lunch/i }));
+  const dialog = within(screen.getByRole("dialog", { name: "Close meal slot?" }));
+
+  expect(await dialog.findByText("None of these reservations has an email address.")).toBeTruthy();
+  expect(dialog.getByRole("link", {
+    name: "Click here to open all confirmed reservations for this meal slot in a new tab",
+  }).getAttribute("href")).toBe(
+    `/staff/reservations?bookingDate=${date}&slotId=${slot.id}&status=confirmed`,
+  );
+});
+
+it("ignores a preview failure after the closure dialog has been dismissed", async () => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  mockCapacityRequests(Response.json({ occupancy: [] }));
+
+  let rejectPreview;
+  const listReservations = vi.mocked(BookingAPI.listStaffReservations)
+    .mockReturnValueOnce(new Promise((_, reject) => { rejectPreview = reject; }))
+    .mockResolvedValueOnce([]);
+  const closeRequest = vi.spyOn(CapacityAPI, "closeMealSlot");
+
+  openCapacity();
+  const closeName = /close slot lunch/i;
+  fireEvent.click(await screen.findByRole("button", { name: closeName }));
+
+  const dialogName = "Close meal slot?";
+  const dialog = within(screen.getByRole("dialog", { name: dialogName }));
+  expect(dialog.getByText("Loading affected reservations…")).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "Keep slot open" }));
+
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: dialogName })).toBeNull();
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: closeName }));
+  const reopened = within(await screen.findByRole("dialog", { name: dialogName }));
+  expect(await reopened.findByText("No confirmed reservations will be cancelled.")).toBeTruthy();
+
+  await act(async () => {
+    rejectPreview(new Error("Late preview failure"));
+  });
+
+  expect(reopened.getByText("No confirmed reservations will be cancelled.")).toBeTruthy();
+  expect(reopened.queryByText(/Could not load affected reservations/)).toBeNull();
+  expect(listReservations).toHaveBeenCalledTimes(2);
+  expect(closeRequest).not.toHaveBeenCalled();
+});
