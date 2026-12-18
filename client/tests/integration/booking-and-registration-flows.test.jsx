@@ -13,6 +13,12 @@ import SignUpForm from "../../src/components/auth/SignUpForm.jsx";
 import NewHikerModal from "../../src/components/staff-booking/NewHikerModal.jsx";
 import StaffBookingForm from "../../src/components/staff-booking/StaffBookingForm.jsx";
 
+vi.mock("react-bootstrap", async (importOriginal) => {
+  const bootstrap = await importOriginal();
+  const ModalWithoutAnimation = (props) => <bootstrap.Modal {...props} animation={false} />;
+  return { ...bootstrap, Modal: Object.assign(ModalWithoutAnimation, bootstrap.Modal) };
+});
+
 vi.mock("../../src/API/booking-api.js", async (importOriginal) => ({
   ...(await importOriginal()),
   default: {
