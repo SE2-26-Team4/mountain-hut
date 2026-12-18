@@ -64,16 +64,18 @@ export default function MenuPage() {
   }, []);
 
   useEffect(() => {
-    if (!submittedFilters || !resultsHeadingRef.current) return;
+    const linkedMenuReady = linkedSlotId !== null && !isLoading && !hasError;
+    const heading = resultsHeadingRef.current;
+    if (isSessionLoading || (!submittedFilters && !linkedMenuReady) || !heading) return;
 
-    resultsHeadingRef.current.focus({ preventScroll: true });
-    resultsHeadingRef.current.scrollIntoView({
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "auto"
         : "smooth",
       block: "start",
     });
-  }, [submittedFilters]);
+  }, [submittedFilters, linkedSlotId, isLoading, hasError, isSessionLoading]);
 
   const linkedSlot = slots.find((slot) => String(slot.id) === linkedSlotId);
 

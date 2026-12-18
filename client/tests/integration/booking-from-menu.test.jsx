@@ -1,8 +1,16 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import BookingAPI from "../../src/API/booking-api.js";
+import BookingAPI, { BookingApiError } from "../../src/API/booking-api.js";
+import * as MyBookingsAPI from "../../src/API/my-bookings-api.js";
 import BookingForm from "../../src/components/booking/BookingForm.jsx";
 
 const slot = {
@@ -128,15 +136,17 @@ it.each([
       ).toBeTruthy();
 
       const scroll = HTMLElement.prototype.scrollIntoView;
-      expect(matchMedia).toHaveBeenCalledWith(
-        "(prefers-reduced-motion: reduce)",
-      );
-      expect(scroll).toHaveBeenLastCalledWith({ behavior, block: "start" });
-      expect(
-        scroll.mock.contexts
-          .at(-1)
-          .classList.contains("mh-booking-availability-anchor"),
-      ).toBe(true);
+      await waitFor(() => {
+        expect(matchMedia).toHaveBeenCalledWith(
+          "(prefers-reduced-motion: reduce)",
+        );
+        expect(scroll).toHaveBeenLastCalledWith({ behavior, block: "start" });
+        expect(
+          scroll.mock.contexts
+            .at(-1)
+            ?.classList.contains("mh-booking-availability-anchor"),
+        ).toBe(true);
+      });
     } finally {
       cleanup();
       vi.unstubAllGlobals();
@@ -163,4 +173,228 @@ it("explains that a preselected service no longer exists when opening an old men
     ),
   ).toBeTruthy();
   expect(availability).not.toHaveBeenCalled();
+});
+
+it.each([
+  { seats: 1, hasBooking: false, heading: "Not enough seats available", canJoin: true },
+  { seats: 4, hasBooking: false, heading: "Seats are available", canJoin: false },
+  { seats: 1, hasBooking: true, heading: "You already have a booking", canJoin: false },
+])("shows the waiting list action only for eligible searches: $heading", async ({
+  seats, hasBooking, heading, canJoin,
+}) => {
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+
+  vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+  vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+    totalAvailableSeats: seats,
+    tables: [{ availableSeats: seats }],
+    bookingClosesAt: slot.bookingClosesAt,
+    slotName: slot.name,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+  });
+  vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue(
+    hasBooking
+      ? [{ id: 21, status: "confirmed", bookingDate: slot.slotDate, slotId: slot.id }]
+      : [],
+  );
+
+  const hiker = {
+    id: 41,
+    full_name: "Test Hiker",
+    email: "hiker@example.com",
+    role: "hiker",
+    mustChangePassword: false,
+  };
+  const joinRequest = vi.spyOn(BookingAPI, "joinWaitingList");
+
+  try {
+    render(
+      <MemoryRouter>
+        <BookingForm
+          user={hiker}
+          initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
+    const join = screen.queryByRole("button", { name: "Join waiting list" });
+
+    if (canJoin) {
+      expect(join?.disabled).toBe(true);
+      fireEvent.click(screen.getByRole("radio", { name: "No" }));
+      expect(join?.disabled).toBe(false);
+
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("button", { name: "Join waiting list" })).toBeNull();
+      expect(screen.getByLabelText("Date").value).toBe(slot.slotDate);
+      expect(screen.getByLabelText("Guests").value).toBe("2");
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Check availability" }),
+      );
+      expect(joinRequest).not.toHaveBeenCalled();
+    } else {
+      expect(join).toBeNull();
+    }
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+
+it("submits the selected details to the waiting list API", async () => {
+  vi.spyOn(MyBookingsAPI, "getWaitingListRequests").mockResolvedValue([]);
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+  vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+  vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue([]);
+  vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+    totalAvailableSeats: 0,
+    tables: [],
+    bookingClosesAt: slot.bookingClosesAt,
+    slotName: slot.name,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+  });
+  const fetchRequest = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ request: { id: 33, status: "waiting" } }), {
+      status: 201,
+    }),
+  );
+  vi.stubGlobal("fetch", fetchRequest);
+
+  try {
+    render(
+      <MemoryRouter>
+        <BookingForm
+          user={{
+            id: 41,
+            full_name: "Test Hiker",
+            email: "hiker@example.com",
+            role: "hiker",
+            mustChangePassword: false,
+          }}
+          initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+        />
+      </MemoryRouter>,
+    );
+
+    const join = await screen.findByRole("button", { name: "Join waiting list" });
+    fireEvent.click(screen.getByRole("radio", { name: "No" }));
+    expect(join.disabled).toBe(false);
+    fireEvent.click(join);
+
+    await waitFor(() => expect(fetchRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/\/waiting-list-requests$/),
+      expect.objectContaining({
+        credentials: "include",
+        method: "POST",
+        body: JSON.stringify({
+          bookingDate: slot.slotDate,
+          slotId: slot.id,
+          partySize: 2,
+          dietaryRequirements: "",
+          specialRequests: "",
+        }),
+      }),
+    ));
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+
+it.each(["waiting", "offered"])("shows the existing %s request instead of the join form", async (status) => {
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+  try {
+    vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+    vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+      totalAvailableSeats: 0,
+      tables: [],
+      bookingClosesAt: slot.bookingClosesAt,
+      slotName: slot.name,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+    vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue([]);
+    vi.spyOn(MyBookingsAPI, "getWaitingListRequests").mockResolvedValue([
+      { id: 33, bookingDate: slot.slotDate, slotId: slot.id, status },
+    ]);
+    const joinRequest = vi.spyOn(BookingAPI, "joinWaitingList");
+
+    render(
+      <MemoryRouter>
+        <BookingForm
+          user={{ id: 41, role: "hiker", mustChangePassword: false }}
+          initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", {
+      name: "You’re already on the waiting list",
+    })).toBeTruthy();
+    expect(screen.getByRole("link", {
+      name: "View request in My Bookings",
+    }).getAttribute("href")).toBe("/my-bookings?waitingListId=33");
+    expect(screen.queryByRole("button", { name: "Join waiting list" })).toBeNull();
+    expect(joinRequest).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the join form closed when a duplicate request cannot be reloaded", async () => {
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+
+  try {
+    vi.spyOn(BookingAPI, "getMealSlots").mockResolvedValue([slot]);
+    vi.spyOn(BookingAPI, "getAvailability").mockResolvedValue({
+      totalAvailableSeats: 0,
+      tables: [],
+      bookingClosesAt: slot.bookingClosesAt,
+      slotName: slot.name,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+    vi.spyOn(MyBookingsAPI, "getMyBookings").mockResolvedValue([]);
+    const getRequests = vi.spyOn(MyBookingsAPI, "getWaitingListRequests")
+      .mockResolvedValueOnce([])
+      .mockRejectedValue(new Error("Could not load waiting list"));
+    const joinRequest = vi.spyOn(BookingAPI, "joinWaitingList").mockRejectedValue(
+      new BookingApiError("Existing waiting list request", 409, "DUPLICATE_WAITING_LIST_REQUEST"),
+    );
+
+    render(
+      <MemoryRouter>
+        <BookingForm
+          user={{ id: 41, role: "hiker", mustChangePassword: false }}
+          initialSelection={{ date: slot.slotDate, slotId: String(slot.id) }}
+        />
+      </MemoryRouter>,
+    );
+
+    const join = await screen.findByRole("button", { name: "Join waiting list" });
+    fireEvent.click(screen.getByRole("radio", { name: "No" }));
+
+    await act(async () => {
+      fireEvent.click(join);
+    });
+
+    expect(joinRequest).toHaveBeenCalledTimes(1);
+    expect(getRequests).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("heading", {
+      name: "You’re already on the waiting list",
+    })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Join waiting list" })).toBeNull();
+    expect(screen.getByRole("link", {
+      name: "View request in My Bookings",
+    }).getAttribute("href")).toBe("/my-bookings");
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
 });

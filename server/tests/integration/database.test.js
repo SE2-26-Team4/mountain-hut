@@ -70,6 +70,21 @@ async function loadDatabase() {
 }
 
 describe("database initialization", () => {
+
+  it("creates meal slots with no closure timestamp by default", async () => {
+    await loadDatabase();
+    await db.initializeDatabase();
+    await db.runAsync(
+      "INSERT INTO meal_slots (slot_date, name, start_time, end_time, is_active) VALUES (?, ?, ?, ?, ?)",
+      ["2099-12-17", "Inactive Lunch", "12:00", "13:00", 0],
+    );
+
+    expect(await db.getAsync(
+      "SELECT is_active AS isActive, closed_at AS closedAt FROM meal_slots WHERE name = ?",
+      ["Inactive Lunch"],
+    )).toEqual({ isActive: 0, closedAt: null });
+  });
+
   // Initialization must create the application tables and enforce foreign keys.
   it("creates the expected tables and enables foreign keys", async () => {
     await loadDatabase();
@@ -141,6 +156,49 @@ describe("database initialization", () => {
     );
   });
 
+  it("rejects a waiting-list schema missing special requests without altering it", async () => {
+    await loadDatabase();
+    await db.initializeDatabase();
+    await db.runAsync("DROP TABLE waiting_list_table_allocations");
+    await db.runAsync("DROP TABLE waiting_list_requests");
+    await db.runAsync(`
+      CREATE TABLE waiting_list_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        hiker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        booking_date TEXT NOT NULL,
+        slot_id INTEGER NOT NULL REFERENCES meal_slots(id) ON DELETE CASCADE,
+        party_size INTEGER NOT NULL CHECK (party_size > 0),
+        dietary_requirements TEXT NOT NULL DEFAULT '',
+        request_order INTEGER NOT NULL CHECK (request_order > 0),
+        status TEXT NOT NULL DEFAULT 'waiting',
+        offer_deadline TEXT
+      )
+    `);
+    await db.runAsync(`
+      CREATE TABLE waiting_list_table_allocations (
+        request_id INTEGER NOT NULL REFERENCES waiting_list_requests(id) ON DELETE CASCADE,
+        table_id INTEGER NOT NULL REFERENCES dining_tables(id),
+        seats_reserved INTEGER NOT NULL CHECK (seats_reserved > 0),
+        PRIMARY KEY (request_id, table_id)
+      )
+    `);
+
+    await expect(db.initializeDatabase()).rejects.toThrow(
+      "Database schema is incompatible: waiting_list_requests.special_requests is missing.",
+    );
+
+    const columns = await db.allAsync(
+      "PRAGMA table_info(waiting_list_requests)",
+    );
+    expect(columns.some(({ name }) => name === "special_requests")).toBe(false);
+    expect(
+      await db.getAsync(
+        `SELECT name FROM sqlite_master
+         WHERE type = 'table' AND name = 'waiting_list_table_allocations'`,
+      ),
+    ).toEqual({ name: "waiting_list_table_allocations" });
+  });
+
   // Reset links are removed together with their account.
   it("deletes the reset links of a deleted account", async () => {
     await loadDatabase();
@@ -200,6 +258,62 @@ describe("database initialization", () => {
     ).toEqual({
       total: 1,
     });
+  });
+
+  it("preserves waiting-list requests and allocations when initialized again", async () => {
+    await loadDatabase();
+    await db.initializeDatabase();
+    await db.runAsync(
+      `INSERT INTO users (full_name, email, password_hash, role)
+       VALUES ('Hiker', 'waiting@example.com', 'hash', 'hiker')`,
+    );
+    await db.runAsync(
+      `INSERT INTO meal_slots (slot_date, name, start_time, end_time)
+       VALUES ('2099-12-30', 'Lunch', '12:00', '13:00')`,
+    );
+    await db.runAsync(
+      "INSERT INTO dining_tables (name, seat_count) VALUES ('Table', 4)",
+    );
+    await db.runAsync(
+      `INSERT INTO waiting_list_requests
+       (hiker_id, booking_date, slot_id, party_size, request_order, status,
+        dietary_requirements, special_requests, offer_deadline)
+       VALUES (1, '2099-12-30', 1, 2, 1, 'offered',
+               'Vegetarian', 'Near a window', '2099-12-30T11:00:00Z')`,
+    );
+    await db.runAsync(
+      `INSERT INTO waiting_list_table_allocations
+       (request_id, table_id, seats_reserved) VALUES (1, 1, 2)`,
+    );
+
+    await db.initializeDatabase();
+
+    expect(await db.getAsync(
+        `SELECT status, dietary_requirements, special_requests, offer_deadline
+         FROM waiting_list_requests WHERE id = 1`,
+    )).toEqual({
+      status: "offered",
+      dietary_requirements: "Vegetarian",
+      special_requests: "Near a window",
+      offer_deadline: "2099-12-30T11:00:00Z",
+    });
+    expect(await db.getAsync(
+      "SELECT table_id, seats_reserved FROM waiting_list_table_allocations WHERE request_id = 1",
+    )).toEqual({ table_id: 1, seats_reserved: 2 });
+  });
+
+  it("rejects a waiting-list schema missing special requests without altering it", async () => {
+    await loadDatabase();
+    await db.initializeDatabase();
+    await db.runAsync(
+      "ALTER TABLE waiting_list_requests DROP COLUMN special_requests",
+    );
+
+    await expect(db.initializeDatabase()).rejects.toThrow(
+      "Database schema is incompatible: waiting_list_requests.special_requests is missing.",
+    );
+    const columns = await db.allAsync("PRAGMA table_info(waiting_list_requests)");
+    expect(columns.some(({ name }) => name === "special_requests")).toBe(false);
   });
 
   // The users table must reject inconsistent accounts.

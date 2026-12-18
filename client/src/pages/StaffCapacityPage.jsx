@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Col, Modal, Row, Spinner } from "react-bootstrap";
 import { Navigate, useNavigate } from "react-router-dom";
 
@@ -16,10 +16,14 @@ import Alert from "../components/common/AutoDismissAlert.jsx";
 import CopyWeekModal from "../components/capacity/CopyWeekModal.jsx";
 import ScheduleCopyActions from "../components/capacity/ScheduleCopyActions.jsx";
 import MenuEditorModal from "../components/menu/MenuEditorModal.jsx";
+import MenuReservationWarningModal from "../components/menu/MenuReservationWarningModal.jsx";
+import MenuSaveFeedbackModal from "../components/menu/MenuSaveFeedbackModal.jsx";
 import { formatPublicMenu } from "../utils/menu-draft.js";
 import MenuDetails from "../components/menu/MenuDetails.jsx";
 import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
-import MenuAPI from "../API/menu-api.js";
+import MenuAPI, { getDemoMenuImages } from "../API/menu-api.js";
+import { formatBookingDate } from "../utils/format-booking-date.js";
+import { formatMealTimeRange } from "../utils/format-meal-slot.js";
 import { canEditMenu } from "../utils/meal-slot-menu.js";
 
 /**
@@ -71,10 +75,31 @@ function StaffCapacityContent({ user, onLogout }) {
   const [slotToClose, setSlotToClose] = useState(
     /** @type {import("../API/capacity-api.js").ConfiguredMealSlot | null} */ (null),
   );
-  const [demoClosedSlotIds, setDemoClosedSlotIds] = useState(
-    () => new Set(/** @type {number[]} */ ([])),
+  const [closureError, setClosureError] = useState("");
+  const [closureResult, setClosureResult] = useState(
+    /** @type {import("../models/models.js").CloseMealSlotResponseDTO | null} */ (null),
   );
-  const [closureFeedback, setClosureFeedback] = useState("");
+
+  async function confirmSlotClosure() {
+    if (!slotToClose) return;
+
+    setClosureError("");
+    try {
+      const result = await staff.closeMealSlot(slotToClose.id);
+      if (!result) return;
+
+      setClosureResult(result);
+      setSlotToClose(null);
+    } catch (error) {
+      setClosureError(error instanceof Error ? error.message : "Could not close the meal slot.");
+    }
+  }
+
+  const [menuSaveResult, setMenuSaveResult] = useState(
+    /** @type {import("../models/models.js").StaffMenuSaveResultDTO | null} */ (
+      null
+    ),
+  );
 
   return (
     <Row
@@ -125,6 +150,13 @@ function StaffCapacityContent({ user, onLogout }) {
               <Alert variant="danger">{staff.errorMessage}</Alert>
             )}
 
+          {closureResult && (
+            <Alert variant="success" role="status">
+              Meal slot closed. {closureResult.cancellationCount} {closureResult.cancellationCount === 1
+                ? "reservation cancelled." : "reservations cancelled."}
+            </Alert>
+          )}
+
           {menuFeedback && <Alert variant="success">{menuFeedback}</Alert>}
 
           {staff.feedbackMessage && (
@@ -162,10 +194,12 @@ function StaffCapacityContent({ user, onLogout }) {
                   </div>
                 )}
                 <StaffTimeSlotsPanel
-                  slots={staff.visibleMealSlots.map((slot) =>
-                    demoClosedSlotIds.has(slot.id) ? { ...slot, isActive: false } : slot,
-                  )}
-                  onCloseSlot={user.role === "warden" ? setSlotToClose : undefined}
+                  slots={staff.visibleMealSlots}
+                  onCloseSlot={user.role === "warden" ? (slot) => {
+                    setClosureError("");
+                    setClosureResult(null);
+                    setSlotToClose(slot);
+                  } : undefined}
                   tables={staff.diningTables}
                   occupancyBySlotId={staff.occupancyBySlotId}
                   isLoadingOccupancy={staff.isLoadingOccupancy}
@@ -184,18 +218,14 @@ function StaffCapacityContent({ user, onLogout }) {
             </Row>
           )}
 
-          {closureFeedback && <Alert variant="success" role="status">{closureFeedback}</Alert>}
-
           {slotToClose && (
             <CloseMealSlotModal
               key={slotToClose.id}
               slot={slotToClose}
               onHide={() => setSlotToClose(null)}
-              onConfirm={() => {
-                setDemoClosedSlotIds((current) => new Set(current).add(slotToClose.id));
-                setClosureFeedback("Meal slot closed in this demo. Saved reservations are unchanged.");
-                setSlotToClose(null);
-              }}
+              onConfirm={confirmSlotClosure}
+              isSubmitting={staff.isClosingSlot}
+              error={closureError}
             />
           )}
 
@@ -204,17 +234,24 @@ function StaffCapacityContent({ user, onLogout }) {
               key={menuSlot.id}
               slot={menuSlot}
               onHide={() => setMenuSlot(null)}
-              onMenuChange={(hasMenu) => {
+              onMenuChange={(hasMenu, saved) => {
                 setMenuStatusBySlot((current) =>
                   new Map(current).set(menuSlot.id, hasMenu),
                 );
-                setMenuFeedback(
-                  hasMenu
-                    ? "Menu saved successfully."
-                    : "Menu deleted successfully.",
-                );
+                if (saved) {
+                  setMenuSaveResult(saved);
+                } else {
+                  setMenuFeedback("Menu deleted successfully.");
+                }
                 setMenuSlot(null);
               }}
+            />
+          )}
+
+          {menuSaveResult && (
+            <MenuSaveFeedbackModal
+              result={menuSaveResult}
+              onClose={() => setMenuSaveResult(null)}
             />
           )}
 
@@ -301,12 +338,17 @@ function StaffCapacityContent({ user, onLogout }) {
  * @param {{
  *   slot: import("../API/capacity-api.js").ConfiguredMealSlot,
  *   onHide: () => void,
- *   onMenuChange: (hasMenu: boolean) => void,
+ *   onMenuChange: (
+ *     hasMenu: boolean,
+ *     saved?: import("../models/models.js").StaffMenuSaveResultDTO
+ *   ) => void,
  * }} props
  */
 function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
+  const [hasConfirmedImpact, setHasConfirmedImpact] = useState(false);
   const {
     menu,
+    impact,
     previousMenus,
     previousMenusError,
     isLoadingMenu,
@@ -317,6 +359,26 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
     isSaving,
     saveError,
   } = useStaffMenus(slot.id);
+
+  const isReadOnly = !canEditMenu(slot);
+  const hasDemoPhotos = Boolean(
+    menu?.details?.dishes.some(({ imageId }) => imageId.startsWith("demo-")),
+  );
+  const [demoPhotosById, setDemoPhotosById] = useState(
+    /** @type {Map<string, string>} */ (new Map()),
+  );
+
+  useEffect(() => {
+    if (!isReadOnly || !hasDemoPhotos) return;
+
+    const controller = new AbortController();
+    void getDemoMenuImages(controller.signal).then((images) => {
+      if (!controller.signal.aborted) {
+        setDemoPhotosById(new Map(images.map(({ id, src }) => [id, src])));
+      }
+    });
+    return () => controller.abort();
+  }, [isReadOnly, hasDemoPhotos]);
 
   if (isLoadingMenu || isLoadingPreviousMenus || loadError) {
     return (
@@ -335,7 +397,7 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
     );
   }
 
-  if (!canEditMenu(slot)) {
+  if (isReadOnly) {
     const details = menu?.details;
 
     return (
@@ -346,18 +408,28 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
 
         <Modal.Body>
           {details ? (
-            <MenuDetails
-              menu={{
-                ...details,
-                dishes: details.dishes.map(({ imageId, ...dish }) => ({
-                  ...dish,
-                  photoUrl:
-                    imageId && !imageId.startsWith("demo-")
-                      ? MenuAPI.getMenuImageUrl(imageId)
-                      : null,
-                })),
-              }}
-            />
+            <div className="mh-staff-menu-preview">
+              <div className="mh-staff-menu-preview-heading">
+                <strong>{slot.name}</strong>
+                <div className="small">
+                  {formatBookingDate(slot.slotDate)} · {formatMealTimeRange(slot.startTime, slot.endTime)}
+                </div>
+              </div>
+
+              <div className="p-3">
+                <MenuDetails
+                  menu={{
+                    ...details,
+                    dishes: details.dishes.map(({ imageId, ...dish }) => ({
+                      ...dish,
+                      photoUrl: imageId.startsWith("demo-")
+                        ? demoPhotosById.get(imageId) ?? null
+                        : imageId ? MenuAPI.getMenuImageUrl(imageId) : null,
+                    })),
+                  }}
+                />
+              </div>
+            </div>
           ) : menu ? (
             <MenuMarkdown content={menu.content} />
           ) : (
@@ -365,6 +437,19 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
           )}
         </Modal.Body>
       </Modal>
+    );
+  }
+
+  if (impact && impact.confirmedReservations > 0 && !hasConfirmedImpact) {
+    return (
+      <MenuReservationWarningModal
+        impact={impact}
+        hasMenu={Boolean(menu)}
+        onClose={onHide}
+        onContinue={() => setHasConfirmedImpact(true)}
+        bookingDate={slot.slotDate}
+        slotId={slot.id}
+      />
     );
   }
 
@@ -387,7 +472,7 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
         const saved = await saveMenu(formatPublicMenu(details), details);
         if (!saved) return false;
 
-        onMenuChange(true);
+        onMenuChange(true, saved);
         return true;
       }}
       onDelete={

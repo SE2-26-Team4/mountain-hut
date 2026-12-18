@@ -5,6 +5,7 @@ import Alert from "../common/AutoDismissAlert.jsx";
 import BookingAvailability from "./BookingAvailability.jsx";
 import BookingConfirmationModal from "./BookingConfirmationModal.jsx";
 import BookingSearch from "./BookingSearch.jsx";
+import WaitingListJoin from "./WaitingListJoin.jsx";
 
 /**
  * @typedef {import("../../API/session-api.js").SessionUser} SessionUser
@@ -97,6 +98,29 @@ export default function BookingForm({
         <BookingAvailability
           booking={booking}
           isAuthenticated={Boolean(user)}
+          waitingListAction={
+            user?.role === "hiker" &&
+            booking.selectedMealSlot &&
+            !booking.alreadyBooked &&
+            !booking.alreadyOnWaitingList &&
+            !booking.isBookingWindowClosed &&
+            !booking.canAccommodateParty
+              ? (
+                  <WaitingListJoin
+                    booking={booking}
+                    onClose={() => {
+                      booking.dismissAvailability();
+                      const searchButton = bookingFormRef.current?.querySelector(
+                        "button.mh-booking-search-button",
+                      );
+                      if (searchButton instanceof HTMLButtonElement) {
+                        searchButton.focus();
+                      }
+                    }}
+                  />
+                )
+              : undefined
+          }
         />
       </div>
 

@@ -190,7 +190,34 @@ function updateBooking(bookingId, booking) {
   });
 }
 
+/**
+ * Cancels a reservation as a warden.
+ * @param {number} bookingId
+ * @param {import("../models/models.js").StaffCancellationRequestDTO} cancellation
+ * @returns {Promise<import("../models/models.js").StaffCancellationResultDTO>}
+ */
+function cancelStaffBooking(bookingId, cancellation) {
+  return request(`/staff/bookings/${bookingId}`, {
+    method: "DELETE",
+    body: JSON.stringify(cancellation),
+  });
+}
+
+/**
+ * @param {import("../models/models.js").JoinWaitingListRequestDTO} details
+ * @returns {Promise<import("../models/models.js").WaitingListRequestDTO>}
+ */
+async function joinWaitingList(details) {
+  const { request: entry } = await request("/waiting-list-requests", {
+    method: "POST",
+    body: JSON.stringify(details),
+  });
+  return entry;
+}
+
 const BookingAPI = {
+  joinWaitingList,
+  cancelStaffBooking,
   getMealSlots,
   getAvailability,
   createBooking,

@@ -3,11 +3,17 @@ import {
   afterAll,
   afterEach,
   beforeAll,
+  beforeEach,
   describe,
   expect,
   it,
   vi,
 } from "vitest";
+
+const emailMocks = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock("../../services/booking-confirmation-service.js", () => ({
+  sendBookingConfirmationEmail: emailMocks.send,
+}));
 
 import app from "../../app.js";
 import capacityRoutes from "../../routes/capacity-routes.js";
@@ -20,7 +26,7 @@ import {
   setMealSlotTables,
 } from "../../dao/capacity-dao.js";
 import { saveMealSlotMenu } from "../../dao/menu-dao.js";
-import { initializeDatabase, runAsync } from "../../db.js";
+import { allAsync, getAsync, initializeDatabase, runAsync } from "../../db.js";
 import { initializeAccounts } from "../../init/init-accounts.js";
 import { hashPassword } from "../../services/password.js";
 
@@ -162,6 +168,341 @@ afterAll(async () => {
   // Preserve seeded accounts and remove only the additional warden.
   await runAsync("DELETE FROM users WHERE email = ?", [wardenEmail]);
 }, 30000);
+
+describe("POST /api/capacity/meal-slots/:slotId/close", () => {
+  let slot;
+  let table;
+  let userIds;
+  let bookings;
+  let additionalSlotIds;
+  const date = "2098-01-03";
+
+  beforeEach(async () => {
+    emailMocks.send.mockReset().mockResolvedValue({ id: "test-email" });
+    userIds = [];
+    bookings = [];
+    additionalSlotIds = [];
+    slot = await createMealSlot({
+      slotDate: date, name: `Closure ${Math.random()}`,
+      startTime: "12:00", endTime: "13:00",
+    });
+    table = await createDiningTable({ name: `Closure table ${Math.random()}`, seatCount: 8 });
+    await setMealSlotTables(slot.id, [table.id]);
+    for (const [index, email] of [
+      `closure-a-${Math.random()}@example.com`,
+      null,
+      `closure-b-${Math.random()}@example.com`,
+      `closure-old-${Math.random()}@example.com`,
+    ].entries()) {
+      const user = await runAsync(
+        `INSERT INTO users (full_name, email, role, is_temporary)
+         VALUES (?, ?, 'hiker', 1)`,
+        [`Closure hiker ${index}`, email],
+      );
+      userIds.push(user.lastID);
+      const booking = await runAsync(
+        `INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status)
+         VALUES (?, ?, ?, 1, ?)`,
+        [user.lastID, date, slot.id, index === 3 ? "cancelled" : "confirmed"],
+      );
+      bookings.push({ id: booking.lastID, email });
+      await runAsync(
+        `INSERT INTO booking_table_allocations (booking_id, table_id, seats_reserved)
+         VALUES (?, ?, 1)`,
+        [booking.lastID, table.id],
+      );
+    }
+  });
+
+  afterEach(async () => {
+    if (slot) {
+      await runAsync(
+        `DELETE FROM booking_table_allocations
+         WHERE booking_id IN (SELECT id FROM bookings WHERE slot_id = ?)`,
+        [slot.id],
+      );
+      await runAsync("DELETE FROM bookings WHERE slot_id = ?", [slot.id]);
+      await runAsync("DELETE FROM slot_tables WHERE slot_id = ?", [slot.id]);
+      await runAsync("DELETE FROM meal_slots WHERE id = ?", [slot.id]);
+    }
+    for (const additionalSlotId of additionalSlotIds) {
+      await runAsync(
+        `DELETE FROM booking_table_allocations
+         WHERE booking_id IN (SELECT id FROM bookings WHERE slot_id = ?)`,
+        [additionalSlotId],
+      );
+      await runAsync("DELETE FROM bookings WHERE slot_id = ?", [
+        additionalSlotId,
+      ]);
+      await runAsync("DELETE FROM slot_tables WHERE slot_id = ?", [
+        additionalSlotId,
+      ]);
+      await runAsync("DELETE FROM meal_slots WHERE id = ?", [
+        additionalSlotId,
+      ]);
+    }
+    if (table) await runAsync("DELETE FROM dining_tables WHERE id = ?", [table.id]);
+    for (const id of userIds) await runAsync("DELETE FROM users WHERE id = ?", [id]);
+    slot = undefined;
+    table = undefined;
+  });
+
+  describe("GET /api/capacity/meal-slots/:slotId/closure-preview", () => {
+    it("allows wardens, rejects employees and returns confirmed bookings for the slot date only", async () => {
+      const path = `/api/capacity/meal-slots/${slot.id}/closure-preview`;
+      expect((await request(app).get(path)).status).toBe(401);
+      expect((await hikerAgent.get(path)).status).toBe(403);
+      expect((await employeeAgent.get(path)).status).toBe(403);
+
+      const createHiker = async (label) => {
+        const result = await runAsync(
+          `INSERT INTO users (full_name, email, password_hash, role, phone)
+           VALUES (?, ?, 'preview-test-hash', 'hiker', ?)`,
+          [
+            `Preview ${label}`,
+            `preview-${label}-${Math.random()}@example.com`,
+            `+39000000000${userIds.length}`,
+          ],
+        );
+        userIds.push(result.lastID);
+        return result.lastID;
+      };
+
+      const dateMismatchHiker = await createHiker("other-date");
+      const dateMismatch = await runAsync(
+        `INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status)
+         VALUES (?, '2098-01-04', ?, 5, 'confirmed')`,
+        [dateMismatchHiker, slot.id],
+      );
+      const otherSlot = await createMealSlot({
+        slotDate: date,
+        name: `Same date other slot ${Math.random()}`,
+        startTime: "14:00",
+        endTime: "15:00",
+      });
+      additionalSlotIds.push(otherSlot.id);
+      const otherSlotHiker = await createHiker("other-slot");
+      await runAsync(
+        `INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status)
+         VALUES (?, ?, ?, 6, 'confirmed')`,
+        [otherSlotHiker, date, otherSlot.id],
+      );
+      await runAsync("UPDATE users SET phone = ? WHERE id = ?", [
+        "+39000111222",
+        userIds[0],
+      ]);
+
+      const response = await wardenAgent.get(path);
+      expect(response.status).toBe(200);
+      expect(response.body.bookingDate).toBe(date);
+      expect(response.body.slotId).toBe(slot.id);
+      expect(response.body.bookings).toEqual([
+        {
+          reference: `#${bookings[0].id}`,
+          hikerName: "Closure hiker 0",
+          partySize: 1,
+          email: bookings[0].email,
+          phone: "+39000111222",
+        },
+        {
+          reference: `#${bookings[1].id}`,
+          hikerName: "Closure hiker 1",
+          partySize: 1,
+          email: null,
+          phone: null,
+        },
+        {
+          reference: `#${bookings[2].id}`,
+          hikerName: "Closure hiker 2",
+          partySize: 1,
+          email: bookings[2].email,
+          phone: null,
+        },
+      ]);
+      expect(response.body.bookings).not.toContainEqual(
+        expect.objectContaining({ reference: `#${dateMismatch.lastID}` }),
+      );
+    });
+
+    it("returns an empty booking list for a slot with no confirmed reservations", async () => {
+      const emptySlot = await createMealSlot({
+        slotDate: date,
+        name: `Empty closure preview ${Math.random()}`,
+        startTime: "16:00",
+        endTime: "17:00",
+      });
+      additionalSlotIds.push(emptySlot.id);
+
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${emptySlot.id}/closure-preview`,
+      );
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        slotId: emptySlot.id,
+        bookingDate: date,
+        bookings: [],
+      });
+    });
+
+    it("does not change the slot, bookings or allocations, or send emails", async () => {
+      const readState = async () => ({
+        slot: await getAsync("SELECT * FROM meal_slots WHERE id = ?", [slot.id]),
+        bookings: await allAsync(
+          "SELECT * FROM bookings WHERE slot_id = ? ORDER BY id",
+          [slot.id],
+        ),
+        allocations: await allAsync(
+          `SELECT a.* FROM booking_table_allocations AS a
+           JOIN bookings AS b ON b.id = a.booking_id
+           WHERE b.slot_id = ? ORDER BY a.booking_id, a.table_id`,
+          [slot.id],
+        ),
+      });
+      const before = await readState();
+
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${slot.id}/closure-preview`,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body.bookings).toHaveLength(3);
+      expect(await readState()).toEqual(before);
+      expect(emailMocks.send).not.toHaveBeenCalled();
+    });
+
+    it.each(["0", "1.5", "9007199254740992", "__normalized_id__"])(
+      "rejects invalid slot ID %s",
+      async (slotId) => {
+        const response = await wardenAgent.get(
+          `/api/capacity/meal-slots/${slotId}/closure-preview`,
+        );
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe("INVALID_INPUT");
+      },
+    );
+
+    it("returns 404 for a missing slot", async () => {
+      const response = await wardenAgent.get(
+        `/api/capacity/meal-slots/${Number.MAX_SAFE_INTEGER}/closure-preview`,
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe("NOT_FOUND");
+    });
+  });
+
+  it("allows only wardens and leaves bookings unchanged when access is denied", async () => {
+    const path = `/api/capacity/meal-slots/${slot.id}/close`;
+    expect((await request(app).post(path)).status).toBe(401);
+    expect((await hikerAgent.post(path)).status).toBe(403);
+    expect((await employeeAgent.post(path)).status).toBe(403);
+    expect(await getAsync("SELECT is_active AS active FROM meal_slots WHERE id = ?", [slot.id]))
+      .toEqual({ active: 1 });
+    expect(await getAsync("SELECT status FROM bookings WHERE id = ?", [bookings[0].id]))
+      .toEqual({ status: "confirmed" });
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
+  it("returns per-booking outcomes after committing, and does not resend on repeat", async () => {
+    let committedAtSend = true;
+    emailMocks.send.mockImplementation(async () => {
+      const state = await getAsync(
+        `SELECT s.is_active AS active, COUNT(b.id) AS confirmed
+         FROM meal_slots s LEFT JOIN bookings b
+           ON b.slot_id = s.id AND b.status = 'confirmed'
+         WHERE s.id = ? GROUP BY s.id`,
+        [slot.id],
+      );
+      committedAtSend &&= state.active === 0 && state.confirmed === 0;
+      return { id: "test-email" };
+    });
+    const path = `/api/capacity/meal-slots/${slot.id}/close`;
+    const response = await wardenAgent.post(path);
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      mealSlot: { id: slot.id, isActive: false },
+      cancellationCount: 3,
+      emailOutcomes: [
+        { bookingId: bookings[0].id, emailRecipient: bookings[0].email, emailOutcome: "accepted" },
+        { bookingId: bookings[1].id, emailRecipient: null, emailOutcome: "skipped" },
+        { bookingId: bookings[2].id, emailRecipient: bookings[2].email, emailOutcome: "accepted" },
+      ],
+    });
+    expect(committedAtSend).toBe(true);
+    expect(emailMocks.send).toHaveBeenCalledTimes(2);
+    expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({
+      to: bookings[0].email,
+      subject: expect.stringContaining("Mountain Hut has cancelled your reservation"),
+      text: expect.stringContaining(`Booking reference: #${bookings[0].id}`),
+    }));
+    expect(emailMocks.send).toHaveBeenCalledWith(expect.objectContaining({
+      to: bookings[2].email,
+      text: expect.stringContaining(`Booking reference: #${bookings[2].id}`),
+    }));
+    const repeat = await wardenAgent.post(path);
+    expect(repeat.status).toBe(200);
+    expect(repeat.body).toMatchObject({ cancellationCount: 0, emailOutcomes: [] });
+    expect(emailMocks.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves closure on email failure and continues sending to other hikers", async () => {
+    const error = new Error("Email provider unavailable");
+    emailMocks.send.mockRejectedValueOnce(error);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const path = `/api/capacity/meal-slots/${slot.id}/close`;
+    const response = await wardenAgent.post(path);
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      mealSlot: { isActive: false }, cancellationCount: 3,
+      emailOutcomes: [
+        { bookingId: bookings[0].id, emailOutcome: "failed" },
+        { bookingId: bookings[1].id, emailOutcome: "skipped" },
+        { bookingId: bookings[2].id, emailOutcome: "accepted" },
+      ],
+    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Booking saved, but confirmation email could not be sent:", error,
+    );
+    expect(await getAsync("SELECT status FROM bookings WHERE id = ?", [bookings[0].id]))
+      .toEqual({ status: "cancelled" });
+    expect((await wardenAgent.post(path)).body).toMatchObject({ cancellationCount: 0, emailOutcomes: [] });
+    expect(emailMocks.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends no duplicate emails for concurrent closure requests", async () => {
+    const path = `/api/capacity/meal-slots/${slot.id}/close`;
+    const responses = await Promise.all([wardenAgent.post(path), wardenAgent.post(path)]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(responses.map((response) => response.body.cancellationCount).sort()).toEqual([0, 3]);
+    expect(emailMocks.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not send emails when the closure transaction fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await runAsync(`CREATE TRIGGER test_close_api_failure
+      BEFORE UPDATE OF status ON bookings
+      WHEN NEW.status = 'cancelled'
+      BEGIN SELECT RAISE(ABORT, 'closure failed'); END`);
+    try {
+      const response = await wardenAgent.post(`/api/capacity/meal-slots/${slot.id}/close`);
+      expect(response.status).toBe(500);
+      expect(await getAsync("SELECT is_active AS active FROM meal_slots WHERE id = ?", [slot.id]))
+        .toEqual({ active: 1 });
+      expect(await getAsync("SELECT status FROM bookings WHERE id = ?", [bookings[0].id]))
+        .toEqual({ status: "confirmed" });
+      expect(emailMocks.send).not.toHaveBeenCalled();
+    } finally {
+      await runAsync("DROP TRIGGER test_close_api_failure");
+    }
+  });
+
+  it("rejects invalid IDs and missing slots without sending email", async () => {
+    expect((await wardenAgent.post("/api/capacity/meal-slots/abc/close")).status).toBe(400);
+    expect((await wardenAgent.post("/api/capacity/meal-slots/999999999/close")).status).toBe(404);
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+});
 
 describe("meal-slot and capacity API", () => {
   it("rejects an empty source week and preserves the destination and copy history", async () => {
@@ -427,6 +768,55 @@ describe("meal-slot and capacity API", () => {
       code: "WEEKLY_SCHEDULE_CONFLICT",
       message: "The destination week contains bookings and cannot be replaced.",
     });
+  });
+
+  it("reports an active waiting-list conflict instead of replacing its slot", async () => {
+    const source = await createMealSlot({
+      slotDate: "2097-03-03",
+      name: `Waiting source ${uniqueSuffix}`,
+      startTime: "12:00",
+      endTime: "13:00",
+    });
+    const destination = await createMealSlot({
+      slotDate: "2097-04-07",
+      name: `Waiting destination ${uniqueSuffix}`,
+      startTime: "12:00",
+      endTime: "13:00",
+    });
+    createdSlotIds.push(source.id, destination.id);
+    const hiker = await runAsync(
+      `INSERT INTO users (full_name, email, password_hash, role)
+       VALUES (?, ?, 'hash', 'hiker')`,
+      ["Waiting hiker", `waiting-${uniqueSuffix}@example.com`],
+    );
+
+    try {
+      await runAsync(
+        `INSERT INTO waiting_list_requests
+         (hiker_id, booking_date, slot_id, party_size, request_order)
+         VALUES (?, ?, ?, 2, 1)`,
+        [hiker.lastID, destination.slotDate, destination.id],
+      );
+
+      const response = await employeeAgent
+        .post("/api/capacity/meal-slots/copy-week")
+        .send({
+          sourceWeekStart: "2097-03-03",
+          destinationWeekStart: "2097-04-07",
+        });
+
+      expect(response.status).toBe(409);
+      expect(response.body.error).toEqual({
+        code: "CAPACITY_CONFLICT",
+        message:
+          "The destination week contains active waiting-list requests and cannot be replaced.",
+      });
+      expect(
+        (await CapacityDAO.getMealSlots()).some(({ id }) => id === destination.id),
+      ).toBe(true);
+    } finally {
+      await runAsync("DELETE FROM users WHERE id = ?", [hiker.lastID]);
+    }
   });
 
   // Public users can opt into menu content without changing booking responses.

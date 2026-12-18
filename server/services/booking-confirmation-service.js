@@ -48,6 +48,18 @@ export async function sendBookingConfirmationEmail(message) {
       filename: "booking-success-check.png",
       contentId: "booking-success-check",
     },
+    {
+      filename: "booking-cancellation-mark.png",
+      contentId: "booking-cancellation-mark",
+    },
+    {
+      filename: "menu-update-warning.png",
+      contentId: "menu-update-warning",
+    },
+    {
+      filename: "waiting-list-offer-clock.png",
+      contentId: "waiting-list-offer-clock",
+    },
   ];
 
   const attachments = await Promise.all(

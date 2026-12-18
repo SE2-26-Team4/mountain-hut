@@ -1268,6 +1268,15 @@ describe('staff reservation listing and details', () => {
     expect(await listStaffReservations({ bookingDate: timedDate, slotId }))
       .toEqual([]);
 
+    expect(
+      (await listStaffReservations({ bookingDate, slotId, confirmedOnly: true }))
+        .map(({ id }) => id)
+    ).toEqual([first.booking.id]);
+    expect(
+      (await listStaffReservations({ bookingDate, slotId, confirmedOnly: false }))
+        .map(({ id }) => id)
+    ).toEqual([first.booking.id, second.booking.id]);
+
     const ids = [first.booking.id, second.booking.id, other.booking.id];
     const unfiltered = (await listStaffReservations())
       .filter(({ id }) => ids.includes(id));

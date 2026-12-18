@@ -290,6 +290,23 @@ it.each([123, "not-a-date", "2026-02-30", "2026-13-01", "0000-01-01"])(
 // [REQUIREMENT] MH-08: Any change to the reservation, including its
 // cancellation, should be notified by email.
 describe("booking cancellation email content", () => {
+  it.each([
+    ["hiker", "Your cancellation request is confirmed", "As requested, your reservation"],
+    ["mountain_hut", "Mountain Hut has cancelled your reservation", "Mountain Hut has cancelled your reservation and released your seats."],
+  ])("uses the cancellation wording for %s", (cancellationRequestedBy, title, intro) => {
+    const email = buildBookingConfirmationEmail({
+      ...createInput(),
+      isCancellation: true,
+      cancellationRequestedBy,
+    });
+
+    expect(email.subject).toContain(title);
+    expect(email.html).toContain(title);
+    expect(email.html).toContain('src="cid:booking-cancellation-mark"');
+    expect(email.html).not.toContain("cid:booking-success-check");
+    expect(email.text).toContain(intro);
+  });
+
   it("reports the cancellation with the booking details from MH-03", () => {
     const email = buildBookingConfirmationEmail({
       ...createInput(),
@@ -326,6 +343,26 @@ describe("booking cancellation email content", () => {
     expect(email.html).toContain('src="cid:mountain-hut-logo"');
   });
 
+  it.each([true, false])(
+    "shows the menu link in a booking confirmation only when published (%s)",
+    (hasPublishedMenu) => {
+      const email = buildBookingConfirmationEmail({
+        ...createInput(),
+        hasPublishedMenu,
+      });
+
+      expect(email.html).toContain("Your booking is confirmed");
+      if (hasPublishedMenu) {
+        expect(email.html).toMatch(/View reservation[\s\S]*View menu/);
+        expect(email.html).toContain("/menu?slotId=1");
+        expect(email.text).toMatch(/View menu: .+\/menu\?slotId=1/);
+      } else {
+        expect(email.html).not.toContain("View menu");
+        expect(email.text).not.toContain("View menu:");
+      }
+    },
+  );
+
   // Updated bookings keep the confirmation layout.
   it("keeps the allocation and success check for an updated booking", () => {
     const email = buildBookingConfirmationEmail({
@@ -336,6 +373,9 @@ describe("booking cancellation email content", () => {
     expect(email.subject).toBe(
       "Booking updated #42 - Lunch, Thursday 5 November 2026",
     );
+    expect(email.html).toContain("/menu?slotId=1");
+    expect(email.html).toContain("View menu");
+    expect(email.text).toMatch(/View menu: .+\/menu\?slotId=1/);
     expect(email.text).toContain("Table allocation:");
     expect(email.text).toContain("See you soon,");
     expect(email.html).toContain("cid:booking-success-check");

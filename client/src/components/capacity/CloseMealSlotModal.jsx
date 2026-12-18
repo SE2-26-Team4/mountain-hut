@@ -14,9 +14,11 @@ import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
  *   slot: import("../../API/capacity-api.js").ConfiguredMealSlot,
  *   onHide: () => void,
  *   onConfirm: () => void,
+ *   isSubmitting: boolean,
+ *   error: string,
  * }} props
  */
-export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
+export default function CloseMealSlotModal({ slot, onHide, onConfirm, isSubmitting, error }) {
   const titleId = useId();
   const [preview, setPreview] = useState(
     /** @type {import("../../models/models.js").StaffReservationDTO[] | null} */ (null),
@@ -49,16 +51,36 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
     return () => { active = false; };
   }, [bookingDate, slotId, attempt]);
 
+
   return (
-    <Modal show centered scrollable onHide={onHide} aria-labelledby={titleId}>
-      <Modal.Header className="justify-content-center text-center p-4">
-        <div>
+    <Modal
+      show
+      centered
+      scrollable
+      onHide={isSubmitting ? undefined : onHide}
+      backdrop={isSubmitting ? "static" : true}
+      keyboard={!isSubmitting}
+      aria-labelledby={titleId}
+    >
+      <Modal.Header closeButton={!isSubmitting}>
+        <div className="flex-grow-1 text-center">
           <CancellationMark />
-          <h2 id={titleId} className="h4 mt-3 mb-0">Close meal slot?</h2>
+          <Modal.Title id={titleId} className="mt-3">Close meal slot?</Modal.Title>
         </div>
       </Modal.Header>
 
-      <Modal.Body className="text-center p-4">
+      <Modal.Body>
+        <dl className="mh-reservation-summary mb-3">
+          <div className="mh-reservation-detail">
+            <dt>Meal service</dt><dd>{slot.name}</dd>
+          </div>
+          <div className="mh-reservation-detail">
+            <dt>Date</dt><dd>{formatBookingDate(slot.slotDate)}</dd>
+          </div>
+          <div className="mh-reservation-detail">
+            <dt>Time</dt><dd>{formatMealTimeRange(slot.startTime, slot.endTime)}</dd>
+          </div>
+        </dl>
         <p>Closing this slot cancels its confirmed reservations and prevents new bookings.</p>
         <section className="mb-3" aria-labelledby={`${titleId}-preview`}>
           <h3 id={`${titleId}-preview`} className="h6">Affected reservations</h3>
@@ -105,35 +127,20 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm }) {
             </>
           )}
         </section>
-
-        <dl className="mh-reservation-summary mb-3 text-start">
-          <div className="mh-reservation-detail">
-            <dt>Meal service</dt><dd>{slot.name}</dd>
-          </div>
-          <div className="mh-reservation-detail">
-            <dt>Date</dt><dd>{formatBookingDate(slot.slotDate)}</dd>
-          </div>
-          <div className="mh-reservation-detail">
-            <dt>Time</dt><dd>{formatMealTimeRange(slot.startTime, slot.endTime)}</dd>
-          </div>
-        </dl>
-
-        <p className="small text-body-secondary mb-0">
-          Demo only. Confirming simulates the closure on this page.
-        </p>
+        {error && <p className="text-danger mb-0" role="alert">{error}</p>}
       </Modal.Body>
 
       <Modal.Footer>
-        <Button type="button" variant="outline-secondary" onClick={onHide}>
+        <button type="button" className="cap-outline" onClick={onHide} disabled={isSubmitting}>
           Keep slot open
-        </Button>
+        </button>
         <Button
           type="button"
           variant="danger"
-          disabled={preview === null || previewError}
           onClick={onConfirm}
+          disabled={isSubmitting || preview === null || previewError}
         >
-          Close slot
+          {isSubmitting ? "Closing slot…" : "Close slot"}
         </Button>
       </Modal.Footer>
     </Modal>

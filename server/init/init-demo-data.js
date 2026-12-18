@@ -161,6 +161,73 @@ async function createDemoSchedule(queries, hikerId, now) {
      VALUES (?, ?), (?, ?)`,
     [dinner.lastID, smallTable.lastID, dinner.lastID, largeTable.lastID],
   );
+
+  // A published dinner menu with a confirmed booking for the edit warning demo.
+  const bookedDinnerDate = getDemoDate(now, 8);
+  const bookedDinner = await queries.runAsync(
+    `INSERT INTO meal_slots (slot_date, name, start_time, end_time)
+     VALUES (?, 'Dinner', '19:00', '20:00')`,
+    [bookedDinnerDate],
+  );
+
+  await insertDemoMenu(queries, bookedDinner.lastID, "dinner");
+
+  await queries.runAsync(
+    `INSERT INTO slot_tables (slot_id, table_id)
+     VALUES (?, ?), (?, ?)`,
+    [
+      bookedDinner.lastID,
+      smallTable.lastID,
+      bookedDinner.lastID,
+      largeTable.lastID,
+    ],
+  );
+
+  const dinnerBooking = await queries.runAsync(
+    `INSERT INTO bookings
+       (hiker_id, booking_date, slot_id, party_size, status, created_at)
+     VALUES (?, ?, ?, 1, 'confirmed', ?)`,
+    [hikerId, bookedDinnerDate, bookedDinner.lastID, now.toISOString()],
+  );
+
+  await queries.runAsync(
+    `INSERT INTO booking_table_allocations (booking_id, table_id, seats_reserved)
+     VALUES (?, ?, 1)`,
+    [dinnerBooking.lastID, smallTable.lastID],
+  );
+
+  // Full dinners for testing multiple waiting list offers.
+  const otherHiker = await queries.runAsync(
+    `INSERT INTO users (full_name, role, is_temporary)
+     VALUES ('Waiting List Guest (Demo)', 'hiker', 1)`,
+  );
+
+  for (const daysAhead of [10, 11, 12, 13]) {
+    const waitingListDate = getDemoDate(now, daysAhead);
+    const waitingListSlot = await queries.runAsync(
+      `INSERT INTO meal_slots (slot_date, name, start_time, end_time)
+       VALUES (?, 'Dinner', '19:00', '20:00')`,
+      [waitingListDate],
+    );
+
+    await queries.runAsync(
+      "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)",
+      [waitingListSlot.lastID, largeTable.lastID],
+    );
+
+    const fullBooking = await queries.runAsync(
+      `INSERT INTO bookings
+         (hiker_id, booking_date, slot_id, party_size, status, created_at)
+       VALUES (?, ?, ?, 4, 'confirmed', ?)`,
+      [otherHiker.lastID, waitingListDate, waitingListSlot.lastID, now.toISOString()],
+    );
+
+    await queries.runAsync(
+      `INSERT INTO booking_table_allocations (booking_id, table_id, seats_reserved)
+       VALUES (?, ?, 4)`,
+      [fullBooking.lastID, largeTable.lastID],
+    );
+  }
 }
 
 /**

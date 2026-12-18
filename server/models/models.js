@@ -39,6 +39,31 @@
  * @property {string} startTime - Time in HH:mm format.
  * @property {string} endTime - Time in HH:mm format.
  * @property {boolean} isActive
+ * @property {string} [closedAt] - ISO timestamp recorded by the close-slot action.
+ */
+
+/**
+ * @typedef {Object} MealSlotClosurePreviewBookingDTO
+ * @property {string} reference - Human-readable booking reference, for example "#42".
+ * @property {string} hikerName
+ * @property {number} partySize
+ * @property {string | null} email
+ * @property {string | null} phone
+ */
+
+/**
+ * @typedef {Object} MealSlotClosurePreviewResponseDTO
+ * @property {number} slotId
+ * @property {string} bookingDate - Resolved from the saved meal slot.
+ * @property {MealSlotClosurePreviewBookingDTO[]} bookings
+ */
+
+/**
+ * @typedef {Object} CloseMealSlotResponseDTO
+ * @property {MealSlotDTO} mealSlot
+ * @property {number} cancellationCount
+ * @property {{ bookingId: number, emailRecipient: string | null,
+ *   emailOutcome: 'accepted' | 'failed' | 'skipped' }[]} emailOutcomes
  */
 
 /**
@@ -94,6 +119,8 @@
  */
 
 /**
+ * Reserved seats include confirmed bookings and pending waiting-list offers.
+ *
  * @typedef {DiningTableDTO & {
  *   reservedSeats: number,
  *   availableSeats: number
@@ -116,11 +143,14 @@
  * Table occupancy details for a specific slot.
  * A table that is no longer assigned is listed while it still holds
  * confirmed allocations; it has no configured or remaining seats.
+ * Held seats are kept for pending waiting-list offers, so they are neither
+ * booked nor remaining.
  *
  * @typedef {DiningTableDTO & {
  *   isAssigned: boolean,
  *   configuredSeats: number,
  *   bookedSeats: number,
+ *   heldSeats: number,
  *   remainingSeats: number
  * }} TableOccupancyDTO
  */
@@ -225,6 +255,63 @@
  * @typedef {StaffHikerRegistrationDTO & {
  *   booking: BookingDTO
  * }} StaffBookingDTO
+ */
+
+/**
+ * Details a hiker enters to join the waiting list of a full meal slot.
+ * They are the same as a booking request.
+ *
+ * @typedef {CreateBookingRequestDTO} JoinWaitingListRequestDTO
+ */
+
+/**
+ * - waiting: in the queue, without seats;
+ * - offered: seats are held until the acceptance deadline;
+ * - accepted: replaced by a confirmed booking;
+ * - expired: the offer was not accepted in time;
+ * - cancelled: withdrawn by the hiker or closed when the meal started.
+ *
+ * @typedef {'waiting' | 'offered' | 'accepted' | 'expired' | 'cancelled'} WaitingListStatusDTO
+ */
+
+/**
+ * Seats held at one table for a pending offer.
+ *
+ * @typedef {BookingTableAllocationDTO & { tableName: string }} WaitingListHeldTableDTO
+ */
+
+/**
+ * Pending offer of a waiting-list request.
+ *
+ * @typedef {Object} WaitingListOfferDTO
+ * @property {string} acceptanceDeadline - ISO timestamp: six hours after the offer, but no later than the meal start.
+ * @property {WaitingListHeldTableDTO[]} allocations - Seats held until the deadline.
+ */
+
+/**
+ * Waiting-list request as seen by its owner. Closed requests are kept,
+ * so the hiker can see why an offer is no longer available.
+ *
+ * @typedef {Object} WaitingListRequestDTO
+ * @property {number} id
+ * @property {string} bookingDate - Booking date in YYYY-MM-DD format.
+ * @property {number} slotId
+ * @property {string} slotName
+ * @property {string} slotStartTime - Time in HH:mm format.
+ * @property {string} slotEndTime - Time in HH:mm format.
+ * @property {number} partySize
+ * @property {string} dietaryRequirements
+ * @property {string} specialRequests
+ * @property {WaitingListStatusDTO} status
+ * @property {WaitingListOfferDTO | null} offer - Set only while the status is 'offered'.
+ */
+
+/**
+ * Result of accepting an offer.
+ *
+ * @typedef {Object} WaitingListOfferAcceptanceDTO
+ * @property {BookingDTO} booking - Confirmed booking that replaces the offer.
+ * @property {boolean} emailSent - True when the confirmation email was accepted for delivery.
  */
 
 export {};

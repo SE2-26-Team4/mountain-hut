@@ -9,6 +9,9 @@ import {
 // Keep DAO and service mocks available to the hoisted module factories.
 const mocks = vi.hoisted(() => ({
   cancelBooking: vi.fn(),
+  getBookingById: vi.fn(),
+  processWaitingListAfterCapacityChange: vi.fn(),
+  sendBookingConfirmation: vi.fn(),
   getBookingsByHiker: vi.fn(),
   createBookingForHiker: vi.fn(),
   getMealSlotAvailability: vi.fn(),
@@ -18,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../dao/booking-dao.js', async (importOriginal) => ({
   ...await importOriginal(),
   cancelBooking: mocks.cancelBooking,
+  getBookingById: mocks.getBookingById,
   getBookingsByHiker: mocks.getBookingsByHiker,
 }));
 
@@ -25,6 +29,15 @@ vi.mock('../../dao/booking-dao.js', async (importOriginal) => ({
 vi.mock('../../services/booking-service.js', () => ({
   createBookingForHiker: mocks.createBookingForHiker,
   getMealSlotAvailability: mocks.getMealSlotAvailability,
+}));
+
+vi.mock('../../services/waiting-list-service.js', async (importOriginal) => ({
+  ...await importOriginal(),
+  processWaitingListAfterCapacityChange: mocks.processWaitingListAfterCapacityChange,
+}));
+
+vi.mock('../../services/booking-notification-service.js', () => ({
+  sendBookingConfirmation: mocks.sendBookingConfirmation,
 }));
 
 import router from '../../routes/booking-routes.js';
@@ -189,4 +202,27 @@ describe('booking route defensive cases', () => {
     expect(res.status).not.toHaveBeenCalled();
     expect(res.json).not.toHaveBeenCalled();
   });
+});
+
+it('does not reprocess the waiting list when the previous booking was cancelled', async () => {
+  const previous = {
+    id: 7, slotId: 42, bookingDate: '2099-12-17', partySize: 4, status: 'cancelled',
+  };
+  const booking = { ...previous, partySize: 2, status: 'confirmed' };
+  mocks.getBookingById.mockResolvedValueOnce(previous);
+  mocks.createBookingForHiker.mockResolvedValueOnce(booking);
+  mocks.sendBookingConfirmation.mockResolvedValueOnce(false);
+
+  const { res, next } = await invoke('put', '/bookings/:id', {
+    method: 'PUT',
+    user: { id: 9 },
+    params: { id: '7' },
+    body: { bookingDate: previous.bookingDate, slotId: previous.slotId, partySize: 2 },
+  });
+
+  expect(mocks.getBookingById).toHaveBeenCalledWith(7);
+  expect(mocks.processWaitingListAfterCapacityChange).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+  expect(res.status).toHaveBeenCalledWith(200);
+  expect(res.json).toHaveBeenCalledWith({ booking, emailSent: false });
 });

@@ -14,6 +14,11 @@ export default function useStaffMenus(slotId) {
   const [menu, setMenu] = useState(
     /** @type {MealSlotMenuDTO | null} */ (null),
   );
+  const [impact, setImpact] = useState(
+    /** @type {import("../models/models.js").MenuReservationImpactDTO | null} */ (
+      null
+    ),
+  );
   const [previousMenus, setPreviousMenus] = useState(
     /** @type {PreviousMealSlotMenuDTO[]} */ ([]),
   );
@@ -30,7 +35,8 @@ export default function useStaffMenus(slotId) {
     MenuAPI.getMealSlotMenu(slotId).then(
       (result) => {
         if (!active) return;
-        setMenu(result);
+        setMenu(result.menu);
+        setImpact(result.impact ?? null);
         setIsLoadingMenu(false);
       },
       (error) => {
@@ -100,6 +106,7 @@ export default function useStaffMenus(slotId) {
 
   return {
     menu,
+    impact,
     previousMenus,
     isLoadingMenu,
     isLoadingPreviousMenus,

@@ -176,7 +176,10 @@ export default function StaffTimeSlotsPanel({
             occupancy.totalRemainingSeats === 0;
 
           return (
-            <Row className="g-0 align-items-center cap-slot-row" key={slot.id}>
+            <Row
+              className={`g-0 align-items-center cap-slot-row${slot.isActive ? "" : " cap-slot-row-inactive"}`}
+              key={slot.id}
+            >
               <Col className="cap-slot-column-time cap-slot-time d-flex align-items-center">
                 <i className="bi bi-clock" aria-hidden="true" />
 
@@ -215,7 +218,7 @@ export default function StaffTimeSlotsPanel({
                         </small>
                         <button
                           type="button"
-                          className="btn btn-link p-0 cap-slot-occupancy-link"
+                          className="btn btn-link link-primary p-0 cap-slot-occupancy-link"
                           aria-haspopup="dialog"
                           aria-label="View table occupancy"
                           onClick={() => setOccupancySlotId(slot.id)}
@@ -235,7 +238,10 @@ export default function StaffTimeSlotsPanel({
               <Col className="cap-slot-column-tables">
                 <div className="cap-slot-status">
                   {!slot.isActive ? (
-                    <StatusBadge>Inactive</StatusBadge>
+                    <StatusBadge>
+                      <i className="bi bi-slash-circle-fill" aria-hidden="true" />
+                      {slot.closedAt ? "Closed" : "Inactive"}
+                    </StatusBadge>
                   ) : !hasTables ? (
                     <StatusBadge variant="warning">
                       <i
@@ -313,6 +319,17 @@ export default function StaffTimeSlotsPanel({
                   Edit slot
                 </button>
                 */}
+                {slot.isActive && onCloseSlot && (
+                  <button
+                    type="button"
+                    className="cap-outline"
+                    aria-haspopup="dialog"
+                    aria-label={`Close slot ${slot.name}, ${slot.startTime}–${slot.endTime}`}
+                    onClick={() => onCloseSlot(slot)}
+                  >
+                    Close slot
+                  </button>
+                )}
                 {(canEditMenu(slot) || hasMenu(slot)) && (
                   <button
                     id={`edit-menu-${slot.id}`}
@@ -325,17 +342,6 @@ export default function StaffTimeSlotsPanel({
                         ? "Edit menu"
                         : "Add menu"
                       : "View menu"}
-                  </button>
-                )}
-                {slot.isActive && onCloseSlot && (
-                  <button
-                    type="button"
-                    className="cap-outline"
-                    aria-haspopup="dialog"
-                    aria-label={`Close slot ${slot.name}, ${slot.startTime}–${slot.endTime}`}
-                    onClick={() => onCloseSlot(slot)}
-                  >
-                    Close slot
                   </button>
                 )}
               </Col>

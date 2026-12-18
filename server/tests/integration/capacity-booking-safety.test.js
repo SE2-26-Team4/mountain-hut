@@ -10,6 +10,7 @@ import {
 
 import {
   CapacityConflictError,
+  closeMealSlot,
   createDiningTable,
   createMealSlot,
   getDiningTables,
@@ -21,9 +22,20 @@ import {
 } from '../../dao/capacity-dao.js';
 
 import {
+  allAsync,
+  getAsync,
   initializeDatabase,
   runAsync,
 } from '../../db.js';
+import { createBooking } from '../../dao/booking-dao.js';
+import {
+  createWaitingListOffers,
+  listWaitingListSlots,
+} from '../../dao/waiting-list-dao.js';
+import {
+  acceptOffer,
+  processWaitingListSlot,
+} from '../../services/waiting-list-service.js';
 
 // Keep each test's account, slot, and tables available for cleanup.
 let userId;
@@ -589,5 +601,290 @@ describe('capacity changes preserve confirmed bookings', () => {
       id: slot.id,
       slotDate: '2030-01-04',
     });
+  });
+});
+
+describe('meal slot closure', () => {
+  async function addRequest(target, order, status) {
+    const result = await runAsync(
+      `INSERT INTO waiting_list_requests
+         (hiker_id, booking_date, slot_id, party_size, request_order, status, offer_deadline)
+       VALUES (?, ?, ?, 2, ?, ?, ?)`,
+      [userId, target.slotDate, target.id, order, status,
+        status === 'offered' ? '2030-01-02T05:30:00.000Z' : null],
+    );
+    if (status === 'offered') {
+      await runAsync(
+        `INSERT INTO waiting_list_table_allocations (request_id, table_id, seats_reserved)
+         VALUES (?, ?, 2)`,
+        [result.lastID, table.id],
+      );
+    }
+    return result.lastID;
+  }
+
+  async function requestState(requestId) {
+    return getAsync(
+      `SELECT status, offer_deadline AS offerDeadline,
+              (SELECT COUNT(*) FROM waiting_list_table_allocations
+               WHERE request_id = r.id) AS holds
+       FROM waiting_list_requests AS r WHERE id = ?`,
+      [requestId],
+    );
+  }
+
+  it('cancels only the selected slot and retains booking history', async () => {
+    await addBooking(3);
+    await addBooking(1, slot.slotDate, 'cancelled');
+    await addBooking(2, '2030-01-04');
+    const [confirmedId, cancelledId, otherBookingId] = bookingIds;
+    const otherSlot = additionalSlots.get('2030-01-04');
+    const sameDaySlot = await createMealSlot({
+      slotDate: slot.slotDate, name: `${slot.name} evening`,
+      startTime: '18:00', endTime: '19:00',
+    });
+    additionalSlots.set('same-day', sameDaySlot);
+    await setMealSlotTables(sameDaySlot.id, [table.id]);
+    const sameDayBooking = await runAsync(
+      `INSERT INTO bookings (hiker_id, booking_date, slot_id, party_size, status)
+       VALUES (?, ?, ?, 1, 'confirmed')`,
+      [userId, slot.slotDate, sameDaySlot.id],
+    );
+    bookingIds.push(sameDayBooking.lastID);
+    const offered = await addRequest(slot, 1, 'offered');
+    const waiting = await addRequest(slot, 2, 'waiting');
+    const accepted = await addRequest(slot, 3, 'accepted');
+    const otherOffer = await addRequest(otherSlot, 1, 'offered');
+    const sameDayOffer = await addRequest(sameDaySlot, 1, 'offered');
+
+    const result = await closeMealSlot(slot.id);
+    expect(result).toMatchObject({
+      mealSlot: { id: slot.id, isActive: false, closedAt: expect.any(String) },
+      cancelledBookings: [{ booking: { id: confirmedId, status: 'cancelled' } }],
+    });
+    expect((await getMealSlots()).find((item) => item.id === slot.id)).toMatchObject({
+      isActive: false,
+      closedAt: result.mealSlot.closedAt,
+    });
+    expect(await allAsync(
+      'SELECT id, status FROM bookings WHERE id IN (?, ?, ?) ORDER BY id',
+      [confirmedId, cancelledId, otherBookingId],
+    )).toEqual([
+      { id: confirmedId, status: 'cancelled' },
+      { id: cancelledId, status: 'cancelled' },
+      { id: otherBookingId, status: 'confirmed' },
+    ]);
+    expect(await getAsync(
+      'SELECT table_id AS tableId, seats_reserved AS seats FROM booking_table_allocations WHERE booking_id = ?',
+      [confirmedId],
+    )).toEqual({ tableId: table.id, seats: 3 });
+    expect(await requestState(offered)).toEqual({ status: 'cancelled', offerDeadline: null, holds: 0 });
+    expect(await requestState(waiting)).toEqual({ status: 'cancelled', offerDeadline: null, holds: 0 });
+    expect(await requestState(accepted)).toMatchObject({ status: 'accepted' });
+    expect(await requestState(otherOffer)).toMatchObject({ status: 'offered', holds: 1 });
+    expect(await requestState(sameDayOffer)).toMatchObject({ status: 'offered', holds: 1 });
+    expect(await getAsync('SELECT status FROM bookings WHERE id = ?', [sameDayBooking.lastID]))
+      .toEqual({ status: 'confirmed' });
+    expect((await getMealSlots()).find((item) => item.id === sameDaySlot.id).isActive).toBe(true);
+    expect((await getMealSlots()).find((item) => item.id === otherSlot.id).isActive).toBe(true);
+
+    await expect(createBooking({
+      hikerId: userId, bookingDate: slot.slotDate, slotId: slot.id,
+      partySize: 1, dietaryRequirements: '',
+    })).rejects.toMatchObject({ code: 'SLOT_INACTIVE' });
+    await expect(acceptOffer(userId, offered)).rejects.toMatchObject({
+      code: 'WAITING_LIST_OFFER_NOT_PENDING',
+    });
+    expect(await createWaitingListOffers(slot.slotDate, slot.id)).toEqual([]);
+    expect(await processWaitingListSlot(slot.slotDate, slot.id)).toEqual([]);
+    expect(await listWaitingListSlots()).toContainEqual({
+      bookingDate: otherSlot.slotDate, slotId: otherSlot.id,
+    });
+    expect(await listWaitingListSlots()).not.toContainEqual({
+      bookingDate: slot.slotDate, slotId: slot.id,
+    });
+    expect(await closeMealSlot(slot.id)).toMatchObject({
+      mealSlot: { isActive: false, closedAt: result.mealSlot.closedAt }, cancelledBookings: [],
+    });
+    expect(await closeMealSlot(Number.MAX_SAFE_INTEGER)).toBeNull();
+  });
+
+  it('clears the closure timestamp on reactivation and keeps normal deactivation distinct', async () => {
+    const closed = await closeMealSlot(slot.id);
+    expect(closed.mealSlot).toMatchObject({
+      isActive: false,
+      closedAt: expect.any(String),
+    });
+
+    const reopened = await updateMealSlot(slot.id, { ...slot, isActive: true });
+    expect(reopened.isActive).toBe(true);
+    expect(reopened).not.toHaveProperty('closedAt');
+
+    const inactive = await updateMealSlot(slot.id, { ...slot, isActive: false });
+    expect(inactive.isActive).toBe(false);
+    expect(inactive).not.toHaveProperty('closedAt');
+    expect((await getMealSlots()).find(({ id }) => id === slot.id)).toEqual(inactive);
+  });
+
+  it('rolls back slot, bookings, waiting requests and holds if cancellation fails', async () => {
+    await addBooking(3);
+    const offered = await addRequest(slot, 1, 'offered');
+    const waiting = await addRequest(slot, 2, 'waiting');
+    await runAsync(`CREATE TRIGGER fail_slot_closure
+      BEFORE UPDATE OF status ON waiting_list_requests
+      WHEN NEW.status = 'cancelled'
+      BEGIN SELECT RAISE(ABORT, 'closure failed'); END`);
+    try {
+      await expect(closeMealSlot(slot.id)).rejects.toThrow('closure failed');
+    } finally {
+      await runAsync('DROP TRIGGER fail_slot_closure');
+    }
+
+    expect((await getMealSlots()).find((item) => item.id === slot.id).isActive).toBe(true);
+    expect(await getAsync('SELECT status FROM bookings WHERE id = ?', [bookingIds[0]]))
+      .toEqual({ status: 'confirmed' });
+    expect(await requestState(offered)).toEqual({
+      status: 'offered', offerDeadline: '2030-01-02T05:30:00.000Z', holds: 1,
+    });
+    expect(await requestState(waiting)).toMatchObject({ status: 'waiting' });
+  });
+
+  it.each([
+    ['inactive', 'UPDATE meal_slots SET is_active = 0 WHERE id = ?', []],
+    ['moved to another date', 'UPDATE meal_slots SET slot_date = ? WHERE id = ?', ['2030-01-04']],
+  ])('rejects acceptance and processing for a slot %s with a stale offer', async (_scenario, sql, parameters) => {
+    const offered = await addRequest(slot, 1, 'offered');
+    const waiting = await addRequest(slot, 2, 'waiting');
+    await runAsync(sql, [...parameters, slot.id]);
+    await expect(acceptOffer(userId, offered)).rejects.toMatchObject({ code: 'SLOT_INACTIVE' });
+    expect(await listWaitingListSlots()).not.toContainEqual({
+      bookingDate: slot.slotDate, slotId: slot.id,
+    });
+    expect(await processWaitingListSlot(slot.slotDate, slot.id)).toEqual([]);
+    expect(await requestState(offered)).toMatchObject({ status: 'offered', holds: 1 });
+    expect(await requestState(waiting)).toMatchObject({ status: 'waiting', holds: 0 });
+  });
+
+  it('serializes closure and acceptance so no confirmed booking survives closure', async () => {
+    const offered = await addRequest(slot, 1, 'offered');
+    const [accepted, closed] = await Promise.all([
+      acceptOffer(userId, offered),
+      closeMealSlot(slot.id),
+    ]);
+    bookingIds.push(accepted.id);
+    expect(closed).toMatchObject({ mealSlot: { isActive: false } });
+    expect(await getAsync('SELECT status FROM bookings WHERE id = ?', [accepted.id]))
+      .toEqual({ status: 'cancelled' });
+    expect(await requestState(offered)).toMatchObject({ status: 'accepted', holds: 0 });
+  });
+
+  it('rejects a concurrent acceptance when closure starts first', async () => {
+    const offered = await addRequest(slot, 1, 'offered');
+    const [closed, acceptance] = await Promise.allSettled([
+      closeMealSlot(slot.id),
+      acceptOffer(userId, offered),
+    ]);
+    expect(closed.status).toBe('fulfilled');
+    expect(acceptance).toMatchObject({
+      status: 'rejected', reason: { code: 'WAITING_LIST_OFFER_NOT_PENDING' },
+    });
+    expect(await requestState(offered)).toMatchObject({ status: 'cancelled', holds: 0 });
+    expect(await allAsync('SELECT id FROM bookings WHERE slot_id = ?', [slot.id])).toEqual([]);
+  });
+});
+
+// [REQUIREMENT] MH-16: While an acceptance is pending, the offered seats stay reserved.
+describe('capacity changes preserve pending waiting-list offers', () => {
+  const pendingDeadline = '2030-01-02T05:30:00.000Z';
+
+  /** Holds seats at the primary table; the slot cleanup deletes the request. */
+  async function addOffer(seats, deadline = pendingDeadline) {
+    const request = await runAsync(
+      `INSERT INTO waiting_list_requests (
+         hiker_id, booking_date, slot_id, party_size,
+         request_order, status, offer_deadline
+       )
+       VALUES (?, ?, ?, ?, 1, 'offered', ?)`,
+      [userId, slot.slotDate, slot.id, seats, deadline],
+    );
+
+    await runAsync(
+      `INSERT INTO waiting_list_table_allocations (
+         request_id, table_id, seats_reserved
+       )
+       VALUES (?, ?, ?)`,
+      [request.lastID, table.id, seats],
+    );
+  }
+
+  it('counts held and booked seats together when reducing a table', async () => {
+    await addBooking(3);
+    await addOffer(3);
+
+    await expect(changeTable(5)).rejects.toMatchObject({
+      code: 'CAPACITY_CONFLICT',
+      message:
+        'This change conflicts with existing confirmed bookings or pending waiting-list offers.',
+    });
+    await expect(changeTable(6)).resolves.toMatchObject({ seatCount: 6 });
+  });
+
+  it('does not add held seats to bookings of another slot', async () => {
+    await addBooking(4, '2030-01-04');
+    await addOffer(4);
+
+    await expect(changeTable(4)).resolves.toMatchObject({ seatCount: 4 });
+  });
+
+  it('rejects deactivating a table with held seats', async () => {
+    await addOffer(2);
+
+    await expect(changeTable(8, false)).rejects.toBeInstanceOf(
+      CapacityConflictError,
+    );
+  });
+
+  it('rejects removing a table with held seats but allows removing others', async () => {
+    await addOffer(2);
+
+    for (const tableIds of [[], [spareTable.id]]) {
+      await expect(
+        setMealSlotTables(slot.id, tableIds),
+      ).rejects.toBeInstanceOf(CapacityConflictError);
+    }
+    expect((await getMealSlotCapacity(slot.id)).tables).toHaveLength(2);
+
+    await expect(
+      setMealSlotTables(slot.id, [table.id]),
+    ).resolves.toMatchObject({ totalSeatCapacity: 8 });
+  });
+
+  it.each([
+    ['date', { slotDate: '2030-01-04' }],
+    ['start time', { startTime: '11:30' }],
+    ['end time', { endTime: '13:30' }],
+    ['active status', { isActive: false }],
+  ])('rejects changing the %s of a slot with a pending offer', async (_field, change) => {
+    await addOffer(2);
+
+    await expect(
+      updateMealSlot(slot.id, { ...slot, ...change }),
+    ).rejects.toBeInstanceOf(CapacityConflictError);
+    await expect(
+      updateMealSlot(slot.id, { ...slot, name: `${slot.name} renamed` }),
+    ).resolves.toMatchObject({ name: `${slot.name} renamed` });
+  });
+
+  it('ignores an offer whose deadline has passed', async () => {
+    // The current time is the first instant at which the hold is over.
+    await addOffer(8, '2030-01-01T23:30:00.000Z');
+
+    await expect(changeTable(1)).resolves.toMatchObject({ seatCount: 1 });
+    await expect(
+      setMealSlotTables(slot.id, [spareTable.id]),
+    ).resolves.toMatchObject({ totalSeatCapacity: 4 });
+    await expect(
+      updateMealSlot(slot.id, { ...slot, startTime: '11:30' }),
+    ).resolves.toMatchObject({ startTime: '11:30' });
   });
 });

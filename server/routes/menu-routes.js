@@ -113,15 +113,25 @@ router.put(
     /** @type {(Partial<SaveMealSlotMenuRequestDTO> & { details?: unknown }) | undefined} */
     const body = req.body;
 
-    // menuChanged is false after a first save or an unchanged save,
-    // and then no email is sent.
-    const { menu, menuChanged, emailOutcomes } = await saveMenuForSlot(
+    const {
+      menu,
+      menuChanged,
+      menuEvent,
+      emailOutcomes,
+      notificationRecipients,
+    } = await saveMenuForSlot(
       toSlotId(req.params.slotId),
       body?.content,
       body?.details,
     );
 
-    return res.json({ menu: toStaffMenu(menu), menuChanged, emailOutcomes });
+    return res.json({
+      menu: toStaffMenu(menu),
+      menuChanged,
+      menuEvent,
+      emailOutcomes,
+      notificationRecipients,
+    });
   }),
 );
 

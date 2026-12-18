@@ -37,7 +37,8 @@ CREATE TABLE meal_slots (
   start_time TEXT NOT NULL,
   end_time TEXT NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1
-    CHECK (is_active IN (0, 1))
+    CHECK (is_active IN (0, 1)),
+  closed_at TEXT DEFAULT NULL
 );
 
 CREATE UNIQUE INDEX idx_meal_slots_name_times
@@ -118,6 +119,40 @@ CREATE INDEX idx_bookings_date_slot_status
 
 CREATE INDEX idx_booking_allocations_table
   ON booking_table_allocations(table_id);
+
+CREATE TABLE waiting_list_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  hiker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  booking_date TEXT NOT NULL,
+  slot_id INTEGER NOT NULL REFERENCES meal_slots(id) ON DELETE CASCADE,
+  party_size INTEGER NOT NULL CHECK (party_size > 0),
+  dietary_requirements TEXT NOT NULL DEFAULT '',
+  special_requests TEXT NOT NULL DEFAULT ''
+    CHECK (length(special_requests) <= 1000),
+  request_order INTEGER NOT NULL CHECK (request_order > 0),
+  status TEXT NOT NULL DEFAULT 'waiting'
+    CHECK (status IN ('waiting', 'offered', 'accepted', 'expired', 'cancelled')),
+  offer_deadline TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (booking_date, slot_id, request_order)
+);
+
+CREATE INDEX idx_waiting_list_requests_hiker
+  ON waiting_list_requests(hiker_id, status);
+
+CREATE INDEX idx_waiting_list_requests_slot_order
+  ON waiting_list_requests(booking_date, slot_id, status, request_order);
+
+CREATE TABLE waiting_list_table_allocations (
+  request_id INTEGER NOT NULL
+    REFERENCES waiting_list_requests(id) ON DELETE CASCADE,
+  table_id INTEGER NOT NULL REFERENCES dining_tables(id),
+  seats_reserved INTEGER NOT NULL CHECK (seats_reserved > 0),
+  PRIMARY KEY (request_id, table_id)
+);
+
+CREATE INDEX idx_waiting_list_allocations_table
+  ON waiting_list_table_allocations(table_id);
 
 CREATE TABLE schedule_copy_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

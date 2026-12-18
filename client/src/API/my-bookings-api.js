@@ -1,3 +1,5 @@
+import { ApiError, createRequest } from "./api-request.js";
+
 /**
  * @typedef {import('../models/models.js').BookingDTO} BookingDTO
  */
@@ -93,4 +95,43 @@ export async function cancelMyBooking(bookingId) {
   }
 
   return { booking: data.booking, emailSent: data.emailSent === true };
+}
+
+export class WaitingListApiError extends ApiError {
+  name = "WaitingListApiError";
+}
+
+const requestWaitingList = createRequest(
+  WaitingListApiError,
+  "The waiting list request could not be completed.",
+);
+
+/**
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<import("../models/models.js").WaitingListRequestDTO[]>}
+ */
+export async function getWaitingListRequests(signal) {
+  const { requests } = await requestWaitingList("/waiting-list-requests", { signal });
+  return requests;
+}
+
+/**
+ * @param {number} id
+ * @returns {Promise<import("../models/models.js").WaitingListRequestDTO>}
+ */
+export async function withdrawWaitingListRequest(id) {
+  const { request } = await requestWaitingList(`/waiting-list-requests/${id}`, {
+    method: "DELETE",
+  });
+  return request;
+}
+
+/**
+ * @param {number} id
+ * @returns {Promise<import("../models/models.js").WaitingListAcceptanceDTO>}
+ */
+export function acceptWaitingListOffer(id) {
+  return requestWaitingList(`/waiting-list-requests/${id}/acceptance`, {
+    method: "POST",
+  });
 }

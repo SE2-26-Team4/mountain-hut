@@ -186,7 +186,7 @@ describe("register a hiker during staff booking", () => {
       );
     });
     expect(
-      await screen.findByRole("dialog", { name: "Your booking is confirmed" }),
+      await screen.findByRole("dialog", { name: "Reservation created" }),
     ).toBeTruthy();
   });
 });

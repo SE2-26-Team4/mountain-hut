@@ -8,11 +8,12 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import StaffCapacityPage from "../../src/pages/StaffCapacityPage.jsx";
 import CapacityAPI from "../../src/API/capacity-api.js";
 import BookingAPI from "../../src/API/booking-api.js";
+import MenuAPI from "../../src/API/menu-api.js";
 
 const auth = vi.hoisted(() => ({
   user: { role: "employee", name: "Test Employee" },
@@ -30,6 +31,8 @@ const date = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Rome",
   dateStyle: "short",
 }).format(new Date());
+
+const closedAt = "2026-12-17T11:00:00.000Z";
 
 const slot = {
   id: 42,
@@ -89,6 +92,10 @@ async function selectTableForAssignment(slotDate) {
   fireEvent.click(screen.getByRole("button", { name: "Assign tables" }));
   fireEvent.click(screen.getByLabelText("Select Table A"));
 }
+
+beforeEach(() => {
+  vi.spyOn(BookingAPI, "listStaffReservations").mockResolvedValue([]);
+});
 
 afterEach(() => {
   cleanup();
@@ -371,6 +378,269 @@ it("keeps the meal slot active when the warden dismisses the confirmation", asyn
   expect(request.mock.calls.some(([, options]) =>
     options?.method && options.method !== "GET",
   )).toBe(false);
+});
+
+it.each([false, true])("menu stays read-only for a closed slot (existing menu: %s)", async (hasMenu) => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  const futureSlot = {
+    ...slot,
+    slotDate: "2099-12-17",
+    hasMenu,
+    tableIds: [activeTable.id],
+  };
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [futureSlot],
+    diningTables: [activeTable],
+  });
+  vi.spyOn(CapacityAPI, "getOccupancy").mockResolvedValue([]);
+
+  const fetchRequest = vi.fn(async (url) => {
+    if (url === "/api/demo/menu-images") {
+      return Response.json({
+        images: [{ id: "demo-polenta", name: "Polenta", src: "/demo-menu-images/polenta.jpg" }],
+      });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal("fetch", fetchRequest);
+  vi.spyOn(MenuAPI, "getPreviousMealSlotMenus").mockResolvedValue([]);
+  const getMenu = vi.spyOn(MenuAPI, "getMealSlotMenu").mockResolvedValue({
+    menu: {
+      content: "Lunch menu",
+      details: {
+        type: "Set menu",
+        notes: "Served warm",
+        dishes: [
+          { id: "polenta", name: "Polenta", ingredients: "Cornmeal", allergens: [], imageId: "demo-polenta" },
+          { id: "soup", name: "Soup", ingredients: "", allergens: [], imageId: "soup-photo" },
+        ],
+      },
+    },
+  });
+
+  await openCapacityForDate(futureSlot.slotDate);
+  const closeName = /close slot lunch/i;
+  const close = await screen.findByRole("button", { name: closeName });
+  const editableAction = hasMenu ? "Edit menu" : "Add menu";
+  expect(screen.getByRole("button", { name: editableAction })).toBeTruthy();
+
+  fireEvent.click(close);
+  const confirmation = screen.getByRole("dialog", { name: "Close meal slot?" });
+  expect(within(confirmation).getByText(/cancels its confirmed reservations/)).toBeTruthy();
+  const closeRequest = vi.spyOn(CapacityAPI, "closeMealSlot").mockResolvedValue({
+    mealSlot: { ...futureSlot, isActive: false, closedAt },
+    cancellationCount: 0,
+    emailOutcomes: [],
+  });
+  await screen.findByText("No confirmed reservations will be cancelled.");
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Close slot" }));
+
+  const closed = await screen.findByText("Closed");
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Close meal slot?" })).toBeNull();
+  });
+  expect(closed.closest(".cap-slot-row-inactive")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: closeName })).toBeNull();
+  expect(screen.queryByRole("button", { name: editableAction })).toBeNull();
+  expect(fetchRequest).not.toHaveBeenCalled();
+  expect(closeRequest).toHaveBeenCalledExactlyOnceWith(slot.id);
+
+  if (!hasMenu) {
+    expect(screen.queryByRole("button", { name: "View menu" })).toBeNull();
+    expect(getMenu).not.toHaveBeenCalled();
+    return;
+  }
+
+  fireEvent.click(screen.getByRole("button", { name: "View menu" }));
+  const preview = await screen.findByRole("dialog", { name: "Menu for Lunch" });
+  expect(within(preview).getByText("Polenta")).toBeTruthy();
+  expect(within(preview).getByText("Served warm")).toBeTruthy();
+  expect(within(preview).getByText(/ingredients: cornmeal/i)).toBeTruthy();
+  expect(preview.querySelector('img[src$="/menu-images/soup-photo"]')).toBeTruthy();
+  await waitFor(() => {
+    expect(preview.querySelector('img[src="/demo-menu-images/polenta.jpg"]')).toBeTruthy();
+  });
+  expect(within(preview).queryByRole("button", { name: /^save/i })).toBeNull();
+  expect(within(preview).queryByRole("button", { name: /^delete/i })).toBeNull();
+});
+
+it("keeps the slot open on error and refreshes occupancy after one successful retry", async () => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [{ ...slot, tableIds: [activeTable.id] }],
+    diningTables: [activeTable],
+  });
+  const occupancy = {
+    slotId: slot.id,
+    totalConfiguredSeats: 6,
+    totalBookedSeats: 2,
+    totalRemainingSeats: 4,
+    tables: [],
+  };
+  const loadOccupancy = vi.spyOn(CapacityAPI, "getOccupancy")
+    .mockResolvedValueOnce([occupancy])
+    .mockResolvedValue([{ ...occupancy, totalBookedSeats: 0, totalRemainingSeats: 0 }]);
+  let finish;
+  const close = vi.spyOn(CapacityAPI, "closeMealSlot")
+    .mockRejectedValueOnce(new Error("Please try again."))
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+
+  openCapacity();
+  expect(await screen.findByText("2 booked · 6 total")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /close slot lunch/i }));
+  const modal = within(screen.getByRole("dialog", { name: "Close meal slot?" }));
+  await modal.findByText("No confirmed reservations will be cancelled.");
+  fireEvent.click(modal.getByRole("button", { name: "Close slot" }));
+  expect(await modal.findByText("Please try again.")).toBeTruthy();
+  expect(screen.queryByText("Closed")).toBeNull();
+
+  fireEvent.click(modal.getByRole("button", { name: "Close slot" }));
+  const pending = modal.getByRole("button", { name: "Closing slot…" });
+  expect(pending.disabled).toBe(true);
+  expect(modal.getByRole("button", { name: "Keep slot open" }).disabled).toBe(true);
+  fireEvent.click(pending);
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText("Closed")).toBeNull();
+  expect(loadOccupancy).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish({
+    mealSlot: { ...slot, isActive: false, closedAt },
+    cancellationCount: 2,
+    emailOutcomes: [
+      { bookingId: 7, emailOutcome: "failed" },
+      { bookingId: 8, emailOutcome: "skipped" },
+    ],
+  }));
+
+  expect(await screen.findByText("Closed")).toBeTruthy();
+  const alert = screen.getByRole("status");
+  expect(alert.classList.contains("mh-floating-alert")).toBe(true);
+  expect(alert.classList.contains("alert-success")).toBe(true);
+  expect(within(alert).getByText("Meal slot closed. 2 reservations cancelled.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText("2 booked · 6 total")).toBeNull();
+  expect(loadOccupancy).toHaveBeenCalledTimes(2);
+  expect(loadOccupancy).toHaveBeenLastCalledWith(date, expect.any(AbortSignal));
+});
+
+it("ignores the occupancy refresh for a closed slot after changing date", async () => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  const nextSlot = {
+    ...slot,
+    id: 43,
+    name: "Dinner",
+    slotDate: "2099-12-18",
+    tableIds: [activeTable.id],
+  };
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [{ ...slot, tableIds: [activeTable.id] }, nextSlot],
+    diningTables: [activeTable],
+  });
+
+  const initialOccupancy = {
+    slotId: slot.id,
+    totalConfiguredSeats: 6,
+    totalBookedSeats: 2,
+    totalRemainingSeats: 4,
+    tables: [],
+  };
+  let resolveClosedDate;
+  let closedDateSignal;
+  let requestsForOriginalDate = 0;
+  vi.spyOn(CapacityAPI, "getOccupancy").mockImplementation((requestedDate, signal) => {
+    if (requestedDate === nextSlot.slotDate) {
+      return Promise.resolve([{
+        ...initialOccupancy,
+        slotId: nextSlot.id,
+        totalBookedSeats: 1,
+        totalRemainingSeats: 5,
+      }]);
+    }
+
+    requestsForOriginalDate += 1;
+    if (requestsForOriginalDate === 1) return Promise.resolve([initialOccupancy]);
+
+    closedDateSignal = signal;
+    return new Promise((resolve) => { resolveClosedDate = resolve; });
+  });
+  vi.spyOn(CapacityAPI, "closeMealSlot").mockResolvedValue({
+    mealSlot: { ...slot, isActive: false, closedAt },
+    cancellationCount: 2,
+    emailOutcomes: [],
+  });
+
+  openCapacity();
+  expect(await screen.findByText("2 booked · 6 total")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: /close slot lunch/i }));
+  const confirmation = within(screen.getByRole("dialog", { name: "Close meal slot?" }));
+  await screen.findByText("No confirmed reservations will be cancelled.");
+  fireEvent.click(confirmation.getByRole("button", { name: "Close slot" }));
+
+  expect(await screen.findByText("Closed")).toBeTruthy();
+  await waitFor(() => expect(resolveClosedDate).toBeTypeOf("function"));
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: "Close meal slot?" })).toBeNull();
+  });
+
+  const dateInput = screen.getByLabelText("Configuration date");
+  fireEvent.change(dateInput, { target: { value: nextSlot.slotDate } });
+  expect(await screen.findByText("5 seats remaining")).toBeTruthy();
+  expect(closedDateSignal.aborted).toBe(true);
+
+  await act(async () => {
+    resolveClosedDate([{
+      ...initialOccupancy,
+      totalBookedSeats: 0,
+      totalRemainingSeats: 0,
+    }]);
+  });
+
+  expect(dateInput.value).toBe(nextSlot.slotDate);
+  expect(screen.getByText("Dinner", { selector: ".cap-slot-time small" })).toBeTruthy();
+  expect(screen.getByText("5 seats remaining")).toBeTruthy();
+  expect(screen.getByText("1 booked · 6 total")).toBeTruthy();
+  expect(screen.queryByText("Lunch", { selector: ".cap-slot-time small" })).toBeNull();
+});
+
+it.each([
+  ["Inactive", {}],
+  ["Closed", { closedAt }],
+])("shows a server slot as %s and keeps it read-only on a fresh page load", async (label, closure) => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  const inactiveSlot = {
+    ...slot,
+    slotDate: "2099-12-17",
+    isActive: false,
+    ...closure,
+    hasMenu: true,
+    tableIds: [activeTable.id],
+  };
+  vi.spyOn(CapacityAPI, "getConfiguration").mockResolvedValue({
+    mealSlots: [inactiveSlot],
+    diningTables: [activeTable],
+  });
+  vi.spyOn(CapacityAPI, "getOccupancy").mockResolvedValue([]);
+  const closeRequest = vi.spyOn(CapacityAPI, "closeMealSlot");
+  vi.spyOn(MenuAPI, "getPreviousMealSlotMenus").mockResolvedValue([]);
+  const getMenu = vi.spyOn(MenuAPI, "getMealSlotMenu").mockResolvedValue({
+    menu: { content: "**Saved lunch menu**" },
+  });
+
+  await openCapacityForDate(inactiveSlot.slotDate);
+  const inactive = await screen.findByText(label);
+  expect(inactive.closest(".cap-slot-row-inactive")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /close slot lunch/i })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit menu" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add menu" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "View menu" }));
+  const menu = within(await screen.findByRole("dialog", { name: "Menu for Lunch" }));
+  expect(menu.getByText("Saved lunch menu")).toBeTruthy();
+  expect(menu.queryByRole("button", { name: /^save/i })).toBeNull();
+  expect(menu.queryByRole("button", { name: /^delete/i })).toBeNull();
+  expect(getMenu).toHaveBeenCalledExactlyOnceWith(inactiveSlot.id);
+  expect(closeRequest).not.toHaveBeenCalled();
 });
 
 it.each([true, false])(

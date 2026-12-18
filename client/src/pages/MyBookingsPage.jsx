@@ -56,7 +56,7 @@ export default function MyBookingsPage() {
           </p>
         </header>
 
-        <MyBookingsList key={user.id} hikerId={user.id} />
+        <MyBookingsList key={user.id} hikerId={user.id} showWaitingList />
       </main>
 
       <SiteFooter />

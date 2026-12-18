@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Button, Col, Form, Modal, Row } from "react-bootstrap";
 
-import MenuAPI from "../../API/menu-api.js";
+import MenuAPI, { getDemoMenuImages } from "../../API/menu-api.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 import MenuEditor from "./MenuEditor.jsx";
@@ -77,21 +77,9 @@ export default function MenuEditorModal({
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadDemoImages() {
-      try {
-        const response = await fetch("/api/demo/menu-images", {
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-
-        const { images } = await response.json();
-        if (!controller.signal.aborted) setDemoImages(images);
-      } catch {
-        // The local image library is still available.
-      }
-    }
-
-    void loadDemoImages();
+    void getDemoMenuImages(controller.signal).then((images) => {
+      if (!controller.signal.aborted) setDemoImages(images);
+    });
     void MenuAPI.getMenuImages(controller.signal).then(
       (storedImages) => {
         if (!controller.signal.aborted) setImages(storedImages);

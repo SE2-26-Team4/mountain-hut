@@ -84,12 +84,106 @@ function validateBookingFields(partySize, specialRequests) {
   }
 }
 
+/* SEAT AVAILABILITY */
+
 /**
+ * SQL condition for a waiting-list request (alias r) whose offer still holds
+ * its seats. Bind the current time as an ISO timestamp.
+ * An expired offer stops holding seats even before its request is processed.
+ */
+export const ACTIVE_HOLD_CONDITION =
+  "r.status = 'offered' AND r.offer_deadline > ?";
+
+/**
+ * Reads the seats held at each table by the pending offers of a meal slot.
+ * It must run inside an open transaction.
+ *
+ * @param {Pick<TransactionQueries, 'allAsync'>} queries
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @returns {Promise<BookingTableAllocationDTO[]>}
+ */
+export function readHeldSeats({ allAsync }, bookingDate, slotId) {
+  return allAsync(
+    `SELECT a.table_id AS tableId,
+            SUM(a.seats_reserved) AS seatsReserved
+     FROM waiting_list_table_allocations AS a
+     JOIN waiting_list_requests AS r ON r.id = a.request_id
+     WHERE r.booking_date = ?
+       AND r.slot_id = ?
+       AND ${ACTIVE_HOLD_CONDITION}
+     GROUP BY a.table_id
+     ORDER BY a.table_id`,
+    [bookingDate, slotId, new Date().toISOString()],
+  );
+}
+
+/**
+ * Reads the free seats of the active tables assigned to a meal slot.
+ * It must run inside the transaction that allocates the seats, so that they
+ * cannot be taken in the meantime.
+ *
+ * @param {Pick<TransactionQueries, 'allAsync'>} queries
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @param {number} [excludedBookingId] - Booking whose own seats count as free.
+ * @returns {Promise<{ tableId: number, availableSeats: number }[]>}
+ */
+export async function readAvailableTables(
+  queries,
+  bookingDate,
+  slotId,
+  excludedBookingId,
+) {
+  // Only confirmed bookings for the same date and slot occupy seats.
+  /** @type {{ tableId: number, unbookedSeats: number }[]} */
+  const tables = await queries.allAsync(
+    `SELECT
+       t.id AS tableId,
+       t.seat_count - COALESCE((
+         SELECT SUM(a.seats_reserved)
+         FROM booking_table_allocations AS a
+         JOIN bookings AS b ON b.id = a.booking_id
+         WHERE a.table_id = t.id
+           AND b.booking_date = ?
+           AND b.slot_id = ?
+           AND b.status = 'confirmed'
+           AND b.id IS NOT ?
+       ), 0) AS unbookedSeats
+     FROM slot_tables AS st
+     JOIN dining_tables AS t ON t.id = st.table_id
+     WHERE st.slot_id = ?
+       AND t.is_active = 1
+     ORDER BY t.id`,
+    [bookingDate, slotId, excludedBookingId ?? null, slotId],
+  );
+
+  // [REQUIREMENT] MH-16: While an acceptance is pending, the seats of the waiting-list request are kept reserved.
+  const heldSeatsByTable = new Map(
+    (await readHeldSeats(queries, bookingDate, slotId)).map(
+      ({ tableId, seatsReserved }) => [tableId, seatsReserved],
+    ),
+  );
+
+  return tables.map(({ tableId, unbookedSeats }) => ({
+    tableId,
+    availableSeats: Math.max(
+      0,
+      unbookedSeats - (heldSeatsByTable.get(tableId) ?? 0),
+    ),
+  }));
+}
+
+/**
+ * Chooses the tables for a party. Bookings and waiting-list offers share
+ * these rules.
+ *
  * @param {{ tableId: number, availableSeats: number }[]} tables
  * @param {number} partySize
  * @returns {BookingTableAllocationDTO[]}
+ * @throws {BookingError} If the tables do not have enough available seats.
  */
-function allocateTables(tables, partySize) {
+export function allocateTables(tables, partySize) {
   const singleTable = tables
     .filter((table) => table.availableSeats >= partySize)
     .sort(
@@ -181,7 +275,7 @@ function allocateTables(tables, partySize) {
  * @returns {Promise<BookingDTO>}
  */
 async function saveBooking(
-  { runAsync, getAsync, allAsync },
+  queries,
   {
     hikerId,
     bookingDate,
@@ -194,6 +288,8 @@ async function saveBooking(
   editBookingId,
   requestedAllocations,
 ) {
+  const { runAsync, getAsync, allAsync } = queries;
+
   // Load the original meal and verify that the authenticated hiker owns the confirmed booking.
   const originalBooking =
     editBookingId === undefined
@@ -379,28 +475,12 @@ async function saveBooking(
   }
 
   // [REQUIREMENT] MH-06: When the party size changes, reassign seats across all active tables for the slot using the same rules as a new booking.
-  // Calculate free seats for active tables assigned to this slot.
-  // Only confirmed bookings for the same date and slot occupy seats.
-  /** @type {{ tableId: number, availableSeats: number }[]} */
-  const tables = await allAsync(
-    `SELECT
-       t.id AS tableId,
-       t.seat_count - COALESCE((
-         SELECT SUM(a.seats_reserved)
-         FROM booking_table_allocations AS a
-         JOIN bookings AS b ON b.id = a.booking_id
-         WHERE a.table_id = t.id
-           AND b.booking_date = ?
-           AND b.slot_id = ?
-           AND b.status = 'confirmed'
-           AND b.id IS NOT ?
-       ), 0) AS availableSeats
-     FROM slot_tables AS st
-     JOIN dining_tables AS t ON t.id = st.table_id
-     WHERE st.slot_id = ?
-       AND t.is_active = 1
-     ORDER BY t.id`,
-    [bookingDate, slotId, editBookingId ?? null, slotId],
+  // Seats held by pending waiting-list offers are not free.
+  const tables = await readAvailableTables(
+    queries,
+    bookingDate,
+    slotId,
+    editBookingId,
   );
 
   // Collect the exact number of seats reserved at each selected table.
@@ -779,6 +859,50 @@ export async function createStaffBooking({
 }
 
 /**
+ * Reads a booking and its table allocations using an already open transaction.
+ *
+ * @param {TransactionQueries} queries
+ * @param {number} id
+ * @returns {Promise<BookingDTO | null>}
+ */
+export async function readBooking({ getAsync, allAsync }, id) {
+  // Retrieve the booking record, including its special requests.
+  /** @type {BookingRow | undefined} */
+  const booking = await getAsync(
+    `SELECT
+       id,
+       hiker_id AS hikerId,
+       booking_date AS bookingDate,
+       slot_id AS slotId,
+       party_size AS partySize,
+       dietary_requirements AS dietaryRequirements,
+       special_requests AS specialRequests,
+       status
+     FROM bookings
+     WHERE id = ?`,
+    [id],
+  );
+
+  // Report a missing booking without querying its allocations.
+  if (!booking) return null;
+
+  // Retrieve the seats assigned to each table in a stable order.
+  /** @type {BookingTableAllocationDTO[]} */
+  const allocations = await allAsync(
+    `SELECT
+       table_id AS tableId,
+       seats_reserved AS seatsReserved
+     FROM booking_table_allocations
+     WHERE booking_id = ?
+     ORDER BY table_id`,
+    [id],
+  );
+
+  // Combine the booking details and table allocations.
+  return { ...booking, allocations };
+}
+
+/**
  * Retrieves a booking together with its table allocations.
  *
  * @param {number} id
@@ -786,42 +910,7 @@ export async function createStaffBooking({
  */
 export async function getBookingById(id) {
   // Read booking details and allocations within the same transaction.
-  return withTransaction(async ({ getAsync, allAsync }) => {
-    // Retrieve the booking record, including its special requests.
-    /** @type {BookingRow | undefined} */
-    const booking = await getAsync(
-      `SELECT
-         id,
-         hiker_id AS hikerId,
-         booking_date AS bookingDate,
-         slot_id AS slotId,
-         party_size AS partySize,
-         dietary_requirements AS dietaryRequirements,
-         special_requests AS specialRequests,
-         status
-       FROM bookings
-       WHERE id = ?`,
-      [id],
-    );
-
-    // Report a missing booking without querying its allocations.
-    if (!booking) return null;
-
-    // Retrieve the seats assigned to each table in a stable order.
-    /** @type {BookingTableAllocationDTO[]} */
-    const allocations = await allAsync(
-      `SELECT
-         table_id AS tableId,
-         seats_reserved AS seatsReserved
-       FROM booking_table_allocations
-       WHERE booking_id = ?
-       ORDER BY table_id`,
-      [id],
-    );
-
-    // Combine the booking details and table allocations.
-    return { ...booking, allocations };
-  });
+  return withTransaction((queries) => readBooking(queries, id));
 }
 
 /**
@@ -937,15 +1026,20 @@ export async function getBookingsByDateAndSlot(bookingDate, slotId) {
  * Filters are optional; when present they are combined with AND.
  * Unlike getBookingsByDateAndSlot, this is not an occupancy query.
  *
- * @param {{ bookingDate?: string, slotId?: number }} [filters]
+ * @param {{ bookingDate?: string, slotId?: number, confirmedOnly?: boolean }} [filters]
  * @returns {Promise<{
  *   id: number, bookingDate: string, slotId: number, slotName: string,
  *   slotStartTime: string, slotEndTime: string, hikerId: number,
- *   hikerName: string, hikerEmail: string | null, isTemporaryHiker: boolean,
+ *   hikerName: string, hikerEmail: string | null, hikerPhone: string | null,
+ *   isTemporaryHiker: boolean,
  *   partySize: number, status: 'confirmed' | 'cancelled'
  * }[]>}
  */
-export async function listStaffReservations({ bookingDate, slotId } = {}) {
+export async function listStaffReservations({
+  bookingDate,
+  slotId,
+  confirmedOnly = false,
+} = {}) {
   return withTransaction(async ({ allAsync }) => {
     const conditions = [];
     const parameters = [];
@@ -958,6 +1052,10 @@ export async function listStaffReservations({ bookingDate, slotId } = {}) {
     if (slotId !== undefined) {
       conditions.push("b.slot_id = ?");
       parameters.push(slotId);
+    }
+
+    if (confirmedOnly) {
+      conditions.push("b.status = 'confirmed'");
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -973,6 +1071,7 @@ export async function listStaffReservations({ bookingDate, slotId } = {}) {
          b.hiker_id AS hikerId,
          u.full_name AS hikerName,
          u.email AS hikerEmail,
+         u.phone AS hikerPhone,
          u.is_temporary AS isTemporaryHiker,
          b.party_size AS partySize,
          b.status

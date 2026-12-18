@@ -21,4 +21,11 @@ export function isBeforeMealSlotStart(slot, now = new Date()) {
   return `${slot.slotDate}T${slot.startTime}` > currentTime;
 }
 
-export { isBeforeMealSlotStart as canEditMenu };
+/**
+ * @param {Pick<import("../models/models.js").MealSlotDTO, "slotDate" | "startTime"> &
+ *   Partial<Pick<import("../models/models.js").MealSlotDTO, "isActive">>} slot
+ * @param {Date} [now]
+ */
+export function canEditMenu(slot, now) {
+  return slot.isActive !== false && isBeforeMealSlotStart(slot, now);
+}

@@ -75,3 +75,19 @@ it("surfaces API errors with the capacity error type and server details", async 
   expect(error).toBeInstanceOf(CapacityApiError);
   expect(error).toMatchObject({ name: "CapacityApiError", message: "Conflict", status: 409 });
 });
+
+it("posts a slot closure with session credentials and returns the cancellation outcomes", async () => {
+  const result = {
+    mealSlot: { id: 42, isActive: false },
+    cancellationCount: 1,
+    emailOutcomes: [{ bookingId: 7, emailRecipient: null, emailOutcome: "skipped" }],
+  };
+  const fetchRequest = vi.fn().mockResolvedValue(Response.json(result));
+  vi.stubGlobal("fetch", fetchRequest);
+
+  await expect(CapacityAPI.closeMealSlot(42)).resolves.toEqual(result);
+  expect(fetchRequest).toHaveBeenCalledExactlyOnceWith(
+    "/api/capacity/meal-slots/42/close",
+    expect.objectContaining({ method: "POST", credentials: "include" }),
+  );
+});

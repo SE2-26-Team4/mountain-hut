@@ -13,11 +13,14 @@ import BookingRequestFields from "./BookingRequestFields.jsx";
  * @param {Object} props
  * @param {BookingState} props.booking
  * @param {boolean} props.isAuthenticated
+ * @param {import("react").ReactNode} [props.waitingListAction]
  */
-export default function BookingAvailability({ booking, isAuthenticated }) {
+export default function BookingAvailability({ booking, isAuthenticated, waitingListAction }) {
   const {
     availability,
     alreadyBooked,
+    alreadyOnWaitingList,
+    waitingListRequestId,
     formattedBookingDate,
     selectedMealSlot,
     requestedPartySize,
@@ -36,6 +39,34 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
     requestedPartySize === 1 ? "guest" : "guests"
   }`;
   const mealLabel = selectedMealSlot?.name || "Selected service";
+
+  if (!alreadyBooked && alreadyOnWaitingList) {
+    return (
+      <section className="mh-availability" aria-labelledby="availability-title">
+        <div className="mh-availability-confirmation">
+          <div className="mh-availability-status mh-availability-status-waitlisted d-flex align-items-center" role="status">
+            <span className="mh-success-check mh-availability-waitlist-icon" aria-hidden="true">
+              <i className="bi bi-hourglass-split" />
+            </span>
+            <div className="mh-availability-status-content">
+              <h2 id="availability-title">You’re already on the waiting list</h2>
+              <p className="mb-2">
+                You already have a waiting list request for {mealLabel} on {formattedBookingDate}.
+              </p>
+              <Link
+                to={waitingListRequestId === null
+                  ? "/my-bookings"
+                  : `/my-bookings?waitingListId=${waitingListRequestId}`}
+                className="mh-availability-waitlist-link"
+              >
+                View request in My Bookings
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
   const canBook =
     canAccommodateParty && !isBookingWindowClosed && !alreadyBooked;
 
@@ -73,7 +104,9 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
                   ? "Bookings are closed"
                   : canAccommodateParty
                     ? "Seats are available"
-                    : "No tables available"}
+                    : waitingListAction
+                      ? "Not enough seats available"
+                      : "No tables available"}
             </h2>
 
             <p className="mb-0">
@@ -96,8 +129,10 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
               ) : (
                 <>
                   Unfortunately, we cannot accommodate {guestLabel} for{" "}
-                  {mealLabel.toLowerCase()} on {formattedBookingDate}. Please
-                  try another date, meal service, or party size.
+                  {mealLabel.toLowerCase()} on {formattedBookingDate}.{" "}
+                  {waitingListAction
+                    ? "Join the waiting list to be considered if enough seats become available."
+                    : "Please try another date, meal service, or party size."}
                 </>
               )}
             </p>
@@ -110,6 +145,8 @@ export default function BookingAvailability({ booking, isAuthenticated }) {
             )}
           </div>
         </div>
+
+        {waitingListAction}
 
         {canBook && isAuthenticated && (
           <div className="px-3 px-md-4 py-3">

@@ -4,9 +4,9 @@ import {
   BookingError,
   cancelBooking,
   getBookingsByHiker,
+  getBookingById,
   listStaffReservations,
   getStaffReservationById,
-  getBookingById,
 } from "../dao/booking-dao.js";
 import {
   requirePasswordChanged,
@@ -14,9 +14,8 @@ import {
   requireStaff,
   requireWarden,
 } from "../middleware/require-role.js";
-import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
-import { buildBookingConfirmationEmail } from "../services/booking-confirmation-content.js";
 import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
+import { sendBookingConfirmation } from "../services/booking-notification-service.js";
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
 import { isValidCalendarDate } from "../services/date-validation.js";
 import { isValidEmailFormat } from "../services/email-validation.js";
@@ -29,6 +28,13 @@ import {
   updateBookingByStaff,
 } from "../services/booking-service.js";
 import {
+  acceptOffer,
+  getWaitingListRequests,
+  joinWaitingList,
+  processWaitingListAfterCapacityChange,
+  withdrawFromWaitingList,
+} from "../services/waiting-list-service.js";
+import {
   getHikerForInitialPasswordResend,
   replaceInitialPasswordAfterResend,
 } from "../dao/auth-dao.js";
@@ -36,39 +42,36 @@ import { generateInitialPassword, hashPassword } from "../services/password.js";
 
 /**
  * @typedef {import('../models/models.js').BookingDTO} BookingDTO
+ * @typedef {import('../models/models.js').WaitingListRequestDTO} WaitingListRequestDTO
+ * @typedef {import('../dao/waiting-list-dao.js').WaitingListRequest} WaitingListRequest
  */
 
-/** @param {string} [saved] */
-function dietaryRequirementsForEmail(saved = "") {
-  if (!saved) return [];
-
-  try {
-    const entries = JSON.parse(saved);
-
-    if (
-      Array.isArray(entries) &&
-      entries.every(
-        (entry) =>
-          typeof entry?.description === "string" &&
-          typeof entry?.hasAllergies === "boolean",
-      )
-    ) {
-      return entries.map(({ description, hasAllergies }, index) => ({
-        description,
-        hasAllergies,
-        label: `Dietary requirement · Guest ${index + 1}`,
-      }));
-    }
-  } catch {
-    // Fall back to the stored text if the list cannot be parsed.
+/**
+ * Whether an edit releases capacity from the original slot.
+ *
+ * @param {Awaited<ReturnType<typeof getBookingById>>} previous
+ * @param {BookingDTO} updated
+ * @returns {boolean}
+ */
+function bookingEditFreedSeats(previous, updated) {
+  if (!previous || previous.status !== "confirmed") return false;
+  if (
+    previous.bookingDate !== updated.bookingDate ||
+    previous.slotId !== updated.slotId
+  ) {
+    return true;
   }
 
-  return [
-    {
-      hasAllergies: false,
-      description: `Dietary requirements:\n${saved}`,
-    },
-  ];
+  const updatedByTable = new Map(
+    updated.allocations.map(({ tableId, seatsReserved }) => [
+      tableId,
+      seatsReserved,
+    ]),
+  );
+  return previous.allocations.some(
+    ({ tableId, seatsReserved }) =>
+      seatsReserved > (updatedByTable.get(tableId) ?? 0),
+  );
 }
 
 // Group booking endpoints and their error handler in a dedicated router.
@@ -88,87 +91,6 @@ function asyncRoute(handler) {
   return (req, res, next) => {
     Promise.resolve(handler(req, res, next)).catch(next);
   };
-}
-
-/**
- * Sends the confirmation email for a booking that has already been saved
- * or cancelled.
- * Delivery failures are logged and never undo a valid booking or
- * encourage the client to submit it again.
- * Hikers without an email (temporary hikers) receive no confirmation.
- *
- * @param {{ full_name: string, email: string | null }} hiker
- * @param {BookingDTO} booking
- * @param {{ isEdit?: boolean, isCancellation?: boolean }} [options]
- * @returns {Promise<boolean>} True when the sending service accepted the email.
- */
-async function sendBookingConfirmation(
-  hiker,
-  booking,
-  { isEdit = false, isCancellation = false } = {},
-) {
-  const recipient = hiker.email;
-
-  if (!recipient) {
-    return false;
-  }
-
-  try {
-    // Load slot details and table names for the confirmation message.
-    const [mealSlots, tables] = await Promise.all([
-      getMealSlots(),
-      getDiningTables(),
-    ]);
-
-    const mealSlot = mealSlots.find((slot) => slot.id === booking.slotId);
-
-    if (!mealSlot) {
-      throw new Error(`Meal slot ${booking.slotId} not found.`);
-    }
-
-    // Include only tables allocated to this booking.
-    const allocatedTableIds = new Set(
-      booking.allocations.map((allocation) => allocation.tableId),
-    );
-
-    // Build the confirmation using saved booking details.
-    // Include optional requests without automatically classifying them
-    // as allergies; their full description remains in the message.
-    const email = buildBookingConfirmationEmail({
-      isEdit,
-      isCancellation,
-      hiker: { full_name: hiker.full_name, email: recipient },
-      booking,
-      mealSlot,
-      tables: tables.filter((table) => allocatedTableIds.has(table.id)),
-      requirements: [
-        ...dietaryRequirementsForEmail(booking.dietaryRequirements),
-        ...(booking.specialRequests
-          ? [
-              {
-                hasAllergies: false,
-                label: "Special requests",
-                description: booking.specialRequests,
-              },
-            ]
-          : []),
-      ],
-    });
-
-    // Report success when the sending service completes.
-    // This does not confirm that it has reached the recipient's inbox.
-    await sendBookingConfirmationEmail(email);
-
-    return true;
-  } catch (emailError) {
-    // Log email failures while preserving the successfully saved booking.
-    console.error(
-      "Booking saved, but confirmation email could not be sent:",
-      emailError,
-    );
-
-    return false;
-  }
 }
 
 /**
@@ -250,9 +172,17 @@ const saveBooking = asyncRoute(async (req, res) => {
     specialRequests,
   };
 
+  const previousBooking = isEdit ? await getBookingById(bookingId) : null;
   const booking = isEdit
     ? await createBookingForHiker(bookingData, bookingId)
     : await createBookingForHiker(bookingData);
+
+  if (previousBooking && bookingEditFreedSeats(previousBooking, booking)) {
+    await processWaitingListAfterCapacityChange(
+      previousBooking.bookingDate,
+      previousBooking.slotId,
+    );
+  }
 
   // [REQUIREMENT] MH-06: When a change has been done the change to the reservation should be notified by email.
   const emailSent = await sendBookingConfirmation(user, booking, { isEdit });
@@ -396,6 +326,11 @@ router.delete(
       });
     }
 
+    await processWaitingListAfterCapacityChange(
+      booking.bookingDate,
+      booking.slotId,
+    );
+
     // [REQUIREMENT] MH-08: Any change to the reservation, including its
     // cancellation, should be notified by email.
     const emailSent = await sendBookingConfirmation(user, booking, {
@@ -404,6 +339,161 @@ router.delete(
 
     // Return the cancelled booking read in the same transaction as the update.
     return res.status(200).json({ booking, emailSent });
+  }),
+);
+
+/* WAITING LIST */
+
+/**
+ * Reads the waiting-list request ID of the route.
+ *
+ * @param {string | string[]} rawRequestId
+ * @returns {number}
+ */
+function parseWaitingListRequestId(rawRequestId) {
+  const text = String(rawRequestId);
+  const requestId = Number(text);
+
+  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(requestId)) {
+    throw new BookingError(
+      "INVALID_BOOKING",
+      "A valid waiting-list request ID is required.",
+    );
+  }
+
+  return requestId;
+}
+
+/**
+ * Keeps only what the owner needs: hiker contact details and the queue
+ * position stay on the server, and the deadline is grouped with the held seats.
+ *
+ * @param {WaitingListRequest} request
+ * @returns {WaitingListRequestDTO}
+ */
+function toWaitingListRequestDTO({
+  id,
+  bookingDate,
+  slotId,
+  slotName,
+  slotStartTime,
+  slotEndTime,
+  partySize,
+  dietaryRequirements,
+  specialRequests,
+  status,
+  offerDeadline,
+  allocations,
+}) {
+  return {
+    id,
+    bookingDate,
+    slotId,
+    slotName,
+    slotStartTime,
+    slotEndTime,
+    partySize,
+    dietaryRequirements,
+    specialRequests,
+    status,
+    offer:
+      status === "offered" && offerDeadline
+        ? { acceptanceDeadline: offerDeadline, allocations }
+        : null,
+  };
+}
+
+// [REQUIREMENT] MH-16: As a hiker I want to join a waiting list when a meal slot is full,
+// so that I can be offered a table if space becomes available.
+router.post(
+  "/waiting-list-requests",
+  requireRole("hiker"),
+  requirePasswordChanged,
+  asyncRoute(async (req, res) => {
+    const user = /** @type {Express.User} */ (req.user);
+    const {
+      bookingDate,
+      slotId,
+      partySize,
+      dietaryRequirements,
+      specialRequests,
+    } = req.body ?? {};
+
+    // [REQUIREMENT] MH-16: Hikers join with all the reservation details (date, time,
+    // party size, optional requirements). Joining does not hold any seats.
+    // The service rejects the request while the party still fits in the slot.
+    const request = await joinWaitingList({
+      hikerId: user.id,
+      bookingDate,
+      slotId,
+      partySize,
+      dietaryRequirements,
+      specialRequests,
+    });
+
+    return res.status(201).json({ request: toWaitingListRequestDTO(request) });
+  }),
+);
+
+// [REQUIREMENT] MH-16: Waiting-list requests are shown to their owner like actual
+// reservations, with a pending offer and its acceptance deadline.
+router.get(
+  "/waiting-list-requests",
+  requireRole("hiker"),
+  requirePasswordChanged,
+  asyncRoute(async (req, res) => {
+    const user = /** @type {Express.User} */ (req.user);
+
+    // Use the session user's ID rather than an ID supplied by the client.
+    const requests = await getWaitingListRequests(user.id);
+    const now = Date.now();
+
+    return res.status(200).json({
+      requests: requests.map((request) => {
+        const dto = toWaitingListRequestDTO(request);
+        if (dto.offer && Date.parse(dto.offer.acceptanceDeadline) <= now) {
+          return { ...dto, status: "expired", offer: null };
+        }
+        return dto;
+      }),
+    });
+  }),
+);
+
+// [REQUIREMENT] MH-16: Hikers should be able to withdraw their own waiting-list
+// reservations. A withdrawn offer releases its seats for the next request.
+router.delete(
+  "/waiting-list-requests/:id",
+  requireRole("hiker"),
+  requirePasswordChanged,
+  asyncRoute(async (req, res) => {
+    const user = /** @type {Express.User} */ (req.user);
+    const requestId = parseWaitingListRequestId(req.params.id);
+
+    // Missing, closed and other hikers' requests give the same 404 response.
+    const request = await withdrawFromWaitingList(user.id, requestId);
+
+    return res.status(200).json({ request: toWaitingListRequestDTO(request) });
+  }),
+);
+
+// [REQUIREMENT] MH-16: The notified hiker confirms the offer before the deadline,
+// and the held seats become a confirmed booking.
+router.post(
+  "/waiting-list-requests/:id/acceptance",
+  requireRole("hiker"),
+  requirePasswordChanged,
+  asyncRoute(async (req, res) => {
+    const user = /** @type {Express.User} */ (req.user);
+    const requestId = parseWaitingListRequestId(req.params.id);
+
+    // The DAO refuses expired offers even before they are processed.
+    const booking = await acceptOffer(user.id, requestId);
+
+    // [REQUIREMENT] MH-03: The hiker receives a confirmation containing the details of the booking.
+    const emailSent = await sendBookingConfirmation(user, booking);
+
+    return res.status(201).json({ booking, emailSent });
   }),
 );
 
@@ -684,7 +774,15 @@ router.put(
       );
     }
 
+    const previousBooking = await getBookingById(bookingId);
     const booking = await updateBookingByStaff(bookingId, req.body);
+
+    if (previousBooking && bookingEditFreedSeats(previousBooking, booking)) {
+      await processWaitingListAfterCapacityChange(
+        previousBooking.bookingDate,
+        previousBooking.slotId,
+      );
+    }
 
     // Notification is best-effort and must not invalidate a saved reservation.
     /** @type {"accepted" | "skipped" | "failed"} */
@@ -803,6 +901,15 @@ router.delete(
       );
     }
 
+    const cancellationRequestedBy = req.body?.requestedBy;
+    if (
+      cancellationRequestedBy !== undefined &&
+      cancellationRequestedBy !== "hiker" &&
+      cancellationRequestedBy !== "mountain_hut"
+    ) {
+      throw new BookingError("INVALID_BOOKING", "Choose who requested the cancellation.");
+    }
+
     // Omitting the owner restriction is safe only behind the warden guard.
     const booking = await cancelBooking(bookingId);
     if (!booking) {
@@ -811,6 +918,11 @@ router.delete(
         "The requested booking was not found.",
       );
     }
+
+    await processWaitingListAfterCapacityChange(
+      booking.bookingDate,
+      booking.slotId,
+    );
 
     // Cancellation is already committed. Notification failures must not undo it.
     let reservation;
@@ -839,7 +951,7 @@ router.delete(
     const emailSent = await sendBookingConfirmation(
       { full_name: reservation.hikerName, email: reservation.hikerEmail },
       booking,
-      { isCancellation: true },
+      { isCancellation: true, cancellationRequestedBy },
     );
     return res.status(200).json({
       booking,
@@ -880,6 +992,7 @@ const handleBookingError = (error, _req, res, next) => {
       case "SLOT_NOT_FOUND":
       case "BOOKING_NOT_FOUND":
       case "HIKER_NOT_FOUND":
+      case "WAITING_LIST_REQUEST_NOT_FOUND":
         status = 404;
         break;
 
@@ -891,6 +1004,10 @@ const handleBookingError = (error, _req, res, next) => {
       case "BOOKING_CANCEL_TOO_LATE":
       case "BOOKING_TOO_LATE":
       case "EMAIL_ALREADY_REGISTERED":
+      case "WAITING_LIST_NOT_NEEDED":
+      case "DUPLICATE_WAITING_LIST_REQUEST":
+      case "WAITING_LIST_OFFER_EXPIRED":
+      case "WAITING_LIST_OFFER_NOT_PENDING":
         status = 409;
         break;
 

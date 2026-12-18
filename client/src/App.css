@@ -390,6 +390,10 @@ legend.form-label {
   color: var(--mh-navy);
 }
 
+.mh-login-dialog-form.d-flex {
+  align-items: safe center;
+}
+
 .mh-login-dialog > .mh-login-close {
   position: absolute;
   top: var(--mh-glass-close-offset);
@@ -958,6 +962,16 @@ button.mh-add-dietary-requirement:focus-visible {
 .mh-booking-status .text-bg-secondary {
   background-color: var(--mh-booking-status-past-background) !important;
   color: var(--mh-booking-status-past-color) !important;
+}
+
+.mh-waiting-list-status .text-bg-warning {
+  background-color: var(--mh-waiting-list-status-background) !important;
+  color: var(--mh-waiting-list-status-color) !important;
+}
+
+.mh-waiting-list-status .text-bg-success {
+  background-color: var(--mh-waiting-list-offer-background) !important;
+  color: var(--mh-waiting-list-offer-color) !important;
 }
 
 .mh-booking-status .text-bg-danger {
@@ -2580,6 +2594,10 @@ button.mh-add-dietary-requirement:focus-visible {
   border-radius: var(--mh-cap-size-13);
 }
 
+.cap-slot-row.cap-slot-row-inactive {
+  background-color: #f4f5f7;
+}
+
 .cap-slot-list {
   gap: var(--mh-cap-size-12);
 }
@@ -2820,6 +2838,11 @@ button.mh-add-dietary-requirement:focus-visible {
   font-weight: var(--mh-weight-medium);
   white-space: normal;
   text-align: left;
+}
+
+.cap-slot-status .text-bg-secondary {
+  background-color: #edf0f3 !important;
+  color: var(--mh-navy) !important;
 }
 
 .cap-slot-status .text-bg-success {
@@ -3873,7 +3896,8 @@ button.mh-add-dietary-requirement:focus-visible {
   line-height: var(--mh-my-bookings-dietary-line-height);
 }
 
-.mh-my-bookings .mh-booking-card-actions > button {
+.mh-my-bookings .mh-booking-card-actions > button,
+.staff-reservation-action-cell .mh-cancel-booking-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4466,6 +4490,16 @@ button.staff-hiker-option:focus-visible {
   color: var(--mh-copper);
 }
 
+.mh-warning-mark-triangle {
+  background-color: var(--mh-warning-mark-triangle-background);
+  color: var(--mh-warning-mark-triangle-color);
+}
+
+.mh-menu-notification-list {
+  max-height: var(--mh-menu-notification-list-max-height);
+  overflow-y: auto;
+}
+
 /* ==========================================================================
    Responsive layout for schedule copy dialogs
    ========================================================================== */
@@ -5033,6 +5067,76 @@ details > summary {
   font-weight: var(--mh-weight-normal);
 }
 
+.mh-booking-search-button,
+.mh-availability-confirmation .mh-booking-confirm-button,
+.mh-menu-search-submit.btn,
+.mh-waiting-list-action {
+  min-height: var(--mh-public-action-height);
+  padding: var(--mh-public-action-padding-block) var(--mh-public-action-padding-inline);
+  border-radius: var(--mh-radius-pill);
+  font-size: var(--mh-text-md);
+  font-weight: var(--mh-weight-medium);
+}
+
+.mh-waiting-list-offer {
+  max-width: var(--mh-waiting-list-offer-max-width);
+  padding: clamp(var(--mh-space-3), 3vw, var(--mh-space-6));
+  border: var(--mh-border-width) solid var(--mh-waiting-list-offer-panel-border);
+  border-radius: var(--mh-cap-size-24);
+  background: var(--mh-waiting-list-offer-panel-background);
+  animation: mh-waiting-list-offer-pulse 1.8s ease-in-out infinite;
+}
+
+.mh-waiting-list-offer:hover,
+.mh-waiting-list-offer:focus-within {
+  border-color: var(--mh-waiting-list-offer-highlight-border);
+  box-shadow: var(--mh-waiting-list-offer-highlight-shadow);
+}
+
+@keyframes mh-waiting-list-offer-pulse {
+  50% {
+    border-color: var(--mh-waiting-list-offer-highlight-border);
+    box-shadow: var(--mh-waiting-list-offer-highlight-shadow);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-waiting-list-offer {
+    animation: none;
+  }
+}
+
+.mh-waiting-list-offer-multiple {
+  max-width: var(--mh-waiting-list-offers-max-width);
+}
+
+.mh-waiting-list-countdown {
+  background-color: var(--bs-warning);
+  color: #000;
+  padding: .4rem .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1200px) {
+  .mh-waiting-list-offer-three {
+    max-width: 82rem;
+  }
+}
+
+.mh-waiting-list-offer > h2 {
+  color: var(--mh-waiting-list-status-color);
+}
+
+.mh-my-bookings .mh-waiting-list-action {
+  min-height: var(--mh-my-bookings-action-size);
+  padding: var(--mh-cap-size-6) var(--mh-space-4);
+}
+
+.mh-my-bookings .mh-waiting-list-action.btn-outline-secondary:only-child {
+  padding-inline: var(--mh-cap-size-12);
+  font-size: var(--mh-text-sm);
+}
+
 .mh-menu-search-submit.btn:hover,
 .mh-menu-search-submit.btn:focus-visible {
   border-color: var(--mh-copper-hover);
@@ -5424,6 +5528,39 @@ details > summary {
   font-weight: var(--mh-weight-normal);
 }
 
+.staff-reservation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mh-space-2);
+}
+
+.staff-reservation-actions > button {
+  flex: 0 0 auto;
+}
+
+@media (width > 750px) {
+  .staff-reservation-actions {
+    display: grid;
+    grid-template-columns: 6.5rem 4rem var(--mh-my-bookings-action-size);
+    justify-content: start;
+  }
+
+  .staff-reservation-actions > .staff-reservation-details-button {
+    min-inline-size: 0;
+    block-size: var(--mh-my-bookings-action-size);
+    padding-inline: var(--mh-space-2);
+  }
+
+  .staff-reservation-actions > .mh-cancel-booking-button {
+    grid-column: 3;
+  }
+}
+
+.staff-reservation-action-icon {
+  display: none;
+}
+
 .staff-reservation-details-button {
   min-inline-size: 6.5rem;
   text-align: center;
@@ -5646,10 +5783,27 @@ details > summary {
 
   .staff-reservation-action-cell {
     grid-column: 1 / -1;
+    container: staff-reservation-actions / inline-size;
+  }
+}
+
+@container staff-reservation-actions (max-width: 17rem) {
+  .staff-reservation-actions .staff-reservation-action-label {
+    display: none;
   }
 
-  .staff-reservation-action-cell .staff-reservation-details-button {
-    width: 100%;
+  .staff-reservation-actions .staff-reservation-action-icon {
+    display: inline-block;
+  }
+
+  .staff-reservation-actions .staff-reservation-details-button {
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--mh-my-bookings-action-size);
+    block-size: var(--mh-my-bookings-action-size);
+    min-inline-size: 0;
+    padding: 0;
+    border-radius: var(--mh-cap-size-11);
   }
 }
 
@@ -5813,4 +5967,23 @@ details > summary {
 
 .staff-reservation-allocation-disclosure > summary {
   padding-inline-start: var(--mh-space-4);
+}
+
+.mh-availability-status-waitlisted {
+  background: var(--mh-waiting-list-status-background);
+}
+
+.mh-availability-waitlist-icon {
+  background-color: #f7da8a;
+  color: var(--mh-waiting-list-status-color);
+}
+
+.mh-availability-waitlist-link {
+  color: var(--mh-copper);
+  text-decoration: underline;
+}
+
+.mh-availability-waitlist-link:hover,
+.mh-availability-waitlist-link:focus-visible {
+  color: var(--mh-copper-hover);
 }

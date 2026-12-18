@@ -37,6 +37,23 @@ fs.mkdirSync(path.dirname(databasePath), { recursive: true });
 const schemaPath = path.join(currentDirectory, "mountain-hut-schema.sql");
 const database = new sqlite3.Database(databasePath);
 
+const expectedTables = [
+  "users",
+  "meal_slots",
+  "meal_slot_menus",
+  "meal_slot_menu_details",
+  "menu_images",
+  "removed_demo_menu_images",
+  "dining_tables",
+  "slot_tables",
+  "bookings",
+  "booking_table_allocations",
+  "waiting_list_requests",
+  "waiting_list_table_allocations",
+  "schedule_copy_history",
+  "password_reset_tokens",
+];
+
 /* DATABASE QUERY HELPERS */
 
 /**
@@ -168,28 +185,13 @@ export function withTransaction(callback) {
 /* DATABASE INITIALIZATION */
 
 /**
- * Creates the schema for an empty database.
+ * Creates a fresh schema.
  * Rejects a database containing only part of the expected table set.
  *
  * @returns {Promise<void>}
  */
 export async function initializeDatabase() {
   await runAsync("PRAGMA foreign_keys = ON");
-
-  const expectedTables = [
-    "users",
-    "meal_slots",
-    "meal_slot_menus",
-    "meal_slot_menu_details",
-    "menu_images",
-    "removed_demo_menu_images",
-    "dining_tables",
-    "slot_tables",
-    "bookings",
-    "booking_table_allocations",
-    "schedule_copy_history",
-    "password_reset_tokens",
-  ];
 
   const placeholders = expectedTables.map(() => "?").join(", ");
 
@@ -218,6 +220,15 @@ export async function initializeDatabase() {
   if (existingTables.length !== expectedTables.length) {
     throw new Error(
       `Database schema is incomplete. Found ${existingTables.length} of ${expectedTables.length} expected tables.`,
+    );
+  }
+
+  const requestColumns = await allAsync(
+    "PRAGMA table_info(waiting_list_requests)",
+  );
+  if (!requestColumns.some(({ name }) => name === "special_requests")) {
+    throw new Error(
+      "Database schema is incompatible: waiting_list_requests.special_requests is missing.",
     );
   }
 

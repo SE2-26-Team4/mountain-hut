@@ -24,8 +24,10 @@
  * @property {Pick<MealSlotDTO, 'name' | 'startTime' | 'endTime'>} mealSlot - Booked meal service.
  * @property {Pick<DiningTableDTO, 'id' | 'name'>[]} [tables] - Used to show table names instead of IDs.
  * @property {PartyRequirement[]} [requirements] - Listed only when provided.
+ * @property {boolean} [hasPublishedMenu] - Whether the booked slot has a published menu.
  * @property {boolean} [isEdit] - Whether the email follows an update to an existing booking.
  * @property {boolean} [isCancellation] - Whether the email follows a cancellation; it takes precedence over isEdit.
+ * @property {"hiker" | "mountain_hut"} [cancellationRequestedBy]
  */
 
 /**
@@ -196,6 +198,25 @@ function validateInput({ hiker, booking, mealSlot, tables, requirements }) {
 
 /* BUILD */
 
+/** @param {[string, string | number][]} details */
+export function renderBookingDetailRows(details) {
+  return details
+    .map(([label, value], index) => {
+      const divider = index > 0 ? "border-top:1px solid #e3e3de;" : "";
+      return `
+      <tr>
+        <th style="padding:14px 18px;text-align:left;vertical-align:top;width:40%;font-size:14px;font-weight:400;color:#596873;${divider}">
+          ${escapeHtml(label)}
+        </th>
+        <td style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;font-weight:500;overflow-wrap:anywhere;${divider}">
+          ${escapeHtml(value)}
+        </td>
+      </tr>
+    `;
+    })
+    .join("");
+}
+
 /**
  * Prepares the confirmation email sent to the hiker after a booking
  * is saved. The sender is configured by the email service.
@@ -255,8 +276,29 @@ export function buildBookingConfirmationEmail(input) {
     : input.isEdit
       ? "updated"
       : "confirmed";
+  const cancellationMessages = {
+    hiker: {
+      title: "Your cancellation request is confirmed",
+      intro: "As requested, your reservation at Mountain Hut has been cancelled and your seats have been released.",
+    },
+    mountain_hut: {
+      title: "Mountain Hut has cancelled your reservation",
+      intro: "Mountain Hut has cancelled your reservation and released your seats.",
+    },
+  };
+  const cancellationMessage = isCancellation && input.cancellationRequestedBy
+    ? cancellationMessages[input.cancellationRequestedBy]
+    : undefined;
+  const title = cancellationMessage?.title ?? `Your booking is ${action}`;
+  const subjectPrefix = cancellationMessage?.title ?? `Booking ${action}`;
+  const showMenuLink = !isCancellation && (input.isEdit || input.hasPublishedMenu);
+  const menuUrl = showMenuLink ? new URL("/menu", reservationUrl) : null;
+  menuUrl?.searchParams.set("slotId", String(booking.slotId));
+  const menuLink = menuUrl?.toString();
+
   const intro = isCancellation
-    ? "Your table booking at the Mountain Hut has been cancelled and your seats have been released."
+    ? cancellationMessage?.intro ??
+      "Your table booking at the Mountain Hut has been cancelled and your seats have been released."
     : `Your table booking at the Mountain Hut is ${action}.`;
   const followUp = isCancellation
     ? "We hope to welcome you another time."
@@ -281,21 +323,7 @@ export function buildBookingConfirmationEmail(input) {
         ]),
   ];
 
-  // Build escaped HTML rows for the booking summary table.
-  const detailRows = details
-    .map(
-      ([label, value]) => `
-      <tr>
-        <th style="padding:14px 18px;text-align:left;vertical-align:top;width:40%;font-size:14px;font-weight:400;color:#596873;border-bottom:1px solid #e3e3de;">
-          ${escapeHtml(label)}
-        </th>
-        <td style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;font-weight:500;border-bottom:1px solid #e3e3de;overflow-wrap:anywhere;">
-          ${escapeHtml(value)}
-        </td>
-      </tr>
-    `,
-    )
-    .join("");
+  const detailRows = renderBookingDetailRows(details);
 
   // Build escaped list items for the table allocation row.
   const allocationRows = allocations
@@ -317,57 +345,14 @@ export function buildBookingConfirmationEmail(input) {
       }),
     );
 
-    const requirementRows = requirements
-      .map((requirement, index) => {
-        const description = requirement.description.trim();
-        const lineBreak = description.indexOf("\n");
-        const firstLine =
-          lineBreak < 0 ? description : description.slice(0, lineBreak).trim();
-
-        const hasSectionLabel =
-          lineBreak >= 0 &&
-          (firstLine === "Dietary requirements:" ||
-            firstLine === "Special requests:");
-
-        const label =
-          requirement.label ??
-          (hasSectionLabel
-            ? firstLine
-            : index === 0
-              ? "Party requirements:"
-              : "");
-
-        const value = hasSectionLabel
-          ? description.slice(lineBreak + 1).trim()
-          : description;
-
-        const safeValue = escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>");
-        const divider = index > 0 ? "border-top:1px solid #e3e7eb;" : "";
-
-        return `
-          <tr>
-            <td style="padding:12px 16px;${divider}text-align:left;vertical-align:top;font-size:14px;line-height:1.6;color:#172c38;overflow-wrap:anywhere;word-wrap:break-word;">
-              ${label ? `<div style="margin-bottom:4px;color:#596873;font-weight:400;">${escapeHtml(label)}</div>` : ""}
-              ${requirement.hasAllergies ? "<strong>[FOOD ALLERGY]</strong>" : ""}
-              ${safeValue}
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
-
-    requirementsHtml = `
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-        style="margin-top:16px;table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
-        ${requirementRows}
-      </table>
-    `;
+    requirementsHtml = renderPartyRequirementsTable(requirements);
   }
 
   // Finish the plain-text message with the contact instruction and signature.
   textLines.push(
     "",
     `View reservation: ${reservationLink}`,
+    ...(menuLink ? [`View menu: ${menuLink}`] : []),
     "",
     closing,
     "",
@@ -375,16 +360,13 @@ export function buildBookingConfirmationEmail(input) {
     "The Mountain Hut team",
   );
 
-  // A success check does not suit a cancellation, so it is shown only
-  // for confirmed or updated bookings.
-  const successCheckHtml = isCancellation
-    ? ""
-    : `
+  const statusIcon = isCancellation ? "booking-cancellation-mark" : "booking-success-check";
+  const statusIconHtml = `
               <table role="presentation" align="center" cellpadding="0" cellspacing="0"
                 style="margin:0 auto 16px;">
                 <tr>
                   <td align="center" valign="middle">
-                    <img src="cid:booking-success-check"
+                    <img src="cid:${statusIcon}"
                       width="60" height="60" alt=""
                       style="display:block;width:60px;height:60px;border:0;">
                   </td>
@@ -397,10 +379,10 @@ export function buildBookingConfirmationEmail(input) {
     ? ""
     : `
                 <tr>
-                  <th style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;font-weight:400;color:#596873;">
+                  <th style="padding:14px 18px;text-align:left;vertical-align:top;font-size:14px;font-weight:400;color:#596873;border-top:1px solid #e3e3de;">
                     Table allocation
                   </th>
-                  <td style="padding:14px 18px;vertical-align:top;font-size:14px;line-height:1.8;font-weight:500;overflow-wrap:anywhere;">
+                  <td style="padding:14px 18px;vertical-align:top;font-size:14px;line-height:1.8;font-weight:500;overflow-wrap:anywhere;border-top:1px solid #e3e3de;">
                     <ul style="list-style:none;margin:0;padding:0;">
                       ${allocationRows}
                     </ul>
@@ -417,7 +399,7 @@ export function buildBookingConfirmationEmail(input) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Your booking is ${action}</title>
+  <title>${escapeHtml(title)}</title>
 </head>
 <body style="margin:0;padding:0;background:#f7f8fa;color:#172c38;font-family:Arial,Helvetica,sans-serif;">
   <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
@@ -438,9 +420,9 @@ export function buildBookingConfirmationEmail(input) {
               <p style="margin:0 0 20px;color:#172c38;font-size:12px;font-weight:400;letter-spacing:3px;">
                 MOUNTAIN HUT
               </p>
-${successCheckHtml}
+${statusIconHtml}
               <h1 style="margin:0;color:#172c38;font-size:28px;line-height:1.25;font-weight:600;">
-                Your booking is ${action}
+                ${escapeHtml(title)}
               </h1>
             </td>
           </tr>
@@ -470,12 +452,21 @@ ${allocationHtml}
                   <td bgcolor="#c6531b"
                     style="background-color:#c6531b;border-radius:999px;">
                     <a href="${escapeHtml(reservationLink)}"
-                      style="display:inline-block;padding:10px 22px;border-radius:999px;color:#ffffff;font-size:15px;font-weight:400;text-decoration:none;">
+                      style="display:inline-block;padding:10px 22px;border-radius:999px;color:#ffffff;font-weight:400;text-decoration:none;font-size:15px;line-height:20px;text-align:center;vertical-align:middle;">
                       View reservation
                     </a>
                   </td>
                 </tr>
               </table>
+
+              ${menuLink ? `
+                <p style="margin:12px 0 0;text-align:center;">
+                  <a href="${escapeHtml(menuLink)}"
+                    style="color:#c6531b;font-size:15px;font-weight:400;">
+                    View menu
+                  </a>
+                </p>
+              ` : ""}
 
               <p style="margin:24px 0;color:#596873;font-size:14px;">
                 ${escapeHtml(closing)}
@@ -505,8 +496,89 @@ ${allocationHtml}
   // Sending the email is handled separately by the email service.
   return {
     to: hiker.email.trim(),
-    subject: `Booking ${action} ${reference} - ${mealSlot.name.trim()}, ${date}`,
+    subject: `${subjectPrefix} ${reference} - ${mealSlot.name.trim()}, ${date}`,
     html,
     text: textLines.join("\n"),
   };
+}
+
+/**
+ * @param {string} [saved]
+ * @returns {PartyRequirement[]}
+ */
+export function dietaryRequirementsForEmail(saved = "") {
+  if (!saved) return [];
+
+  try {
+    const entries = JSON.parse(saved);
+    if (
+      Array.isArray(entries) &&
+      entries.every(
+        (entry) =>
+          typeof entry?.description === "string" &&
+          typeof entry?.hasAllergies === "boolean",
+      )
+    ) {
+      return entries.map(({ description, hasAllergies }, index) => ({
+        description,
+        hasAllergies,
+        label: `Dietary requirement · Guest ${index + 1}`,
+      }));
+    }
+  } catch {
+    // Fall back to the stored text if the list cannot be parsed.
+  }
+
+  return [{ hasAllergies: false, description: `Dietary requirements:\n${saved}` }];
+}
+
+/** @param {PartyRequirement[]} requirements */
+export function renderPartyRequirementsTable(requirements) {
+  if (requirements.length === 0) return "";
+
+  const requirementRows = requirements
+    .map((requirement, index) => {
+      const description = requirement.description.trim();
+      const lineBreak = description.indexOf("\n");
+      const firstLine =
+        lineBreak < 0 ? description : description.slice(0, lineBreak).trim();
+
+      const hasSectionLabel =
+        lineBreak >= 0 &&
+        (firstLine === "Dietary requirements:" ||
+          firstLine === "Special requests:");
+
+      const label =
+        requirement.label ??
+        (hasSectionLabel
+          ? firstLine
+          : index === 0
+            ? "Party requirements:"
+            : "");
+
+      const value = hasSectionLabel
+        ? description.slice(lineBreak + 1).trim()
+        : description;
+
+      const safeValue = escapeHtml(value).replace(/\r\n|\r|\n/g, "<br>");
+      const divider = index > 0 ? "border-top:1px solid #e3e7eb;" : "";
+
+      return `
+        <tr>
+          <td style="padding:12px 16px;${divider}text-align:left;vertical-align:top;font-size:14px;line-height:1.6;color:#172c38;overflow-wrap:anywhere;word-wrap:break-word;">
+            ${label ? `<div style="margin-bottom:4px;color:#596873;font-weight:400;">${escapeHtml(label)}</div>` : ""}
+            ${requirement.hasAllergies ? "<strong>[FOOD ALLERGY]</strong>" : ""}
+            ${safeValue}
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+      style="margin-top:16px;table-layout:fixed;background:#ffffff;border:1px solid #dce2e7;border-radius:12px;border-spacing:0;">
+      ${requirementRows}
+    </table>
+  `;
 }
