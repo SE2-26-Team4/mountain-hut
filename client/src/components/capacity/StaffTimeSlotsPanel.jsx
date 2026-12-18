@@ -313,17 +313,6 @@ export default function StaffTimeSlotsPanel({
                   Edit slot
                 </button>
                 */}
-                {slot.isActive && onCloseSlot && (
-                  <button
-                    type="button"
-                    className="btn btn-outline-danger"
-                    aria-haspopup="dialog"
-                    aria-label={`Close slot ${slot.name}, ${slot.startTime}–${slot.endTime}`}
-                    onClick={() => onCloseSlot(slot)}
-                  >
-                    Close slot
-                  </button>
-                )}
                 {(canEditMenu(slot) || hasMenu(slot)) && (
                   <button
                     id={`edit-menu-${slot.id}`}
@@ -336,6 +325,17 @@ export default function StaffTimeSlotsPanel({
                         ? "Edit menu"
                         : "Add menu"
                       : "View menu"}
+                  </button>
+                )}
+                {slot.isActive && onCloseSlot && (
+                  <button
+                    type="button"
+                    className="cap-outline"
+                    aria-haspopup="dialog"
+                    aria-label={`Close slot ${slot.name}, ${slot.startTime}–${slot.endTime}`}
+                    onClick={() => onCloseSlot(slot)}
+                  >
+                    Close slot
                   </button>
                 )}
               </Col>
