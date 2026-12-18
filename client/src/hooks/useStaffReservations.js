@@ -27,6 +27,7 @@ function todayAtTheHut() {
  *   initialDate?: string,
  *   initialSlotId?: string,
  *   initialStatus?: string,
+ *   notificationIds?: ReadonlySet<number>,
  * }} [options]
  */
 export default function useStaffReservations({
@@ -34,12 +35,15 @@ export default function useStaffReservations({
   initialDate,
   initialSlotId = "",
   initialStatus = "",
+  notificationIds,
 } = {}) {
   const [bookingDate, setBookingDate] = useState(
     () => initialDate ?? todayAtTheHut(),
   );
   const [slotId, setSlotId] = useState(initialSlotId);
   const [status, setStatus] = useState(initialStatus);
+  const [emailFilter, setEmailFilter] = useState("");
+  const [phoneFilter, setPhoneFilter] = useState("");
   const [sortBy, setSortBy] = useState("meal-time");
   const [reservations, setReservations] = useState(
     /** @type {Reservation[]} */ ([]),
@@ -155,7 +159,10 @@ export default function useStaffReservations({
     (booking) =>
       (!slotId || String(booking.slotId) === slotId) &&
       (!selectedHiker || booking.hikerId === selectedHiker.id) &&
-      (!status || booking.status === status),
+      (!status || booking.status === status) &&
+      (!notificationIds || notificationIds.has(booking.id)) &&
+      (!emailFilter || Boolean(booking.hikerEmail?.trim()) === (emailFilter === "available")) &&
+      (!phoneFilter || Boolean(booking.hikerPhone?.trim()) === (phoneFilter === "available")),
   );
 
   if (sortBy === "hiker") {
@@ -182,6 +189,10 @@ export default function useStaffReservations({
       sortBy,
       onStatusChange: setStatus,
       onSortChange: setSortBy,
+      emailFilter,
+      phoneFilter,
+      onEmailChange: setEmailFilter,
+      onPhoneChange: setPhoneFilter,
       hikerPicker: {
         selectedHiker,
         searchResults,
