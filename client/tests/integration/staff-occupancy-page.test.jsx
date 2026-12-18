@@ -392,8 +392,16 @@ it.each([true, false])(
     const dialog = within(screen.getByRole("dialog", { name: "Close meal slot?" }));
 
     if (hasConfirmed) {
-      expect(await dialog.findByText("Anna Rossi")).toBeTruthy();
-      expect(dialog.getByText("anna@example.com")).toBeTruthy();
+      const link = await dialog.findByRole("link", {
+        name: "Click here to open all confirmed reservations for this meal slot in a new tab",
+      });
+      expect(link.textContent.trim()).toBe("Click here");
+      expect(link.getAttribute("href")).toBe(
+        `/staff/reservations?bookingDate=${date}&slotId=${slot.id}&status=confirmed`,
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(dialog.getByText("1 reservation with an email address can be notified.")).toBeTruthy();
+      expect(dialog.queryByText("View affected reservations (1)")).toBeNull();
       expect(dialog.getByText("1 confirmed reservation will be cancelled.")).toBeTruthy();
     } else {
       expect(await dialog.findByText("No confirmed reservations will be cancelled.")).toBeTruthy();
