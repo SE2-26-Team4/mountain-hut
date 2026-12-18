@@ -136,6 +136,7 @@ export default function CancelBookingModal({
         <Button
           type="button"
           variant="outline-secondary"
+          className={isStaff ? "cap-outline mh-staff-modal-action" : undefined}
           onClick={handleHide}
           disabled={isCancelling}
         >
@@ -144,6 +145,7 @@ export default function CancelBookingModal({
         <Button
           type="button"
           variant="danger"
+          className={isStaff ? "cap-primary mh-staff-modal-action mh-staff-modal-danger" : undefined}
           onClick={onConfirm}
           disabled={isCancelling || !booking || !onConfirm}
         >
