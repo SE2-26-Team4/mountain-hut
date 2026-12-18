@@ -1,4 +1,5 @@
 import { Alert, Table } from "react-bootstrap";
+import { exportReservationsCsv } from "../../utils/reservations-csv.js";
 
 import { getBookingStatus } from "../../utils/booking-status.js";
 
@@ -30,18 +31,25 @@ export default function ReservationResults({
       {error && <Alert variant="danger">{error}</Alert>}
       {bookingDate && !isLoading && !error && (
         <>
-          <p
-            className={
-              reservations.length === 0
-                ? "staff-search-feedback"
-                : "staff-search-feedback staff-reservation-count"
-            }
-            role="status"
-          >
-            {reservations.length === 0
-              ? "No reservations match the selected filters. Try changing a filter."
-              : `${reservations.length} ${reservations.length === 1 ? "reservation" : "reservations"}`}
-          </p>
+          <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <p
+              className={
+                reservations.length === 0
+                  ? "staff-search-feedback"
+                  : "staff-search-feedback staff-reservation-count"
+              }
+              role="status"
+            >
+              {reservations.length === 0
+                ? "No reservations match the selected filters. Try changing a filter."
+                : `${reservations.length} ${reservations.length === 1 ? "reservation" : "reservations"}`}
+            </p>
+            {reservations.length > 0 && (
+              <button type="button" className="cap-outline" onClick={() => exportReservationsCsv(reservations, bookingDate)}>
+                Export filtered CSV
+              </button>
+            )}
+          </div>
           {reservations.length > 0 && (
             <div className="staff-reservation-table-frame">
               <Table
