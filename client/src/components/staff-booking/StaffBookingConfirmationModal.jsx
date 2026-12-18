@@ -111,14 +111,11 @@ export default function StaffBookingConfirmationModal({
           </button>
         )}
 
-        <dl className="text-start border rounded p-3 mt-3 mb-0">
+        <dl className="mh-reservation-summary text-start mt-3 mb-0">
           {details.map(([label, value]) => (
-            <div
-              key={label}
-              className="d-flex justify-content-between gap-3 py-1"
-            >
-              <dt className="text-body-secondary fw-normal">{label}</dt>
-              <dd className="text-end mb-0">{value}</dd>
+            <div key={label} className="mh-reservation-detail">
+              <dt>{label}</dt>
+              <dd>{value}</dd>
             </div>
           ))}
         </dl>
