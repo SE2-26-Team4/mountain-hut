@@ -32,7 +32,9 @@ export default function StaffBookingConfirmationModal({
   if (!reservation) return null;
 
   const confirmationMessage = reservation.emailSent
-    ? "The email provider accepted the confirmation email."
+    ? reservation.emailRecipient
+      ? `The confirmation email was sent successfully to ${reservation.emailRecipient}.`
+      : "The confirmation email was sent successfully."
     : reservation.emailRecipient
       ? "The confirmation email could not be sent."
       : "No email address is available for this reservation.";
@@ -83,7 +85,7 @@ export default function StaffBookingConfirmationModal({
           <p className="fw-semibold mb-2">{reservation.hikerName}</p>
         )}
 
-        {reservation.emailRecipient && (
+        {reservation.emailRecipient && (updated || !reservation.emailSent) && (
           <p className="text-body-secondary mb-2">
             {reservation.emailRecipient}
           </p>
