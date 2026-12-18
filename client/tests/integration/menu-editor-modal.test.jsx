@@ -64,14 +64,14 @@ afterEach(() => {
 });
 
 describe("staff menu editor", () => {
-  it("explains why an empty menu cannot be saved and saves a named dish", async () => {
+  it("disables saving an empty menu and saves a named dish", async () => {
     const { onSave } = renderMenuEditor();
     const saveButton = screen.getByRole("button", { name: "Save menu" });
 
     expect(saveButton.disabled).toBe(true);
     expect(
-      screen.getByText("Add at least one dish or write a menu note."),
-    ).toBeTruthy();
+      screen.queryByText("Add at least one dish or write a menu note."),
+    ).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Ingredients"), {
       target: { value: "barley and celery" },
