@@ -35,7 +35,7 @@ function StaffLogin() {
   );
 }
 
-function openPage(user, isLoading = false) {
+function openPage(user, isLoading = false, path = "/staff/reservations") {
   const handleLogout = vi.fn().mockResolvedValue(undefined);
   const handleSessionExpired = vi.fn();
   vi.mocked(useAuth).mockReturnValue({
@@ -46,7 +46,7 @@ function openPage(user, isLoading = false) {
   });
 
   render(
-    <MemoryRouter initialEntries={["/staff/reservations"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/staff/reservations" element={<StaffReservationsPage />} />
         <Route path="/staff/login" element={<StaffLogin />} />
@@ -113,4 +113,31 @@ it("lets the auth state end a session that the reservations API refuses", () => 
   );
 
   expect(handleSessionExpired).toHaveBeenCalledTimes(1);
+});
+
+const confirmedSlotView = "/staff/reservations?bookingDate=2026-12-25&slotId=2&status=confirmed";
+const cancelledSlotView = "/staff/reservations?bookingDate=2026-12-25&slotId=2&status=cancelled";
+
+it.each([
+  [confirmedSlotView, "Affected reservations", "Only reservations affected by the selected meal slot action are shown."],
+  [`${cancelledSlotView}#notification-bookings=12&notification-outcome=failed`, "Reservations with failed notifications", "Only reservations linked to this notification result are shown."],
+  [`${confirmedSlotView}#notification-bookings=13&notification-outcome=skipped`, "Reservations without email", "Only reservations linked to this notification result are shown."],
+  [`${confirmedSlotView}#notification-bookings=13`, "Reservations requiring follow-up", "Only reservations linked to this notification result are shown."],
+])("shows the contextual title and one return link for %s", (path, title, explanation) => {
+  openPage({ role: "warden" }, false, path);
+
+  const heading = screen.getByRole("heading", { name: title });
+  const links = screen.getAllByRole("link", { name: "View all reservations" });
+
+  expect(links).toHaveLength(1);
+  expect(links[0].getAttribute("href")).toBe("/staff/reservations");
+  expect(links[0].closest("p").textContent).toContain(explanation);
+  expect(heading.parentElement.nextElementSibling).toBe(links[0].closest("p"));
+});
+
+it("omits the return link on the regular reservations page", () => {
+  openPage({ role: "warden" });
+
+  expect(screen.getByRole("heading", { name: "Reservations" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "View all reservations" })).toBeNull();
 });
