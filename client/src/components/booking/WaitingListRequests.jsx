@@ -58,12 +58,13 @@ export default function WaitingListRequests({ data, showRequests, dateFilter, so
   /**
    * @param {import("../../models/models.js").WaitingListRequestDTO} entry
    * @param {"accept" | "withdraw"} action
+   * @param {number} currentTime
    */
-  async function submit(entry, action) {
+  async function submit(entry, action, currentTime) {
     if (activeRequest.current) return;
     if (entry.status === "offered" && entry.offer &&
-        Date.parse(entry.offer.acceptanceDeadline) <= Date.now()) {
-      setNow(Date.now());
+        Date.parse(entry.offer.acceptanceDeadline) <= currentTime) {
+      setNow(currentTime);
       reloadWaitingList();
       return;
     }
@@ -125,8 +126,8 @@ export default function WaitingListRequests({ data, showRequests, dateFilter, so
         entry={entry}
         pending={pending}
         countdown={countdown}
-        onAccept={() => void submit(entry, "accept")}
-        onWithdraw={() => void submit(entry, "withdraw")}
+        onAccept={() => void submit(entry, "accept", Date.now())}
+        onWithdraw={() => void submit(entry, "withdraw", Date.now())}
       />
     );
   }
