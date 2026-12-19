@@ -679,6 +679,30 @@ describe("waiting list in my bookings", () => {
     expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull();
   });
 
+  it("keeps the accepted meal details visible when the bookings refresh fails", async () => {
+    const savedBooking = {
+      id: booking.id,
+      status: booking.status,
+      bookingDate: booking.bookingDate,
+      slotId: booking.slotId,
+      partySize: booking.partySize,
+      dietaryRequirements: booking.dietaryRequirements,
+      specialRequests: booking.specialRequests,
+    };
+    getMyBookings.mockResolvedValueOnce([]).mockRejectedValue(new Error("Bookings unavailable."));
+    getWaitingListRequests.mockResolvedValueOnce([offered]).mockResolvedValue([]);
+    acceptWaitingListOffer.mockResolvedValue({ booking: savedBooking, emailSent: true });
+
+    renderBookings(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Accept offer" }));
+
+    const upcoming = await screen.findByRole("region", { name: "Upcoming bookings" });
+    await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+    expect(within(upcoming).getByText("Lunch")).toBeTruthy();
+    expect(within(upcoming).getByText("12:00 - 13:00")).toBeTruthy();
+    expect(within(upcoming).queryByText("Meal details unavailable")).toBeNull();
+  });
+
   it("shows expiry feedback when acceptance returns a conflict", async () => {
     const expired = { ...request, status: "expired" };
     const message = "The deadline to accept this offer has passed.";
