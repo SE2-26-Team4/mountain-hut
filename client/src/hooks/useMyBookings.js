@@ -85,6 +85,8 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
   const [waitingListError, setWaitingListError] = useState('');
   const [waitingListAttempt, setWaitingListAttempt] = useState(0);
   const [waitingListLoaded, setWaitingListLoaded] = useState(false);
+  const waitingListController = useRef(/** @type {AbortController | null} */ (null));
+  const waitingListUpdating = useRef(false);
 
   const reloadWaitingList = useCallback(() => {
     setWaitingListError('');
@@ -94,23 +96,52 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
   useEffect(() => {
     if (!includeWaitingList || hikerId === undefined) return;
 
-    const controller = new AbortController();
-    getWaitingListRequests(controller.signal)
-      .then((requests) => {
-        if (!controller.signal.aborted) setWaitingList(requests);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setWaitingListError(
-            error instanceof Error ? error.message : 'Could not load your waiting list.',
-          );
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setWaitingListLoaded(true);
-      });
+    let inFlight = false;
+    let controller = /** @type {AbortController | null} */ (null);
 
-    return () => controller.abort();
+    const loadWaitingList = () => {
+      if (inFlight || waitingListUpdating.current) return;
+
+      inFlight = true;
+      const requestController = new AbortController();
+      controller = requestController;
+      waitingListController.current = requestController;
+
+      getWaitingListRequests(requestController.signal)
+        .then((requests) => {
+          if (!requestController.signal.aborted) {
+            setWaitingList(requests);
+            setWaitingListError('');
+          }
+        })
+        .catch((error) => {
+          if (!requestController.signal.aborted) {
+            setWaitingListError(
+              error instanceof Error ? error.message : 'Could not load your waiting list.',
+            );
+          }
+        })
+        .finally(() => {
+          inFlight = false;
+          if (waitingListController.current === requestController) {
+            waitingListController.current = null;
+          }
+          if (!requestController.signal.aborted) setWaitingListLoaded(true);
+        });
+    };
+
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') loadWaitingList();
+    };
+
+    loadWaitingList();
+    const interval = window.setInterval(refreshIfVisible, 60_000);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    return () => {
+      controller?.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+    };
   }, [hikerId, includeWaitingList, waitingListAttempt]);
 
   // Reload in the background, keeping the current list on screen.
@@ -172,6 +203,8 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
    * @param {"accept" | "withdraw"} action
    */
   const updateWaitingList = async (id, action) => {
+    waitingListUpdating.current = true;
+    waitingListController.current?.abort();
     try {
       if (action === 'accept') {
         const request = waitingList.find((entry) => entry.id === id);
@@ -203,6 +236,7 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
       }
       throw error;
     } finally {
+      waitingListUpdating.current = false;
       reloadWaitingList();
     }
   };
