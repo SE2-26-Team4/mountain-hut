@@ -3,6 +3,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -24,6 +25,7 @@ import MyBookingsList from "../../src/components/booking/MyBookingsList.jsx";
 import CopyWeekModal from "../../src/components/capacity/CopyWeekModal.jsx";
 import ScheduleCopyHistoryModal from "../../src/components/capacity/ScheduleCopyHistoryModal.jsx";
 import BookingAPI from "../../src/API/booking-api.js";
+import useMyBookings from "../../src/hooks/useMyBookings.js";
 
 vi.mock("../../src/API/my-bookings-api.js", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -652,6 +654,52 @@ describe("waiting list in my bookings", () => {
     expect(getWaitingListRequests).toHaveBeenCalledTimes(3);
   });
 
+  it("ignores an aborted refresh failure without losing the replacement request", async () => {
+    let rejectOldRequest;
+    let resolveReplacement;
+    let resolveWithdrawal;
+    const withdrawn = { ...request, status: "cancelled" };
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectOldRequest = reject; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveReplacement = resolve; }))
+      .mockResolvedValue([withdrawn]);
+    withdrawWaitingListRequest.mockImplementation(
+      () => new Promise((resolve) => { resolveWithdrawal = resolve; }),
+    );
+
+    const { result } = renderHook(() => useMyBookings(11, true));
+    const oldSignal = getWaitingListRequests.mock.calls[0][0];
+    act(() => result.current.reloadWaitingList());
+    const replacementSignal = getWaitingListRequests.mock.calls[1][0];
+    expect(oldSignal.aborted).toBe(true);
+
+    await act(async () => rejectOldRequest(new Error("Request cancelled.")));
+    expect(result.current.waitingListError).toBe("");
+    expect(result.current.waitingListLoaded).toBe(false);
+
+    let update;
+    act(() => { update = result.current.updateWaitingList(request.id, "withdraw"); });
+    expect(replacementSignal.aborted).toBe(true);
+    await act(async () => resolveReplacement([offered]));
+    expect(result.current.waitingList).toEqual([]);
+
+    await act(async () => {
+      resolveWithdrawal(withdrawn);
+      await update;
+    });
+    expect(result.current.waitingList).toEqual([withdrawn]);
+  });
+
+  it("reports a non-Error failure when refreshing the waiting list", async () => {
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests.mockRejectedValue("network failure");
+
+    renderBookings(true);
+
+    expect(await screen.findByText("Could not load your waiting list.")).toBeTruthy();
+  });
+
   it("opens only the linked waiting list request and keeps its offer actionable", async () => {
     getMyBookings.mockResolvedValue([booking]);
     getWaitingListRequests.mockResolvedValue([
@@ -786,6 +834,22 @@ describe("waiting list in my bookings", () => {
     expect(within(upcoming).getByText("Lunch")).toBeTruthy();
     expect(within(upcoming).getByText("12:00 - 13:00")).toBeTruthy();
     expect(within(upcoming).queryByText("Meal details unavailable")).toBeNull();
+  });
+
+  it("replaces an existing booking with the accepted booking and preserves other bookings", async () => {
+    const otherBooking = { ...booking, id: 22 };
+    const acceptedBooking = { ...booking, partySize: 3 };
+    getMyBookings
+      .mockResolvedValueOnce([booking, otherBooking])
+      .mockImplementation(() => new Promise(() => {}));
+    getWaitingListRequests.mockResolvedValueOnce([offered]).mockResolvedValue([]);
+    acceptWaitingListOffer.mockResolvedValue({ booking: acceptedBooking, emailSent: true });
+
+    const { result } = renderHook(() => useMyBookings(11, true));
+    await waitFor(() => expect(result.current.waitingList).toEqual([offered]));
+    await act(async () => result.current.updateWaitingList(request.id, "accept"));
+
+    expect(result.current.bookings).toEqual([otherBooking, acceptedBooking]);
   });
 
   it("shows expiry feedback when acceptance returns a conflict", async () => {
