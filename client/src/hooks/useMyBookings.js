@@ -174,10 +174,16 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
   const updateWaitingList = async (id, action) => {
     try {
       if (action === 'accept') {
+        const request = waitingList.find((entry) => entry.id === id);
         const { booking, emailSent } = await acceptWaitingListOffer(id);
         setBookings((current) => [
           ...current.filter((item) => item.id !== booking.id),
-          booking,
+          {
+            ...booking,
+            slotName: booking.slotName ?? request?.slotName,
+            slotStartTime: booking.slotStartTime ?? request?.slotStartTime,
+            slotEndTime: booking.slotEndTime ?? request?.slotEndTime,
+          },
         ]);
         setWaitingList((current) => current.filter((entry) => entry.id !== id));
         refresh();
