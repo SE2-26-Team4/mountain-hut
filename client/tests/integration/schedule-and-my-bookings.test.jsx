@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -35,6 +36,7 @@ vi.mock("../../src/API/my-bookings-api.js", async (importOriginal) => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.resetAllMocks();
 });
@@ -566,6 +568,89 @@ describe("waiting list in my bookings", () => {
     status: "offered",
     offer: { acceptanceDeadline: "2092-12-08T10:00:00Z", allocations: [] },
   };
+
+  it("refreshes offers while visible and when returning to the page", async () => {
+    vi.useFakeTimers();
+    let visibility = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests.mockResolvedValueOnce([request]).mockResolvedValue([offered]);
+
+    await act(async () => renderBookings(true));
+    expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull();
+
+    visibility = "hidden";
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(getWaitingListRequests).toHaveBeenCalledTimes(1);
+
+    visibility = "visible";
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy();
+    expect(getWaitingListRequests).toHaveBeenCalledTimes(2);
+
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(getWaitingListRequests).toHaveBeenCalledTimes(3);
+
+    cleanup();
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(getWaitingListRequests).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports a failed background refresh and clears the error after recovery", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests
+      .mockResolvedValueOnce([request])
+      .mockRejectedValueOnce(new Error("Waiting list unavailable."))
+      .mockResolvedValue([offered]);
+
+    await act(async () => renderBookings(true));
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.getByText("Waiting list unavailable.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Withdraw" })).toBeTruthy();
+
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(screen.queryByText("Waiting list unavailable.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy();
+  });
+
+  it("does not overlap refreshes or apply a stale response during withdrawal", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    let resolveRefresh;
+    let resolveWithdrawal;
+    const withdrawn = { ...request, status: "cancelled" };
+    getMyBookings.mockResolvedValue([]);
+    getWaitingListRequests
+      .mockResolvedValueOnce([request])
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }))
+      .mockResolvedValue([withdrawn]);
+    withdrawWaitingListRequest.mockImplementation(
+      () => new Promise((resolve) => { resolveWithdrawal = resolve; }),
+    );
+
+    await act(async () => renderBookings(true));
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    expect(getWaitingListRequests).toHaveBeenCalledTimes(2);
+    const signal = getWaitingListRequests.mock.calls[1][0];
+
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      resolveRefresh([offered]);
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(getWaitingListRequests).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Accept offer" })).toBeNull();
+
+    await act(async () => resolveWithdrawal(withdrawn));
+    expect(screen.getByText("Request closed")).toBeTruthy();
+    expect(getWaitingListRequests).toHaveBeenCalledTimes(3);
+  });
 
   it("opens only the linked waiting list request and keeps its offer actionable", async () => {
     getMyBookings.mockResolvedValue([booking]);
