@@ -44,6 +44,7 @@ import {
   createWaitingListRequest,
   listActiveWaitingListHolds,
   listWaitingListRequests,
+  listWaitingListSlots,
   withdrawWaitingListRequest,
 } from "../../dao/waiting-list-dao.js";
 import {
@@ -235,6 +236,13 @@ describe("waiting-list persistence", () => {
   });
 
   it("rejects joining while sufficient seats remain available", async () => {
+    // The request left by the previous test would otherwise take the free
+    // seat before the new request is checked.
+    await runAsync(
+      `UPDATE waiting_list_requests SET status = 'cancelled'
+       WHERE slot_id = ? AND status = 'waiting'`,
+      [slotId],
+    );
     await runAsync(
       `UPDATE booking_table_allocations SET seats_reserved = 1
        WHERE booking_id = ?`,
@@ -631,6 +639,68 @@ describe("waiting-list offers", () => {
     });
   });
 
+  // [REQUIREMENT] MH-01: A hiker can reserve a seat up to 2 hours before the due time.
+  it("closes the waiting list two hours before the meal starts", async () => {
+    await assignTables(4);
+    await book(4);
+    const hikerId = await addHiker("Late");
+    const join = () =>
+      joinWaitingList({
+        hikerId,
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize: 2,
+      });
+
+    // The meal starts at 10:00 UTC, so the booking window closes at 08:00.
+    for (const lateTime of [
+      "2097-06-17T08:00:00.001Z",
+      "2097-06-17T10:00:00.000Z",
+    ]) {
+      vi.setSystemTime(new Date(lateTime));
+      await expect(join()).rejects.toMatchObject({
+        code: "BOOKING_TOO_LATE",
+        message: "The waiting list closes two hours before the meal service starts.",
+      });
+    }
+    expect(await listWaitingListRequests(hikerId)).toEqual([]);
+
+    vi.setSystemTime(new Date("2097-06-17T08:00:00.000Z"));
+    await expect(join()).resolves.toMatchObject({ status: "waiting" });
+  });
+
+  // [REQUIREMENT] MH-16: Offers go to requests that match the seats available.
+  it("refuses a party larger than all the active seats of the meal service", async () => {
+    await assignTables(4, 2);
+    tables.push(
+      await createDiningTable({
+        name: `Inactive offer table ${randomUUID()}`,
+        seatCount: 3,
+        isActive: false,
+      }),
+    );
+    await setMealSlotTables(
+      slot.id,
+      tables.map((table) => table.id),
+    );
+    await book(6);
+    const join = async (partySize) =>
+      joinWaitingList({
+        hikerId: await addHiker("Large"),
+        bookingDate: offerDate,
+        slotId: slot.id,
+        partySize,
+      });
+
+    // The inactive table does not count, so the slot has six seats.
+    await expect(join(7)).rejects.toMatchObject({
+      code: "NO_AVAILABILITY",
+      message:
+        "This meal service does not have enough seats for this party, even if all of them become free.",
+    });
+    await expect(join(6)).resolves.toMatchObject({ status: "waiting" });
+  });
+
   it("assigns the same seats only once to concurrent offers and bookings", async () => {
     await assignTables(4);
     const booking = await book(4);
@@ -812,6 +882,48 @@ describe("waiting-list offers", () => {
     ]);
     expect(emailMocks.send).toHaveBeenCalledTimes(2);
     expect(emailMocks.send.mock.calls[1][0].to).toBe(Piter.hikerEmail);
+  });
+
+  it("offers the seats to the next request when an offer and a withdrawal run together", async () => {
+    await assignTables(4);
+    const { Mary, Piter } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+
+    // Mary withdraws while her request is processed: whichever comes first,
+    // her seats must end up with Piter.
+    const [withdrawn] = await Promise.all([
+      withdrawFromWaitingList(Mary.hikerId, Mary.id),
+      offer(),
+    ]);
+
+    expect(withdrawn).toMatchObject({ status: "cancelled", allocations: [] });
+    expect(await statusOf(Piter)).toBe("offered");
+    expect(await holds()).toEqual([
+      { tableId: tables[0].id, seatsReserved: 4 },
+    ]);
+  });
+
+  it("keeps a slot with active waiting-list requests on its date", async () => {
+    await assignTables(4);
+    const { Mary, Piter } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+    await offer();
+    const move = () =>
+      updateMealSlot(slot.id, { ...slot, slotDate: "2097-06-18" });
+    const conflict = {
+      code: "CAPACITY_CONFLICT",
+      message:
+        "This meal slot has active waiting-list requests and cannot move to another date.",
+    };
+
+    // Mary's seats are no longer held, but her offer has not been processed
+    // yet, and Piter is still waiting.
+    vi.setSystemTime(Date.parse(sixHoursLater));
+    await expect(move()).rejects.toMatchObject(conflict);
+
+    await withdrawWaitingListRequest(Mary.hikerId, Mary.id);
+    await expect(move()).rejects.toMatchObject(conflict);
+
+    await withdrawWaitingListRequest(Piter.hikerId, Piter.id);
+    await expect(move()).resolves.toMatchObject({ slotDate: "2097-06-18" });
   });
 
   describe("acceptance", () => {
@@ -1043,6 +1155,32 @@ describe("waiting-list offers", () => {
       expect(await confirmedBookings()).toMatchObject([
         { hikerId: Anna.hikerId },
       ]);
+    });
+
+    it("closes the requests of an inactive slot when the meal starts", async () => {
+      await assignTables(4);
+      const { Mary, Piter } = await queueAndFreeSeats({ Mary: 4, Piter: 4 });
+      await offer();
+
+      // Staff deactivate the slot once Mary's seats are no longer held, before
+      // her offer is processed.
+      vi.setSystemTime(Date.parse(sixHoursLater));
+      await updateMealSlot(slot.id, { ...slot, isActive: false });
+      expect(await listWaitingListSlots()).toContainEqual({
+        bookingDate: offerDate,
+        slotId: slot.id,
+      });
+
+      // The offer expires, but the inactive slot makes no new offer.
+      clearInterval(await startWaitingListProcessing());
+      expect(await statusOf(Mary)).toBe("expired");
+      expect(await statusOf(Piter)).toBe("waiting");
+      expect(await countHolds()).toBe(0);
+
+      vi.setSystemTime(new Date("2097-06-17T10:00:00Z"));
+      clearInterval(await startWaitingListProcessing());
+      expect(await statusOf(Piter)).toBe("cancelled");
+      expect(emailMocks.send).not.toHaveBeenCalled();
     });
 
     it("ignores a slot that no longer exists", async () => {

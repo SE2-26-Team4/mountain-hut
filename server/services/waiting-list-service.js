@@ -20,8 +20,9 @@ import { buildWaitingListOfferEmail } from "./waiting-list-offer-content.js";
  * @typedef {import('../models/models.js').BookingDTO} BookingDTO
  */
 
-// Deadlines are also checked when seats are booked or an offer is accepted, so
-// this only delays the offer to the next hiker.
+// A slot is also processed before its seats are booked or requested, so lapsed
+// offers cannot leak seats: this interval only delays the next notification
+// when nobody books in the meantime.
 const PROCESSING_INTERVAL_MS = 60 * 1000;
 
 /**
@@ -60,6 +61,9 @@ export async function joinWaitingList({
     dietaryRequirements,
     specialRequests,
   );
+
+  // Seats of a lapsed offer belong to the requests already waiting.
+  await processWaitingListBeforeBooking(bookingDate, slotId);
 
   const availability = await getMealSlotAvailability(bookingDate, slotId);
   if (!availability) {
@@ -112,24 +116,24 @@ export function withdrawFromWaitingList(hikerId, requestId) {
 }
 
 /**
- * Withdraws an owner's active request, then reprocesses its slot if an offer
- * hold was released. Processing errors cannot undo the committed withdrawal.
+ * Withdraws an owner's active request, then reprocesses its slot.
+ * Processing errors cannot undo the committed withdrawal.
  *
  * @param {number} hikerId
  * @param {number} requestId
  * @returns {Promise<WaitingListRequest>}
  */
 async function withdrawAndProcessNextOffer(hikerId, requestId) {
-  const requests = await listWaitingListRequests(hikerId);
-  const existing = requests.find((request) => request.id === requestId);
   const withdrawn = await withdrawWaitingListRequest(hikerId, requestId);
 
-  if (existing?.status === "offered") {
-    await processWaitingListAfterCapacityChange(
-      withdrawn.bookingDate,
-      withdrawn.slotId,
-    );
-  }
+  // [REQUIREMENT] MH-16: A withdrawn offer releases its seats for the next request.
+  // The slot is processed after every withdrawal: an offer can be saved for
+  // the request just before it is withdrawn, and processing only acts on
+  // seats that are actually free.
+  await processWaitingListAfterCapacityChange(
+    withdrawn.bookingDate,
+    withdrawn.slotId,
+  );
 
   return withdrawn;
 }
@@ -153,7 +157,8 @@ export function acceptOffer(hikerId, requestId) {
  * Updates the waiting list of a meal slot: closes the lapsed requests, then
  * offers the free seats to the next ones. It can run at any time and as often
  * as needed, because it only acts on what has changed since the last run.
- * Both DAO operations ignore closed slots, even if closure occurs between them.
+ * Inactive slots receive no offers, even if closure occurs between the two
+ * DAO operations, but their requests still close when the meal starts.
  *
  * @param {string} bookingDate
  * @param {number} slotId
@@ -219,12 +224,40 @@ export async function processWaitingListAfterCapacityChange(
 }
 
 /**
+ * Offers the seats of lapsed offers to the next waiting requests before a
+ * booking or a new request reads the free seats of a meal slot. Otherwise,
+ * once an offer passes its deadline, its seats would look free to anyone
+ * until the periodic processing.
+ *
+ * Input of the wrong type is left to the booking validation; other unknown
+ * values match no slot. A processing failure does not stop the booking.
+ *
+ * @param {unknown} bookingDate
+ * @param {unknown} slotId
+ * @returns {Promise<void>}
+ */
+export async function processWaitingListBeforeBooking(bookingDate, slotId) {
+  if (typeof bookingDate !== "string" || typeof slotId !== "number") return;
+
+  // [REQUIREMENT] MH-16: In case of no acceptance within the deadline, a next person from the waiting list is retrieved.
+  try {
+    await processWaitingListSlot(bookingDate, slotId);
+  } catch (error) {
+    console.error(
+      `The waiting list for meal slot ${slotId} could not be processed before a booking:`,
+      error,
+    );
+  }
+}
+
+/**
  * Updates the waiting lists of all meal slots. Errors are logged instead of
- * thrown, so that one slot does not stop the others or the server.
+ * thrown, so that one slot does not stop the others or the server, and a
+ * committed capacity change is never reported as failed.
  *
  * @returns {Promise<void>}
  */
-async function processAllWaitingLists() {
+export async function processAllWaitingLists() {
   try {
     for (const { bookingDate, slotId } of await listWaitingListSlots()) {
       try {

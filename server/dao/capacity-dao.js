@@ -1235,7 +1235,8 @@ export async function updateMealSlot(
       }
     }
 
-    // A slot with any confirmed booking cannot move to another date.
+    // A slot with any confirmed booking or active waiting-list request cannot
+    // move to another date.
     if (dateChanged) {
       const confirmedBooking = await getAsync(
         `SELECT id
@@ -1248,6 +1249,25 @@ export async function updateMealSlot(
 
       if (confirmedBooking) {
         throw new CapacityConflictError();
+      }
+
+      // [REQUIREMENT] MH-16: Waiting-list requests keep the date and time chosen by the hiker.
+      // Requests left on the old date could neither receive an offer nor be
+      // closed when the meal starts.
+      const activeRequest = await getAsync(
+        `SELECT 1
+        FROM waiting_list_requests
+        WHERE slot_id = ?
+          AND status IN ('waiting', 'offered')
+        LIMIT 1`,
+        [slotId],
+      );
+
+      if (activeRequest) {
+        const error = new CapacityConflictError();
+        error.message =
+          "This meal slot has active waiting-list requests and cannot move to another date.";
+        throw error;
       }
     }
 

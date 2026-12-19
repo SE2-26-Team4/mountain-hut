@@ -32,6 +32,7 @@ import {
   getWaitingListRequests,
   joinWaitingList,
   processWaitingListAfterCapacityChange,
+  processWaitingListBeforeBooking,
   withdrawFromWaitingList,
 } from "../services/waiting-list-service.js";
 import {
@@ -173,6 +174,10 @@ const saveBooking = asyncRoute(async (req, res) => {
   };
 
   const previousBooking = isEdit ? await getBookingById(bookingId) : null;
+
+  // [REQUIREMENT] MH-16: Seats of an offer past its deadline go to the next waiting request first.
+  await processWaitingListBeforeBooking(bookingDate, slotId);
+
   const booking = isEdit
     ? await createBookingForHiker(bookingData, bookingId)
     : await createBookingForHiker(bookingData);
@@ -715,6 +720,9 @@ router.post(
       temporaryRecipient = email;
     }
 
+    // Seats of an offer past its deadline go to the next waiting request first.
+    await processWaitingListBeforeBooking(bookingDate, slotId);
+
     // The service validates the request; the DAO creates the hiker (if new)
     // and the booking in one transaction, reusing the availability checks
     // and table allocation.
@@ -775,6 +783,13 @@ router.put(
     }
 
     const previousBooking = await getBookingById(bookingId);
+
+    // Seats of an offer past its deadline go to the next waiting request first.
+    await processWaitingListBeforeBooking(
+      previousBooking?.bookingDate,
+      previousBooking?.slotId,
+    );
+
     const booking = await updateBookingByStaff(bookingId, req.body);
 
     if (previousBooking && bookingEditFreedSeats(previousBooking, booking)) {

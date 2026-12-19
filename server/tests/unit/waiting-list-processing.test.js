@@ -14,6 +14,7 @@ vi.mock("../../services/booking-confirmation-service.js", () => ({
 
 import {
   processWaitingListAfterCapacityChange,
+  processWaitingListBeforeBooking,
   processWaitingListSlot,
   startWaitingListProcessing,
 } from "../../services/waiting-list-service.js";
@@ -109,6 +110,28 @@ it("keeps an offer without an email address without trying to send it", async ()
   await expect(processWaitingListSlot(lunch.bookingDate, lunch.slotId))
     .resolves.toEqual([offer]);
   expect(mocks.sendBookingConfirmationEmail).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a missing date", undefined, lunch.slotId],
+  ["a slot ID sent as text", lunch.bookingDate, "1"],
+])("leaves %s to the booking validation", async (_input, bookingDate, slotId) => {
+  await expect(processWaitingListBeforeBooking(bookingDate, slotId))
+    .resolves.toBeUndefined();
+  expect(mocks.closeLapsedWaitingListRequests).not.toHaveBeenCalled();
+  expect(mocks.createWaitingListOffers).not.toHaveBeenCalled();
+});
+
+it("reports a waiting list error without stopping the booking", async () => {
+  const failure = new Error("Database unavailable");
+  mocks.closeLapsedWaitingListRequests.mockRejectedValueOnce(failure);
+
+  await expect(processWaitingListBeforeBooking(lunch.bookingDate, lunch.slotId))
+    .resolves.toBeUndefined();
+  expect(console.error).toHaveBeenCalledExactlyOnceWith(
+    "The waiting list for meal slot 1 could not be processed before a booking:",
+    failure,
+  );
 });
 
 it("reports a waiting list error without rejecting a committed capacity change", async () => {

@@ -1,5 +1,6 @@
 import { withTransaction } from "../db.js";
 import {
+  getBookingDeadline,
   getMealStartTimestamp,
   getWaitingListOfferDeadline,
 } from "../services/booking-time.js";
@@ -126,8 +127,8 @@ async function assertNoConfirmedBooking(
 }
 
 /**
- * Adds a request after rechecking ownership, duplicates, and slot capacity.
- * A joining request never allocates or holds seats.
+ * Adds a request after rechecking ownership, duplicates, the booking window
+ * and slot capacity. A joining request never allocates or holds seats.
  *
  * @param {{ hikerId: number, bookingDate: string, slotId: number,
  *   partySize: number, dietaryRequirements: string,
@@ -152,7 +153,7 @@ export async function createWaitingListRequest({
     }
 
     const slot = await queries.getAsync(
-      `SELECT id FROM meal_slots
+      `SELECT start_time AS startTime FROM meal_slots
        WHERE id = ? AND slot_date = ? AND is_active = 1`,
       [slotId, bookingDate],
     );
@@ -163,11 +164,46 @@ export async function createWaitingListRequest({
       );
     }
 
+    let joinDeadline;
+    try {
+      joinDeadline = getBookingDeadline(bookingDate, slot.startTime);
+    } catch {
+      throw new BookingError(
+        "INVALID_BOOKING",
+        "The selected meal time is not valid in the hut time zone.",
+      );
+    }
+
+    // [REQUIREMENT] MH-01: A hiker can reserve a seat up to 2 hours before the due time.
+    // A waiting-list request is a reservation put on hold, so it follows the same limit.
+    if (Date.now() > joinDeadline) {
+      throw new BookingError(
+        "BOOKING_TOO_LATE",
+        "The waiting list closes two hours before the meal service starts.",
+      );
+    }
+
     const tables = await readAvailableTables(queries, bookingDate, slotId);
     if (countAvailableSeats(tables) >= partySize) {
       throw new BookingError(
         "WAITING_LIST_NOT_NEEDED",
         "There are still enough seats available for this party.",
+      );
+    }
+
+    // [REQUIREMENT] MH-16: Offers go to requests that match the seats available.
+    // A party larger than all the active seats of the slot would never match.
+    const { totalSeats } = await queries.getAsync(
+      `SELECT COALESCE(SUM(t.seat_count), 0) AS totalSeats
+       FROM slot_tables AS st
+       JOIN dining_tables AS t ON t.id = st.table_id
+       WHERE st.slot_id = ? AND t.is_active = 1`,
+      [slotId],
+    );
+    if (partySize > totalSeats) {
+      throw new BookingError(
+        "NO_AVAILABILITY",
+        "This meal service does not have enough seats for this party, even if all of them become free.",
       );
     }
 
@@ -437,6 +473,8 @@ export async function acceptWaitingListOffer(hikerId, requestId) {
 
 /**
  * Lists the meal slots that still have waiting requests or pending offers.
+ * Inactive slots are included: their requests must still close when the meal
+ * starts, even though they receive no offers.
  *
  * @returns {Promise<{ bookingDate: string, slotId: number }[]>}
  */
@@ -446,7 +484,7 @@ export async function listWaitingListSlots() {
       `SELECT DISTINCT r.booking_date AS bookingDate, r.slot_id AS slotId
        FROM waiting_list_requests AS r
        JOIN meal_slots AS s ON s.id = r.slot_id AND s.slot_date = r.booking_date
-       WHERE r.status IN ('waiting', 'offered') AND s.is_active = 1
+       WHERE r.status IN ('waiting', 'offered')
        ORDER BY r.booking_date, r.slot_id`,
     ),
   );
@@ -481,6 +519,8 @@ export async function cancelWaitingListForSlot(queries, bookingDate, slotId) {
  * Closes the requests of a meal slot that can no longer lead to a booking and
  * releases their holds. Before the meal starts these are the offers past their
  * deadline; from the meal start onwards, all the remaining requests.
+ * Inactive slots are processed too, so that their requests do not stay open
+ * after the meal; a closed slot has no open requests left.
  *
  * @param {string} bookingDate
  * @param {number} slotId
@@ -490,11 +530,11 @@ export async function closeLapsedWaitingListRequests(bookingDate, slotId) {
   return withTransaction(async (queries) => {
     const slot = await queries.getAsync(
       `SELECT start_time AS startTime FROM meal_slots
-       WHERE id = ? AND slot_date = ? AND is_active = 1`,
+       WHERE id = ? AND slot_date = ?`,
       [slotId, bookingDate],
     );
 
-    // Missing, moved, or closed slots must not be processed.
+    // Missing slots, or slots moved to another date, must not be processed.
     if (!slot) return;
 
     const now = Date.now();
