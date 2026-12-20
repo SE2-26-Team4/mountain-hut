@@ -103,6 +103,30 @@ it("rejects incomplete waiting list offer email data", () => {
   })).toThrow("Complete waiting-list offer details are required.");
 });
 
+it("describes a single seat and plain-text dietary requirements in an offer", () => {
+  const input = {
+    hikerName: "Test Hiker",
+    hikerEmail: "hiker@example.test",
+    bookingDate: lunch.bookingDate,
+    slotName: "Lunch",
+    slotStartTime: "12:00",
+    slotEndTime: "13:00",
+    partySize: 1,
+    offerDeadline: "2099-06-17T10:00:00Z",
+    allocations: [{ tableName: "Table A", seatsReserved: 1 }],
+    dietaryRequirements: "No onions",
+  };
+  const email = buildWaitingListOfferEmail(input);
+
+  expect(email.text).toContain("Table A: 1 seat");
+  expect(email.text).toContain("Dietary requirements:\nNo onions");
+  const allergy = buildWaitingListOfferEmail({
+    ...input,
+    dietaryRequirements: JSON.stringify([{ description: "Nuts", hasAllergies: true }]),
+  });
+  expect(allergy.text).toContain("[FOOD ALLERGY] Nuts");
+});
+
 it("keeps an offer without an email address without trying to send it", async () => {
   const offer = { id: 7, hikerEmail: null };
   mocks.createWaitingListOffers.mockResolvedValueOnce([offer]);
