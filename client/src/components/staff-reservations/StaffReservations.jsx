@@ -48,7 +48,7 @@ export default function StaffReservations({
     initialDate,
     initialSlotId,
     initialStatus,
-  notificationIds,
+    notificationIds,
   });
   const [detailsId, setDetailsId] = useState(
     /** @type {number | null} */ (null),

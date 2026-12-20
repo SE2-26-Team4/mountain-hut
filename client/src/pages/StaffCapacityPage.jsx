@@ -23,6 +23,7 @@ import { formatPublicMenu } from "../utils/menu-draft.js";
 import MenuDetails from "../components/menu/MenuDetails.jsx";
 import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
 import MenuAPI, { getDemoMenuImages } from "../API/menu-api.js";
+import { isAccessDenied } from "../API/api-request.js";
 import { formatBookingDate } from "../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../utils/format-meal-slot.js";
 import { canEditMenu } from "../utils/meal-slot-menu.js";
@@ -32,7 +33,7 @@ import { canEditMenu } from "../utils/meal-slot-menu.js";
  */
 
 function StaffCapacityPage() {
-  const { user, isLoading, handleLogout } = useAuth();
+  const { user, isLoading, handleLogout, handleSessionExpired } = useAuth();
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
@@ -52,15 +53,23 @@ function StaffCapacityPage() {
     return <Navigate to="/" replace />;
   }
 
-  return <StaffCapacityContent user={user} onLogout={handleSignOut} />;
+  return (
+    <StaffCapacityContent
+      user={user}
+      onLogout={handleSignOut}
+      onSessionExpired={handleSessionExpired}
+    />
+  );
 }
 
 /**
  * @param {Object} props
  * @param {SessionUser} props.user
  * @param {() => Promise<void>} props.onLogout
+ * @param {() => void} props.onSessionExpired - Runs when the server no longer
+ *   accepts the staff session.
  */
-function StaffCapacityContent({ user, onLogout }) {
+function StaffCapacityContent({ user, onLogout, onSessionExpired }) {
   const staff = useStaffCapacity();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -92,6 +101,12 @@ function StaffCapacityContent({ user, onLogout }) {
       setClosureResult(result);
       setSlotToClose(null);
     } catch (error) {
+      // Staff sign in again instead of retrying a closure the server refuses.
+      if (isAccessDenied(error)) {
+        onSessionExpired();
+        return;
+      }
+
       setClosureError(error instanceof Error ? error.message : "Could not close the meal slot.");
     }
   }
@@ -250,6 +265,7 @@ function StaffCapacityContent({ user, onLogout }) {
               onConfirm={confirmSlotClosure}
               isSubmitting={staff.isClosingSlot}
               error={closureError}
+              onSessionExpired={onSessionExpired}
             />
           )}
 

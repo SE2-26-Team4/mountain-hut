@@ -11,11 +11,12 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import StaffCapacityPage from "../../src/pages/StaffCapacityPage.jsx";
-import CapacityAPI from "../../src/API/capacity-api.js";
+import CapacityAPI, { CapacityApiError } from "../../src/API/capacity-api.js";
 import MenuAPI from "../../src/API/menu-api.js";
 
 const auth = vi.hoisted(() => ({
   user: { role: "employee", name: "Test Employee" },
+  handleSessionExpired: vi.fn(),
 }));
 
 vi.mock("../../src/contexts/auth-context.js", () => ({
@@ -105,6 +106,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   auth.user = { role: "employee", name: "Test Employee" };
+  auth.handleSessionExpired.mockReset();
 });
 
 it("loads occupancy for the selected date and shows inactive tables in the breakdown", async () => {
@@ -776,4 +778,41 @@ it("ignores a preview failure after the closure dialog has been dismissed", asyn
   expect(listReservations.mock.calls[0][1].aborted).toBe(true);
   expect(listReservations.mock.calls[1][1].aborted).toBe(false);
   expect(closeRequest).not.toHaveBeenCalled();
+});
+
+it.each([401, 403])("asks the warden to sign in again when closing returns %s", async (status) => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  mockCapacityRequests(Response.json({ occupancy: [] }));
+  const close = vi.spyOn(CapacityAPI, "closeMealSlot")
+    .mockRejectedValue(new CapacityApiError("Authentication required.", status));
+
+  openCapacity();
+  fireEvent.click(await screen.findByRole("button", { name: /close slot lunch/i }));
+  const modal = within(screen.getByRole("dialog", { name: "Close meal slot?" }));
+  await modal.findByText("No confirmed reservations will be cancelled.");
+  fireEvent.click(modal.getByRole("button", { name: "Close slot" }));
+
+  await waitFor(() => expect(auth.handleSessionExpired).toHaveBeenCalledOnce());
+  expect(close).toHaveBeenCalledExactlyOnceWith(slot.id);
+  expect(modal.queryByText("Authentication required.")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Meal slot closed" })).toBeNull();
+});
+
+it("asks the warden to sign in again instead of retrying a refused closure preview", async () => {
+  auth.user = { role: "warden", name: "Test Warden" };
+  mockCapacityRequests(Response.json({ occupancy: [] }));
+  vi.mocked(CapacityAPI.getMealSlotClosurePreview).mockRejectedValueOnce(
+    new CapacityApiError("Authentication required.", 401),
+  );
+  const close = vi.spyOn(CapacityAPI, "closeMealSlot");
+
+  openCapacity();
+  fireEvent.click(await screen.findByRole("button", { name: /close slot lunch/i }));
+  const modal = within(screen.getByRole("dialog", { name: "Close meal slot?" }));
+
+  await waitFor(() => expect(auth.handleSessionExpired).toHaveBeenCalledOnce());
+  expect(modal.queryByText("Could not load affected reservations.")).toBeNull();
+  expect(modal.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(modal.getByRole("button", { name: "Close slot" }).disabled).toBe(true);
+  expect(close).not.toHaveBeenCalled();
 });
