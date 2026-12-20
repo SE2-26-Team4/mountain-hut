@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { Alert, Modal } from "react-bootstrap";
 import { Link } from "react-router-dom";
 
+import { isAccessDenied } from "../../API/api-request.js";
 import CapacityAPI from "../../API/capacity-api.js";
 
 import CancellationMark from "../common/CancellationMark.jsx";
@@ -14,10 +15,15 @@ import MealSlotSummary from "./MealSlotSummary.jsx";
  *   onConfirm: () => void,
  *   isSubmitting: boolean,
  *   error: string,
+ *   onSessionExpired: () => void,
  * }} props
  */
-export default function CloseMealSlotModal({ slot, onHide, onConfirm, isSubmitting, error }) {
+export default function CloseMealSlotModal({
+  slot, onHide, onConfirm, isSubmitting, error, onSessionExpired,
+}) {
   const titleId = useId();
+  // Read the latest callback without reloading the preview when it changes.
+  const endSession = useEffectEvent(() => onSessionExpired());
   const [preview, setPreview] = useState(
     /** @type {import("../../models/models.js").MealSlotClosurePreviewResponseDTO | null} */ (null),
   );
@@ -40,8 +46,16 @@ export default function CloseMealSlotModal({ slot, onHide, onConfirm, isSubmitti
       try {
         const result = await CapacityAPI.getMealSlotClosurePreview(slotId, signal);
         if (!signal.aborted) setPreview(result);
-      } catch {
-        if (!signal.aborted) setPreviewError(true);
+      } catch (loadError) {
+        if (signal.aborted) return;
+
+        // Retrying cannot help once the server refuses the session.
+        if (isAccessDenied(loadError)) {
+          endSession();
+          return;
+        }
+
+        setPreviewError(true);
       }
     }
 

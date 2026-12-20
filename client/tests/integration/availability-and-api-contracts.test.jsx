@@ -418,4 +418,29 @@ describe("client API contracts", () => {
       });
     },
   );
+
+  it("loads the demo menu photos from the configured API host", async () => {
+    const images = [
+      { id: "demo-polenta", name: "Polenta", src: "/demo-menu-images/polenta.jpg" },
+    ];
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ images }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.example.test/api/");
+    vi.resetModules();
+    const { signal } = new AbortController();
+
+    try {
+      // Reload the module so API_URL reads the stubbed base URL.
+      const { getDemoMenuImages } = await import("../../src/API/menu-api.js");
+
+      await expect(getDemoMenuImages(signal)).resolves.toEqual(images);
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+        "https://api.example.test/api/demo/menu-images",
+        { signal },
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
 });

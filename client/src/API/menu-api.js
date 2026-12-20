@@ -101,7 +101,7 @@ async function deleteMealSlotMenu(slotId) {
  */
 export async function getDemoMenuImages(signal) {
   try {
-    const response = await fetch("/api/demo/menu-images", { signal });
+    const response = await fetch(`${API_URL}/demo/menu-images`, { signal });
     if (!response.ok) return [];
 
     const { images } = await response.json();
