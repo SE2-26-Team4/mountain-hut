@@ -14,6 +14,7 @@ import {
 } from "../dao/waiting-list-dao.js";
 import { sendBookingConfirmationEmail } from "./booking-confirmation-service.js";
 import { buildWaitingListOfferEmail } from "./waiting-list-offer-content.js";
+import { withSlotNotificationLock } from "./slot-notification-lock.js";
 
 /**
  * @typedef {import('../dao/waiting-list-dao.js').WaitingListRequest} WaitingListRequest
@@ -165,6 +166,17 @@ export function acceptOffer(hikerId, requestId) {
  * @returns {Promise<WaitingListRequest[]>} The offers created by this run.
  */
 export async function processWaitingListSlot(bookingDate, slotId) {
+  return withSlotNotificationLock(slotId, () =>
+    processWaitingListSlotAndNotify(bookingDate, slotId),
+  );
+}
+
+/**
+ * @param {string} bookingDate
+ * @param {number} slotId
+ * @returns {Promise<WaitingListRequest[]>}
+ */
+async function processWaitingListSlotAndNotify(bookingDate, slotId) {
   await closeLapsedWaitingListRequests(bookingDate, slotId);
 
   // [REQUIREMENT] MH-16: When an offer expires, the next person is retrieved from the waiting list.
