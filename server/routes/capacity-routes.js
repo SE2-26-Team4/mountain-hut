@@ -30,6 +30,7 @@ import { getMenuImage } from "../dao/menu-image-dao.js";
 import { demoMenuImages } from "../init/demo-menus.js";
 import { requireStaff, requireWarden } from "../middleware/require-role.js";
 import { sendBookingConfirmation } from "../services/booking-notification-service.js";
+import { withSlotNotificationLock } from "../services/slot-notification-lock.js";
 import { processAllWaitingLists } from "../services/waiting-list-service.js";
 import {
   validateDiningTable,
@@ -156,7 +157,7 @@ router.post(
       return sendValidationError(res, new Error("Meal slot ID must be a positive integer."));
     }
 
-    const result = await closeMealSlot(slotId);
+    const result = await withSlotNotificationLock(slotId, () => closeMealSlot(slotId));
     if (!result) {
       return res.status(404).json({
         error: { code: "NOT_FOUND", message: "Meal slot was not found." },

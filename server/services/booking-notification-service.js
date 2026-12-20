@@ -1,10 +1,12 @@
 import { getDiningTables, getMealSlots } from "../dao/capacity-dao.js";
+import { getBookingById } from "../dao/booking-dao.js";
 import {
   buildBookingConfirmationEmail,
   dietaryRequirementsForEmail,
 } from "./booking-confirmation-content.js";
 import { sendBookingConfirmationEmail } from "./booking-confirmation-service.js";
 import { getMenuForSlot } from "./menu-service.js";
+import { withSlotNotificationLock } from "./slot-notification-lock.js";
 
 /**
  * Sends a confirmation for an already saved or cancelled booking.
@@ -22,6 +24,35 @@ export async function sendBookingConfirmation(
 ) {
   const recipient = hiker.email;
   if (!recipient) return false;
+  const recipientHiker = { ...hiker, email: recipient };
+
+  if (!isCancellation) {
+    return withSlotNotificationLock(booking.slotId, async () => {
+      try {
+        const current = await getBookingById(booking.id);
+        if (!current || current.status !== "confirmed" || current.slotId !== booking.slotId) {
+          console.error(`Booking ${booking.id} changed before its confirmation email could be sent.`);
+          return false;
+        }
+      } catch (error) {
+        console.error(`Could not verify booking ${booking.id} before sending its confirmation email:`, error);
+        return false;
+      }
+      return sendConfirmation(recipientHiker, booking, { isEdit, isCancellation, cancellationRequestedBy });
+    });
+  }
+
+  return sendConfirmation(recipientHiker, booking, { isEdit, isCancellation, cancellationRequestedBy });
+}
+
+/**
+ * @param {{ full_name: string, email: string }} hiker
+ * @param {import('../models/models.js').BookingDTO} booking
+ * @param {{ isEdit: boolean, isCancellation: boolean, cancellationRequestedBy?: "hiker" | "mountain_hut" }} options
+ * @returns {Promise<boolean>}
+ */
+async function sendConfirmation(hiker, booking, { isEdit, isCancellation, cancellationRequestedBy }) {
+  const recipient = hiker.email;
 
   try {
     const [mealSlots, tables] = await Promise.all([getMealSlots(), getDiningTables()]);

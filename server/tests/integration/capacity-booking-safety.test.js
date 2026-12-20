@@ -8,6 +8,11 @@ import {
   vi,
 } from 'vitest';
 
+const emailMocks = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock('../../services/booking-confirmation-service.js', () => ({
+  sendBookingConfirmationEmail: emailMocks.send,
+}));
+
 import {
   CapacityConflictError,
   closeMealSlot,
@@ -27,7 +32,8 @@ import {
   initializeDatabase,
   runAsync,
 } from '../../db.js';
-import { createBooking } from '../../dao/booking-dao.js';
+import { createBooking, getBookingById } from '../../dao/booking-dao.js';
+import * as BookingDAO from '../../dao/booking-dao.js';
 import {
   createWaitingListOffers,
   listWaitingListSlots,
@@ -36,6 +42,8 @@ import {
   acceptOffer,
   processWaitingListSlot,
 } from '../../services/waiting-list-service.js';
+import { sendBookingConfirmation } from '../../services/booking-notification-service.js';
+import { withSlotNotificationLock } from '../../services/slot-notification-lock.js';
 
 // Keep each test's account, slot, and tables available for cleanup.
 let userId;
@@ -54,6 +62,7 @@ beforeAll(async () => {
 
 // Create fresh fixtures with a fixed clock before each test.
 beforeEach(async () => {
+  emailMocks.send.mockReset().mockResolvedValue({ id: 'test-email' });
   // Mock only Date, leaving database timers unaffected.
   vi.useFakeTimers({ toFake: ['Date'] });
 
@@ -632,6 +641,145 @@ describe('meal slot closure', () => {
       [requestId],
     );
   }
+
+  it('waits for an in-flight offer email before closing the slot', async () => {
+    const waiting = await addRequest(slot, 1, 'waiting');
+    let unblockEmail;
+    let emailStarted;
+    const started = new Promise((resolve) => { emailStarted = resolve; });
+    emailMocks.send.mockImplementationOnce(() => {
+      emailStarted();
+      return new Promise((resolve) => { unblockEmail = resolve; });
+    });
+
+    const processing = processWaitingListSlot(slot.slotDate, slot.id);
+    await started;
+    let closureFinished = false;
+    const closure = withSlotNotificationLock(slot.id, () => closeMealSlot(slot.id))
+      .then((result) => { closureFinished = true; return result; });
+
+    expect(await getAsync('SELECT is_active AS active FROM meal_slots WHERE id = ?', [slot.id]))
+      .toEqual({ active: 1 });
+    expect(closureFinished).toBe(false);
+    unblockEmail({ id: 'offer-email' });
+    await processing;
+    expect((await closure).mealSlot.isActive).toBe(false);
+    expect(await requestState(waiting)).toMatchObject({ status: 'cancelled', holds: 0 });
+  });
+
+  it('waits for a booking confirmation in flight before cancelling the booking', async () => {
+    await addBooking(2);
+    const booking = await getBookingById(bookingIds[0]);
+    const hiker = await getAsync('SELECT full_name, email FROM users WHERE id = ?', [userId]);
+    let unblockEmail;
+    let emailStarted;
+    const started = new Promise((resolve) => { emailStarted = resolve; });
+    emailMocks.send.mockImplementationOnce(() => {
+      emailStarted();
+      return new Promise((resolve) => { unblockEmail = resolve; });
+    });
+
+    const confirmation = sendBookingConfirmation(hiker, booking);
+    await started;
+    const closure = withSlotNotificationLock(slot.id, () => closeMealSlot(slot.id));
+    expect(await getAsync('SELECT status FROM bookings WHERE id = ?', [booking.id]))
+      .toEqual({ status: 'confirmed' });
+    unblockEmail({ id: 'confirmation-email' });
+    expect(await confirmation).toBe(true);
+    expect((await closure).cancelledBookings).toHaveLength(1);
+    expect(await getAsync('SELECT status FROM bookings WHERE id = ?', [booking.id]))
+      .toEqual({ status: 'cancelled' });
+  });
+
+  it('suppresses a confirmation queued after closure has cancelled its booking', async () => {
+    await addBooking(2);
+    const booking = await getBookingById(bookingIds[0]);
+    const hiker = await getAsync('SELECT full_name, email FROM users WHERE id = ?', [userId]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const closure = withSlotNotificationLock(slot.id, () => closeMealSlot(slot.id));
+      const confirmation = sendBookingConfirmation(hiker, booking);
+      await closure;
+      expect(await confirmation).toBe(false);
+      expect(emailMocks.send).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        `Booking ${booking.id} changed before its confirmation email could be sent.`,
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('does not send a confirmation when the booking cannot be checked', async () => {
+    await addBooking(2);
+    const booking = await getBookingById(bookingIds[0]);
+    const hiker = await getAsync('SELECT full_name, email FROM users WHERE id = ?', [userId]);
+    const failure = new Error('Database unavailable');
+    const lookup = vi.spyOn(BookingDAO, 'getBookingById').mockRejectedValueOnce(failure);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      expect(await sendBookingConfirmation(hiker, booking)).toBe(false);
+      expect(emailMocks.send).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith(
+        `Could not verify booking ${booking.id} before sending its confirmation email:`,
+        failure,
+      );
+    } finally {
+      lookup.mockRestore();
+      error.mockRestore();
+    }
+  });
+
+  it('still closes the slot when an in-flight offer email fails', async () => {
+    const waiting = await addRequest(slot, 1, 'waiting');
+    let rejectEmail;
+    let emailStarted;
+    const started = new Promise((resolve) => { emailStarted = resolve; });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    emailMocks.send.mockImplementationOnce(() => {
+      emailStarted();
+      return new Promise((_, reject) => { rejectEmail = reject; });
+    });
+
+    try {
+      const processing = processWaitingListSlot(slot.slotDate, slot.id);
+      await started;
+      const closure = withSlotNotificationLock(slot.id, () => closeMealSlot(slot.id));
+      rejectEmail(new Error('Provider unavailable'));
+      await processing;
+      expect((await closure).mealSlot.isActive).toBe(false);
+      expect(await requestState(waiting)).toMatchObject({ status: 'cancelled', holds: 0 });
+      expect(error).toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('does not delay a different slot while an email is in flight', async () => {
+    let unblock;
+    let started;
+    const firstStarted = new Promise((resolve) => { started = resolve; });
+    const first = withSlotNotificationLock(slot.id, async () => {
+      started();
+      await new Promise((resolve) => { unblock = resolve; });
+    });
+    await firstStarted;
+    await expect(withSlotNotificationLock(slot.id + 1000000, async () => 'done'))
+      .resolves.toBe('done');
+    unblock();
+    await first;
+  });
+
+  it('releases the slot lock after an operation fails', async () => {
+    const failure = new Error('Operation failed');
+    const first = withSlotNotificationLock(slot.id, async () => { throw failure; });
+    const second = withSlotNotificationLock(slot.id, async () => 'continued');
+
+    await expect(first).rejects.toBe(failure);
+    await expect(second).resolves.toBe('continued');
+  });
 
   it('cancels only the selected slot and retains booking history', async () => {
     await addBooking(3);
