@@ -2,31 +2,31 @@ import { useEffect, useState } from "react";
 import { Col, Modal, Row, Spinner } from "react-bootstrap";
 import { Navigate, useNavigate } from "react-router-dom";
 
-import { useAuth } from "../contexts/auth-context.js";
-import useStaffCapacity from "../hooks/useStaffCapacity.js";
-import useStaffMenus from "../hooks/useStaffMenus.js";
+import { isAccessDenied } from "../API/api-request.js";
+import MenuAPI, { getDemoMenuImages } from "../API/menu-api.js";
 import AssignTablesModal from "../components/capacity/AssignTablesModal.jsx";
 import CapacityFormModal from "../components/capacity/CapacityFormModal.jsx";
 import CloseMealSlotModal from "../components/capacity/CloseMealSlotModal.jsx";
-import StaffNotificationResultModal from "../components/capacity/StaffNotificationResultModal.jsx";
+import CopyWeekModal from "../components/capacity/CopyWeekModal.jsx";
+import ScheduleCopyActions from "../components/capacity/ScheduleCopyActions.jsx";
 import StaffDateSelector from "../components/capacity/StaffDateSelector.jsx";
+import StaffNotificationResultModal from "../components/capacity/StaffNotificationResultModal.jsx";
 import StaffSidebar from "../components/capacity/StaffSidebar.jsx";
 import StaffTablesPanel from "../components/capacity/StaffTablesPanel.jsx";
 import StaffTimeSlotsPanel from "../components/capacity/StaffTimeSlotsPanel.jsx";
 import Alert from "../components/common/AutoDismissAlert.jsx";
-import CopyWeekModal from "../components/capacity/CopyWeekModal.jsx";
-import ScheduleCopyActions from "../components/capacity/ScheduleCopyActions.jsx";
+import MenuDetails from "../components/menu/MenuDetails.jsx";
 import MenuEditorModal from "../components/menu/MenuEditorModal.jsx";
+import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
 import MenuReservationWarningModal from "../components/menu/MenuReservationWarningModal.jsx";
 import MenuSaveFeedbackModal from "../components/menu/MenuSaveFeedbackModal.jsx";
-import { formatPublicMenu } from "../utils/menu-draft.js";
-import MenuDetails from "../components/menu/MenuDetails.jsx";
-import MenuMarkdown from "../components/menu/MenuMarkdown.jsx";
-import MenuAPI, { getDemoMenuImages } from "../API/menu-api.js";
-import { isAccessDenied } from "../API/api-request.js";
+import { useAuth } from "../contexts/auth-context.js";
+import useStaffCapacity from "../hooks/useStaffCapacity.js";
+import useStaffMenus from "../hooks/useStaffMenus.js";
 import { formatBookingDate } from "../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../utils/format-meal-slot.js";
 import { canEditMenu } from "../utils/meal-slot-menu.js";
+import { formatPublicMenu } from "../utils/menu-draft.js";
 
 /**
  * @typedef {import('../API/session-api.js').SessionUser} SessionUser
@@ -66,8 +66,7 @@ function StaffCapacityPage() {
  * @param {Object} props
  * @param {SessionUser} props.user
  * @param {() => Promise<void>} props.onLogout
- * @param {() => void} props.onSessionExpired - Runs when the server no longer
- *   accepts the staff session.
+ * @param {() => void} props.onSessionExpired
  */
 function StaffCapacityContent({ user, onLogout, onSessionExpired }) {
   const staff = useStaffCapacity();
@@ -83,11 +82,15 @@ function StaffCapacityContent({ user, onLogout, onSessionExpired }) {
   );
   const [menuFeedback, setMenuFeedback] = useState("");
   const [slotToClose, setSlotToClose] = useState(
-    /** @type {import("../API/capacity-api.js").ConfiguredMealSlot | null} */ (null),
+    /** @type {import("../API/capacity-api.js").ConfiguredMealSlot | null} */ (
+      null
+    ),
   );
   const [closureError, setClosureError] = useState("");
   const [closureResult, setClosureResult] = useState(
-    /** @type {import("../models/models.js").CloseMealSlotResponseDTO | null} */ (null),
+    /** @type {import("../models/models.js").CloseMealSlotResponseDTO | null} */ (
+      null
+    ),
   );
 
   async function confirmSlotClosure() {
@@ -107,15 +110,17 @@ function StaffCapacityContent({ user, onLogout, onSessionExpired }) {
         return;
       }
 
-      setClosureError(error instanceof Error ? error.message : "Could not close the meal slot.");
+      setClosureError(
+        error instanceof Error
+          ? error.message
+          : "Could not close the meal slot.",
+      );
     }
   }
 
   const [menuSaveResult, setMenuSaveResult] = useState(
     /** @type {{ result: import("../models/models.js").StaffMenuSaveResultDTO,
-     *   slot: import("../models/models.js").MealSlotDTO } | null} */ (
-      null
-    ),
+     *   slot: import("../models/models.js").MealSlotDTO } | null} */ (null),
   );
 
   return (
@@ -170,25 +175,42 @@ function StaffCapacityContent({ user, onLogout, onSessionExpired }) {
           {closureResult && (
             <StaffNotificationResultModal
               title="Meal slot closed"
+              fullWidthAction
               slot={closureResult.mealSlot}
               status="cancelled"
-              message={`${closureResult.cancellationCount} ${closureResult.cancellationCount === 1
-                ? "reservation cancelled." : "reservations cancelled."}`}
+              message={`${closureResult.cancellationCount} ${
+                closureResult.cancellationCount === 1
+                  ? "reservation cancelled."
+                  : "reservations cancelled."
+              }`}
               onClose={() => setClosureResult(null)}
               rows={[
                 {
                   label: "Accepted by the email provider",
-                  count: closureResult.emailOutcomes.filter(({ emailOutcome }) => emailOutcome === "accepted").length,
+                  count: closureResult.emailOutcomes.filter(
+                    ({ emailOutcome }) => emailOutcome === "accepted",
+                  ).length,
                 },
                 ...[
-                  { outcome: /** @type {const} */ ("failed"), label: "Failed to send", linkLabel: "View reservations with failed notifications" },
-                  { outcome: /** @type {const} */ ("skipped"), label: "Skipped because no email address was available", linkLabel: "View reservations without email" },
+                  {
+                    outcome: /** @type {const} */ ("failed"),
+                    label: "Failed to send",
+                    linkLabel: "View reservations with failed notifications",
+                  },
+                  {
+                    outcome: /** @type {const} */ ("skipped"),
+                    label: "Skipped because no email address was available",
+                    linkLabel: "View reservations without email",
+                  },
                 ].map(({ outcome, label, linkLabel }) => {
                   const ids = closureResult.emailOutcomes
                     .filter(({ emailOutcome }) => emailOutcome === outcome)
                     .map(({ bookingId }) => bookingId);
                   return {
-                    label, count: ids.length, ids, linkLabel,
+                    label,
+                    count: ids.length,
+                    ids,
+                    linkLabel,
                     outcome: /** @type {"failed" | "skipped"} */ (outcome),
                   };
                 }),
@@ -234,11 +256,15 @@ function StaffCapacityContent({ user, onLogout, onSessionExpired }) {
                 )}
                 <StaffTimeSlotsPanel
                   slots={staff.visibleMealSlots}
-                  onCloseSlot={user.role === "warden" ? (slot) => {
-                    setClosureError("");
-                    setClosureResult(null);
-                    setSlotToClose(slot);
-                  } : undefined}
+                  onCloseSlot={
+                    user.role === "warden"
+                      ? (slot) => {
+                          setClosureError("");
+                          setClosureResult(null);
+                          setSlotToClose(slot);
+                        }
+                      : undefined
+                  }
                   tables={staff.diningTables}
                   occupancyBySlotId={staff.occupancyBySlotId}
                   isLoadingOccupancy={staff.isLoadingOccupancy}
@@ -453,7 +479,8 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
               <div className="mh-staff-menu-preview-heading">
                 <strong>{slot.name}</strong>
                 <div className="small">
-                  {formatBookingDate(slot.slotDate)} · {formatMealTimeRange(slot.startTime, slot.endTime)}
+                  {formatBookingDate(slot.slotDate)} ·{" "}
+                  {formatMealTimeRange(slot.startTime, slot.endTime)}
                 </div>
               </div>
 
@@ -464,8 +491,10 @@ function LoadedMenuEditor({ slot, onHide, onMenuChange }) {
                     dishes: details.dishes.map(({ imageId, ...dish }) => ({
                       ...dish,
                       photoUrl: imageId.startsWith("demo-")
-                        ? demoPhotosById.get(imageId) ?? null
-                        : imageId ? MenuAPI.getMenuImageUrl(imageId) : null,
+                        ? (demoPhotosById.get(imageId) ?? null)
+                        : imageId
+                          ? MenuAPI.getMenuImageUrl(imageId)
+                          : null,
                     })),
                   }}
                 />

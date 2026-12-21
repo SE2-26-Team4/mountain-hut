@@ -2,8 +2,8 @@ import { useId } from "react";
 import { Modal } from "react-bootstrap";
 import { Link } from "react-router-dom";
 
-import WarningMark from "../common/WarningMark.jsx";
 import MealSlotSummary from "../capacity/MealSlotSummary.jsx";
+import WarningMark from "../common/WarningMark.jsx";
 
 /**
  * @param {{
@@ -50,13 +50,22 @@ export default function MenuReservationWarningModal({
           <h3 className="h6">Affected reservations</h3>
           <dl className="mb-0">
             <div className="d-flex justify-content-between gap-3">
-              <dt className="staff-reservation-summary-label fw-normal">Confirmed reservations</dt><dd>{confirmedReservations}</dd>
+              <dt className="staff-reservation-summary-label fw-normal">
+                Confirmed reservations
+              </dt>
+              <dd>{confirmedReservations}</dd>
             </div>
             <div className="d-flex justify-content-between gap-3">
-              <dt className="staff-reservation-summary-label fw-normal">With an email address</dt><dd>{reservationsWithEmail}</dd>
+              <dt className="staff-reservation-summary-label fw-normal">
+                With an email address
+              </dt>
+              <dd>{reservationsWithEmail}</dd>
             </div>
             <div className="d-flex justify-content-between gap-3">
-              <dt className="staff-reservation-summary-label fw-normal">Without an email address</dt><dd>{missingAddresses}</dd>
+              <dt className="staff-reservation-summary-label fw-normal">
+                Without an email address
+              </dt>
+              <dd>{missingAddresses}</dd>
             </div>
           </dl>
           <p className="small mt-2 mb-0">
@@ -83,14 +92,21 @@ export default function MenuReservationWarningModal({
           Remember to review dietary requirements on confirmed reservations
           before adding or changing ingredients or allergens.
         </p>
-
       </Modal.Body>
 
       <Modal.Footer>
-        <button type="button" className="cap-outline mh-staff-modal-action" onClick={onClose}>
+        <button
+          type="button"
+          className="cap-outline mh-staff-modal-action"
+          onClick={onClose}
+        >
           Cancel
         </button>
-        <button type="button" className="cap-primary mh-staff-modal-action" onClick={onContinue}>
+        <button
+          type="button"
+          className="cap-primary mh-staff-modal-action"
+          onClick={onContinue}
+        >
           {hasMenu ? "Continue to edit" : "Continue to add menu"}
         </button>
       </Modal.Footer>

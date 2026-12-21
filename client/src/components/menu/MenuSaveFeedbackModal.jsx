@@ -20,6 +20,7 @@ export default function MenuSaveFeedbackModal({ result, slot, onClose }) {
       title={titles[menuEvent]}
       slot={slot}
       status="confirmed"
+      fullWidthAction={menuEvent === "published" || menuEvent === "updated"}
       onClose={onClose}
       unchanged={menuEvent === "unchanged"}
       message={menuEvent === "unchanged" ? "The menu is unchanged. No emails were sent." : undefined}

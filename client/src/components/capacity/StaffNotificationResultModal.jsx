@@ -11,12 +11,14 @@ import MealSlotSummary from "./MealSlotSummary.jsx";
  *   onClose: () => void,
  *   message?: string,
  *   unchanged?: boolean,
+ *   fullWidthAction?: boolean,
  *   status: "confirmed" | "cancelled",
  *   rows: { label: string, count: number, linkLabel?: string, outcome?: "failed" | "skipped", ids?: number[] }[],
  * }} props
  */
 export default function StaffNotificationResultModal({
   title, slot, onClose, message, unchanged, status, rows,
+  fullWidthAction = false,
 }) {
   const titleId = useId();
   const hasNotificationResults = rows.some(({ count }) => count > 0);
@@ -66,7 +68,13 @@ export default function StaffNotificationResultModal({
         )}
       </Modal.Body>
       <Modal.Footer>
-        <button type="button" className="cap-primary mh-staff-modal-action" onClick={onClose}>Done</button>
+        <button
+          type="button"
+          className={`cap-primary mh-staff-modal-action${fullWidthAction ? " w-100" : ""}`}
+          onClick={onClose}
+        >
+          Done
+        </button>
       </Modal.Footer>
     </Modal>
   );
