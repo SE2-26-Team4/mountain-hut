@@ -3,11 +3,31 @@ import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 import StatusBadge from "../common/StatusBadge.jsx";
 
 const statuses = /** @type {const} */ ({
-  waiting: { label: "Waiting list", variant: "warning", icon: "bi-hourglass-split" },
-  offered: { label: "Offer available", variant: "success", icon: "bi-check-circle" },
-  expired: { label: "Offer expired", variant: "secondary", icon: "bi-clock-history" },
-  accepted: { label: "Accepted", variant: "success", icon: "bi-calendar-check" },
-  cancelled: { label: "Request closed", variant: "secondary", icon: "bi-x-circle" },
+  waiting: {
+    label: "Waiting list",
+    variant: "warning",
+    icon: "bi-hourglass-split",
+  },
+  offered: {
+    label: "Offer available",
+    variant: "success",
+    icon: "bi-check-circle",
+  },
+  expired: {
+    label: "Offer expired",
+    variant: "secondary",
+    icon: "bi-clock-history",
+  },
+  accepted: {
+    label: "Accepted",
+    variant: "success",
+    icon: "bi-calendar-check",
+  },
+  cancelled: {
+    label: "Request closed",
+    variant: "secondary",
+    icon: "bi-x-circle",
+  },
 });
 
 const offerDate = new Intl.DateTimeFormat("en-GB", {
@@ -17,6 +37,9 @@ const offerDate = new Intl.DateTimeFormat("en-GB", {
 });
 
 /**
+ *  Shows a waiting-list request, its status, and any available offer actions
+ * (MH-16).
+ *
  * @param {{
  *   entry: import("../../models/models.js").WaitingListRequestDTO,
  *   pending: boolean,
@@ -25,13 +48,25 @@ const offerDate = new Intl.DateTimeFormat("en-GB", {
  *   onWithdraw: () => void,
  * }} props
  */
-export default function WaitingListCard({ entry, pending, countdown, onAccept, onWithdraw }) {
+export default function WaitingListCard({
+  entry,
+  pending,
+  countdown,
+  onAccept,
+  onWithdraw,
+}) {
   const status = statuses[entry.status];
   const canWithdraw = entry.status === "waiting" || entry.status === "offered";
 
   return (
     <article className="card flex-grow-1 w-100">
-      <div className={countdown ? "card-body d-flex flex-column pt-3" : "card-body d-flex flex-column"}>
+      <div
+        className={
+          countdown
+            ? "card-body d-flex flex-column pt-3"
+            : "card-body d-flex flex-column"
+        }
+      >
         {countdown}
 
         <div className="d-flex justify-content-between align-items-start gap-2">
@@ -75,7 +110,8 @@ export default function WaitingListCard({ entry, pending, countdown, onAccept, o
             <>
               <dt>Accept by</dt>
               <dd>
-                {offerDate.format(new Date(entry.offer.acceptanceDeadline))} (hut local time)
+                {offerDate.format(new Date(entry.offer.acceptanceDeadline))}{" "}
+                (hut local time)
               </dd>
             </>
           )}
@@ -83,11 +119,21 @@ export default function WaitingListCard({ entry, pending, countdown, onAccept, o
 
         {canWithdraw && (
           <div className="d-flex flex-wrap justify-content-end align-items-center gap-2 mt-auto pt-4">
-            <button type="button" className="btn btn-outline-secondary mh-waiting-list-action" disabled={pending} onClick={onWithdraw}>
+            <button
+              type="button"
+              className="btn btn-outline-secondary mh-waiting-list-action"
+              disabled={pending}
+              onClick={onWithdraw}
+            >
               Withdraw
             </button>
             {entry.status === "offered" && (
-              <button type="button" className="mh-primary-button mh-waiting-list-action" disabled={pending} onClick={onAccept}>
+              <button
+                type="button"
+                className="mh-primary-button mh-waiting-list-action"
+                disabled={pending}
+                onClick={onAccept}
+              >
                 Accept offer
               </button>
             )}

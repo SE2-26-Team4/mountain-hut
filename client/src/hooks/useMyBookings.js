@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   MyBookingsApiError,
+  WaitingListApiError,
+  acceptWaitingListOffer,
   cancelMyBooking,
   getMyBookings,
   getWaitingListRequests,
   withdrawWaitingListRequest,
-  acceptWaitingListOffer,
-  WaitingListApiError,
-} from '../API/my-bookings-api.js';
+} from "../API/my-bookings-api.js";
 
 /**
  * Booking data returned by the server.
@@ -17,21 +17,19 @@ import {
  */
 
 /**
- * Loads the authenticated hiker's bookings and provides retry and
- * cancellation actions.
+ * Loads the hiker's bookings and optionally their waiting-list requests.
+ * Provides actions to cancel bookings, accept offers, and withdraw requests.
  *
  * @param {number | undefined} hikerId
  * @param {boolean} [includeWaitingList]
  */
 export default function useMyBookings(hikerId, includeWaitingList = false) {
   // Store the bookings returned by the latest successful request.
-  const [bookings, setBookings] = useState(
-    /** @type {BookingDTO[]} */ ([]),
-  );
+  const [bookings, setBookings] = useState(/** @type {BookingDTO[]} */ ([]));
 
   // Track loading, request errors, and reload requests.
   const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
 
   // Mark reloads that run while the current list stays on screen.
@@ -64,7 +62,7 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
           setErrorMessage(
             error instanceof Error
               ? error.message
-              : 'Could not load your bookings.',
+              : "Could not load your bookings.",
           );
         }
       })
@@ -82,14 +80,16 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
   const [waitingList, setWaitingList] = useState(
     /** @type {import('../models/models.js').WaitingListRequestDTO[]} */ ([]),
   );
-  const [waitingListError, setWaitingListError] = useState('');
+  const [waitingListError, setWaitingListError] = useState("");
   const [waitingListAttempt, setWaitingListAttempt] = useState(0);
   const [waitingListLoaded, setWaitingListLoaded] = useState(false);
-  const waitingListController = useRef(/** @type {AbortController | null} */ (null));
+  const waitingListController = useRef(
+    /** @type {AbortController | null} */ (null),
+  );
   const waitingListUpdating = useRef(false);
 
   const reloadWaitingList = useCallback(() => {
-    setWaitingListError('');
+    setWaitingListError("");
     setWaitingListAttempt((current) => current + 1);
   }, []);
 
@@ -111,13 +111,15 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
         .then((requests) => {
           if (!requestController.signal.aborted) {
             setWaitingList(requests);
-            setWaitingListError('');
+            setWaitingListError("");
           }
         })
         .catch((error) => {
           if (!requestController.signal.aborted) {
             setWaitingListError(
-              error instanceof Error ? error.message : 'Could not load your waiting list.',
+              error instanceof Error
+                ? error.message
+                : "Could not load your waiting list.",
             );
           }
         })
@@ -131,16 +133,16 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
     };
 
     const refreshIfVisible = () => {
-      if (document.visibilityState === 'visible') loadWaitingList();
+      if (document.visibilityState === "visible") loadWaitingList();
     };
 
     loadWaitingList();
     const interval = window.setInterval(refreshIfVisible, 60_000);
-    document.addEventListener('visibilitychange', refreshIfVisible);
+    document.addEventListener("visibilitychange", refreshIfVisible);
     return () => {
       controller?.abort();
       window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshIfVisible);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
     };
   }, [hikerId, includeWaitingList, waitingListAttempt]);
 
@@ -153,7 +155,7 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
   // Clear the error and trigger another visible request through the effect.
   const retry = () => {
     isBackgroundReload.current = false;
-    setErrorMessage('');
+    setErrorMessage("");
     setIsLoading(true);
     setAttempt((current) => current + 1);
   };
@@ -174,9 +176,7 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
       // such as the edit deadline, stay available.
       setBookings((current) =>
         current.map((booking) =>
-          booking.id === cancelled.id
-            ? { ...booking, ...cancelled }
-            : booking,
+          booking.id === cancelled.id ? { ...booking, ...cancelled } : booking,
         ),
       );
 
@@ -206,7 +206,7 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
     waitingListUpdating.current = true;
     waitingListController.current?.abort();
     try {
-      if (action === 'accept') {
+      if (action === "accept") {
         const request = waitingList.find((entry) => entry.id === id);
         const { booking, emailSent } = await acceptWaitingListOffer(id);
         setBookings((current) => [
@@ -224,15 +224,20 @@ export default function useMyBookings(hikerId, includeWaitingList = false) {
       }
 
       const withdrawn = await withdrawWaitingListRequest(id);
-      setWaitingList((current) => current.map((entry) =>
-        entry.id === id ? withdrawn : entry,
-      ));
+      setWaitingList((current) =>
+        current.map((entry) => (entry.id === id ? withdrawn : entry)),
+      );
       return null;
     } catch (error) {
-      if (error instanceof WaitingListApiError && error.code === 'WAITING_LIST_OFFER_EXPIRED') {
-        setWaitingList((current) => current.map((item) =>
-          item.id === id ? { ...item, status: 'expired', offer: null } : item,
-        ));
+      if (
+        error instanceof WaitingListApiError &&
+        error.code === "WAITING_LIST_OFFER_EXPIRED"
+      ) {
+        setWaitingList((current) =>
+          current.map((item) =>
+            item.id === id ? { ...item, status: "expired", offer: null } : item,
+          ),
+        );
       }
       throw error;
     } finally {
