@@ -3,8 +3,8 @@ import { Col, Row } from "react-bootstrap";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import StaffSidebar from "../components/capacity/StaffSidebar.jsx";
-import { useAuth } from "../contexts/auth-context.js";
 import StaffBookingForm from "../components/staff-booking/StaffBookingForm.jsx";
+import { useAuth } from "../contexts/auth-context.js";
 
 export default function StaffBookingPage() {
   const { user, isLoading, handleLogout } = useAuth();

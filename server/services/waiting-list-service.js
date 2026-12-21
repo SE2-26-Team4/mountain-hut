@@ -188,6 +188,7 @@ async function processWaitingListSlotAndNotify(bookingDate, slotId) {
     try {
       await sendBookingConfirmationEmail(
         buildWaitingListOfferEmail({
+          requestId: offer.id,
           hikerName: offer.hikerName,
           hikerEmail: offer.hikerEmail,
           bookingDate: offer.bookingDate,

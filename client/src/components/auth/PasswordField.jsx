@@ -2,8 +2,7 @@ import { useState } from "react";
 import { Form } from "react-bootstrap";
 
 /**
- * Password input with the lock icon and the show/hide button of the
- * sign-in form.
+ * Password field with a visibility toggle and optional hint or error text.
  *
  * @param {Object} props
  * @param {string} props.controlId

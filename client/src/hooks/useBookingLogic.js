@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import BookingAPI, { BookingApiError } from "../API/booking-api.js";
-import { getMyBookings, getWaitingListRequests } from "../API/my-bookings-api.js";
+import {
+  getMyBookings,
+  getWaitingListRequests,
+} from "../API/my-bookings-api.js";
 import {
   bookingRequestsTooLong,
+  dietaryRequirementsIncomplete,
   emptyBookingRequests,
   toBookingRequestFields,
-  dietaryRequirementsIncomplete,
 } from "../utils/booking-requirements.js";
 
 /**
@@ -168,7 +171,8 @@ export default function useBookingLogic({
     /** @type {number | true | null} */ (null),
   );
   const alreadyOnWaitingList = waitingListMatch !== null;
-  const waitingListRequestId = typeof waitingListMatch === "number" ? waitingListMatch : null;
+  const waitingListRequestId =
+    typeof waitingListMatch === "number" ? waitingListMatch : null;
   const [isBooking, setIsBooking] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [requests, setRequests] = useState(emptyBookingRequests);
@@ -224,7 +228,9 @@ export default function useBookingLogic({
   const deadlineValue =
     selectedMealSlot?.bookingClosesAt ?? availability?.bookingClosesAt;
 
-  const bookingDeadline = deadlineValue ? Date.parse(deadlineValue) : Number.NaN;
+  const bookingDeadline = deadlineValue
+    ? Date.parse(deadlineValue)
+    : Number.NaN;
 
   // Determine whether bookings are closed or will close within five minutes.
   const isBookingWindowClosed =
@@ -358,7 +364,7 @@ export default function useBookingLogic({
   async function handleSearch(event, knownWaitingListRequest = false) {
     event?.preventDefault();
 
-    // Availability is public; login is required only when reserving.
+    // [REQUIREMENT] MH-04: Users can check availability without signing in.
 
     // Prevent a search while a booking submission is in progress.
     if (bookingInProgressRef.current) return;
@@ -431,10 +437,11 @@ export default function useBookingLogic({
         selectionRef.current === currentSelection
       ) {
         setAvailability(result);
-        const activeRequest = (waitingList ?? []).find((entry) =>
-          entry.bookingDate === bookingDate &&
-          entry.slotId === Number(selectedMealSlotId) &&
-          (entry.status === "waiting" || entry.status === "offered"),
+        const activeRequest = (waitingList ?? []).find(
+          (entry) =>
+            entry.bookingDate === bookingDate &&
+            entry.slotId === Number(selectedMealSlotId) &&
+            (entry.status === "waiting" || entry.status === "offered"),
         );
         if (waitingList !== undefined) {
           setWaitingListMatch(activeRequest?.id ?? null);
@@ -633,10 +640,17 @@ export default function useBookingLogic({
     }
 
     if (
-      !selectedMealSlot || !availability || requestsInvalid ||
-      alreadyBooked || alreadyOnWaitingList || isBookingWindowClosed || canAccommodateParty
+      !selectedMealSlot ||
+      !availability ||
+      requestsInvalid ||
+      alreadyBooked ||
+      alreadyOnWaitingList ||
+      isBookingWindowClosed ||
+      canAccommodateParty
     ) {
-      throw new Error("Check availability again before joining the waiting list.");
+      throw new Error(
+        "Check availability again before joining the waiting list.",
+      );
     }
 
     bookingInProgressRef.current = true;
@@ -649,14 +663,20 @@ export default function useBookingLogic({
         ...toBookingRequestFields(requests),
       });
     } catch (error) {
-      if (error instanceof BookingApiError && error.status === 409 &&
-          error.code === "DUPLICATE_WAITING_LIST_REQUEST" &&
-          selectionRef.current === submittedSelection) {
+      if (
+        error instanceof BookingApiError &&
+        error.status === 409 &&
+        error.code === "DUPLICATE_WAITING_LIST_REQUEST" &&
+        selectionRef.current === submittedSelection
+      ) {
         bookingInProgressRef.current = false;
         await handleSearch(undefined, true);
       }
-      if (error instanceof BookingApiError && error.status === 409 &&
-          error.code === "WAITING_LIST_NOT_NEEDED") {
+      if (
+        error instanceof BookingApiError &&
+        error.status === 409 &&
+        error.code === "WAITING_LIST_NOT_NEEDED"
+      ) {
         bookingInProgressRef.current = false;
         await handleSearch();
       }

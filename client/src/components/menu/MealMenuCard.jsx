@@ -1,10 +1,10 @@
 import { Link } from "react-router-dom";
-import { API_URL } from "../../API/api-request.js";
-import MenuDetails from "./MenuDetails.jsx";
-import MenuMarkdown from "./MenuMarkdown.jsx";
 
+import { API_URL } from "../../API/api-request.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
+import MenuDetails from "./MenuDetails.jsx";
+import MenuMarkdown from "./MenuMarkdown.jsx";
 
 /**
  * @param {{

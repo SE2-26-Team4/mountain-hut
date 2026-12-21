@@ -13,8 +13,8 @@ import ProfileMenu from "../common/ProfileMenu.jsx";
  * @param {Object} props
  * @param {SessionUser | null} props.user
  * @param {() => void} props.onSignIn
- * @param {() => void | Promise<void>} props.onSignOut
  * @param {() => void} [props.onSignUp]
+ * @param {() => void | Promise<void>} props.onSignOut
  */
 function SiteHeader({ user, onSignIn, onSignUp, onSignOut }) {
   const { pathname } = useLocation();

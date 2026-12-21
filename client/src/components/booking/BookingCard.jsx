@@ -3,21 +3,22 @@ import { Overlay, Tooltip } from "react-bootstrap";
 import { Link } from "react-router-dom";
 
 import { formatBookingDate } from "../../utils/format-booking-date.js";
+import { formatCount } from "../../utils/format-count.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
 import StatusBadge from "../common/StatusBadge.jsx";
-import { formatCount } from "../../utils/format-count.js";
 
 /**
  * @typedef {import('../../models/models.js').BookingDTO} BookingDTO
  */
 
 /**
+ * Displays a booking summary and its available actions.
+ *
  * @param {Object} props
  * @param {BookingDTO} props.booking
- * @param {(booking: BookingDTO) => void} [props.onCancel] - Shows the
- *   Cancel booking button when provided.
- * @param {(booking: BookingDTO) => void} [props.onEdit]
  * @param {'Upcoming' | 'Past' | 'Cancelled'} props.status
+ * @param {(booking: BookingDTO) => void} [props.onCancel]
+ * @param {(booking: BookingDTO) => void} [props.onEdit]
  * @param {boolean} [props.hasMenu]
  */
 export default function BookingCard({
@@ -33,7 +34,7 @@ export default function BookingCard({
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const [showEditReason, setShowEditReason] = useState(false);
 
-  // [REQUIREMENT] MH-06: A hiker can edit a booking up to 48 hours before the original meal starts.
+  // The edit deadline is 48 hours before the original meal starts.
   const editDeadline = Date.parse(booking.editClosesAt ?? "");
   const editClosed = checkedAt > editDeadline;
   const editReasonId = `booking-edit-reason-${booking.id}`;

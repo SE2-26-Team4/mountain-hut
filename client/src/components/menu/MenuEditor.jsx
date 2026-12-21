@@ -1,8 +1,8 @@
-import { useId, useState } from "react";
-import { EditorContent, Extension, useEditor } from "@tiptap/react";
-import { Markdown } from "@tiptap/markdown";
 import Paragraph from "@tiptap/extension-paragraph";
+import { Markdown } from "@tiptap/markdown";
+import { EditorContent, Extension, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { useId, useState } from "react";
 
 import MenuMarkdown from "./MenuMarkdown.jsx";
 

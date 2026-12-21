@@ -1,15 +1,15 @@
 import { useState } from "react";
 
+import { isAccessDenied } from "../../API/api-request.js";
+import BookingAPI from "../../API/booking-api.js";
 import useStaffReservations from "../../hooks/useStaffReservations.js";
-import ReservationDetailsModal from "./ReservationDetailsModal.jsx";
+import AutoDismissAlert from "../common/AutoDismissAlert.jsx";
+import StaffBookingConfirmationModal from "../staff-booking/StaffBookingConfirmationModal.jsx";
 import ReservationCancelDialog from "./ReservationCancelDialog.jsx";
+import ReservationDetailsModal from "./ReservationDetailsModal.jsx";
 import ReservationEditDialog from "./ReservationEditDialog.jsx";
 import ReservationFilters from "./ReservationFilters.jsx";
 import ReservationResults from "./ReservationResults.jsx";
-import StaffBookingConfirmationModal from "../staff-booking/StaffBookingConfirmationModal.jsx";
-import BookingAPI from "../../API/booking-api.js";
-import { isAccessDenied } from "../../API/api-request.js";
-import AutoDismissAlert from "../common/AutoDismissAlert.jsx";
 
 const emailFeedback = {
   accepted: "The email provider accepted the notification.",
@@ -55,10 +55,14 @@ export default function StaffReservations({
   );
   const [editId, setEditId] = useState(/** @type {number | null} */ (null));
   const [cancellationResult, setCancellationResult] = useState(
-    /** @type {import("../../models/models.js").StaffCancellationResultDTO | null} */ (null),
+    /** @type {import("../../models/models.js").StaffCancellationResultDTO | null} */ (
+      null
+    ),
   );
   const [reservationToCancel, setReservationToCancel] = useState(
-    /** @type {import("../../models/models.js").StaffReservationDTO | null} */ (null),
+    /** @type {import("../../models/models.js").StaffReservationDTO | null} */ (
+      null
+    ),
   );
 
   const [confirmation, setConfirmation] = useState(
@@ -104,7 +108,9 @@ export default function StaffReservations({
       {cancellationResult && (
         <AutoDismissAlert
           key={`cancelled:${cancellationResult.booking.id}`}
-          variant={cancellationResult.emailOutcome === "failed" ? "warning" : "success"}
+          variant={
+            cancellationResult.emailOutcome === "failed" ? "warning" : "success"
+          }
           role="status"
         >
           Reservation cancelled successfully.{" "}

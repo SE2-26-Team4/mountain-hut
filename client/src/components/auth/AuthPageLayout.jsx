@@ -1,15 +1,14 @@
-import { Col, Row } from 'react-bootstrap';
+import { Col, Row } from "react-bootstrap";
 
-import MountainLogo from '../common/MountainLogo.jsx';
+import MountainLogo from "../common/MountainLogo.jsx";
 
 /**
- * Full-page account card with the same look as the staff sign-in page,
- * used by the pages where hikers choose a new password.
+ * Shared layout for hiker password setup and reset pages.
  *
  * @param {Object} props
- * @param {string} props.titleId - Id of the page heading inside children.
+ * @param {string} props.titleId
  * @param {import('react').ReactNode} props.children
- * @param {import('react').ReactNode} [props.footer] - Shown below the form.
+ * @param {import('react').ReactNode} [props.footer]
  */
 export default function AuthPageLayout({ titleId, children, footer }) {
   return (
@@ -26,7 +25,6 @@ export default function AuthPageLayout({ titleId, children, footer }) {
         <div className="mh-auth-card">
           <div className="mh-auth-brand">
             <MountainLogo />
-
             <span>MOUNTAIN HUT</span>
           </div>
 

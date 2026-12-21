@@ -1,5 +1,6 @@
 import { Col, Form, Row } from "react-bootstrap";
 
+// [REQUIREMENT] MH-07: Staff can create a temporary hiker profile with a name and an optional phone number.
 /** @param {{
  *   temporaryName: string,
  *   setTemporaryName: (value: string) => void,

@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { Modal } from "react-bootstrap";
 
-import SuccessCheck from "../common/SuccessCheck.jsx";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
+import SuccessCheck from "../common/SuccessCheck.jsx";
 
 /**
  * @param {{

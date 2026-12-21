@@ -47,8 +47,10 @@ function getMonthDays(month) {
   );
 }
 
-// [REQUIREMENT] MH-09: Staff can copy a source week's schedule to one or more destination weeks.
+// [REQUIREMENT] MH-09: Staff can copy or repeat a schedule across multiple weeks.
 /**
+ * Lets staff copy a weekly schedule to one or more destination weeks (MH-09).
+ *
  * @param {{
  *   date: string,
  *   hasSlotsInWeek: (start: string) => boolean,

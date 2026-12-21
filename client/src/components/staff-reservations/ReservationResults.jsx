@@ -1,11 +1,10 @@
 import { Alert, Table } from "react-bootstrap";
-import { exportReservationsCsv } from "../../utils/reservations-csv.js";
 
 import { getBookingStatus } from "../../utils/booking-status.js";
-
 import { formatMealSlot } from "../../utils/format-meal-slot.js";
-import StatusBadge from "../common/StatusBadge.jsx";
 import { isBeforeMealSlotStart } from "../../utils/meal-slot-menu.js";
+import { exportReservationsCsv } from "../../utils/reservations-csv.js";
+import StatusBadge from "../common/StatusBadge.jsx";
 
 /** @param {ReturnType<typeof import("../../hooks/useStaffReservations.js").default>["results"] & {
  *   onViewDetails: (id: number) => void,
@@ -45,7 +44,11 @@ export default function ReservationResults({
                 : `${reservations.length} ${reservations.length === 1 ? "reservation" : "reservations"}`}
             </p>
             {reservations.length > 0 && (
-              <button type="button" className="cap-outline" onClick={() => exportReservationsCsv(reservations, bookingDate)}>
+              <button
+                type="button"
+                className="cap-outline"
+                onClick={() => exportReservationsCsv(reservations, bookingDate)}
+              >
                 Export filtered CSV
               </button>
             )}
@@ -87,11 +90,13 @@ export default function ReservationResults({
                               {booking.hikerEmail}
                             </small>
                           )}
-                          {phone && dialNumber && /^\+?\d+$/.test(dialNumber) && (
-                            <small className="staff-reservation-hiker-email">
-                              <a href={`tel:${dialNumber}`}>{phone}</a>
-                            </small>
-                          )}
+                          {phone &&
+                            dialNumber &&
+                            /^\+?\d+$/.test(dialNumber) && (
+                              <small className="staff-reservation-hiker-email">
+                                <a href={`tel:${dialNumber}`}>{phone}</a>
+                              </small>
+                            )}
                         </th>
                         <td className="staff-reservation-meal-cell">
                           <span
@@ -136,8 +141,13 @@ export default function ReservationResults({
                               aria-label={`View details for ${booking.hikerName}, reservation ${booking.id}`}
                               onClick={() => onViewDetails(booking.id)}
                             >
-                              <span className="staff-reservation-action-label">View details</span>
-                              <i className="bi bi-eye staff-reservation-action-icon" aria-hidden="true" />
+                              <span className="staff-reservation-action-label">
+                                View details
+                              </span>
+                              <i
+                                className="bi bi-eye staff-reservation-action-icon"
+                                aria-hidden="true"
+                              />
                             </button>
                             {canEdit && (
                               <button
@@ -146,20 +156,30 @@ export default function ReservationResults({
                                 aria-label={`Edit reservation for ${booking.hikerName}, reservation ${booking.id}`}
                                 onClick={() => onEdit(booking.id)}
                               >
-                                <span className="staff-reservation-action-label">Edit</span>
-                                <i className="bi bi-pencil staff-reservation-action-icon" aria-hidden="true" />
+                                <span className="staff-reservation-action-label">
+                                  Edit
+                                </span>
+                                <i
+                                  className="bi bi-pencil staff-reservation-action-icon"
+                                  aria-hidden="true"
+                                />
                               </button>
                             )}
-                            {onCancel && booking.status === "confirmed" && getBookingStatus(booking) === "Upcoming" && (
-                              <button
-                                type="button"
-                                className="mh-cancel-booking-button"
-                                aria-label={`Cancel reservation for ${booking.hikerName}, reservation ${booking.id}`}
-                                onClick={() => onCancel(booking)}
-                              >
-                                <i className="bi bi-trash" aria-hidden="true" />
-                              </button>
-                            )}
+                            {onCancel &&
+                              booking.status === "confirmed" &&
+                              getBookingStatus(booking) === "Upcoming" && (
+                                <button
+                                  type="button"
+                                  className="mh-cancel-booking-button"
+                                  aria-label={`Cancel reservation for ${booking.hikerName}, reservation ${booking.id}`}
+                                  onClick={() => onCancel(booking)}
+                                >
+                                  <i
+                                    className="bi bi-trash"
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              )}
                           </div>
                         </td>
                       </tr>

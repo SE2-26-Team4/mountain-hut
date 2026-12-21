@@ -326,14 +326,13 @@ export function buildMenuUpdateEmail(input) {
     )
     .join("");
 
-  const warningIconHtml = published
-    ? ""
-    : `
+  const statusIcon = published ? "booking-success-check" : "menu-update-warning";
+  const statusIconHtml = `
               <table role="presentation" align="center" cellpadding="0" cellspacing="0"
                 style="margin:0 auto 16px;">
                 <tr>
                   <td align="center" valign="middle">
-                    <img src="cid:menu-update-warning" width="60" height="60"
+                    <img src="cid:${statusIcon}" width="60" height="60"
                       alt="" style="display:block;width:60px;height:60px;border:0;">
                   </td>
                 </tr>
@@ -366,7 +365,7 @@ export function buildMenuUpdateEmail(input) {
               <p style="margin:0 0 20px;color:#172c38;font-size:12px;font-weight:400;letter-spacing:3px;">
                 MOUNTAIN HUT
               </p>
-${warningIconHtml}
+${statusIconHtml}
               <h1 style="margin:0;color:#172c38;font-size:28px;line-height:1.25;font-weight:600;">
                 ${escapeHtml(title)}
               </h1>

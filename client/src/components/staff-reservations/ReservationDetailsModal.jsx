@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { Alert, Modal } from "react-bootstrap";
-import StatusBadge from "../common/StatusBadge.jsx";
-import { readBookingRequests } from "../../utils/booking-requirements.js";
 
 import { isAccessDenied } from "../../API/api-request.js";
 import BookingAPI from "../../API/booking-api.js";
+import { readBookingRequests } from "../../utils/booking-requirements.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealSlot } from "../../utils/format-meal-slot.js";
+import StatusBadge from "../common/StatusBadge.jsx";
 
 /**
  * @param {{
@@ -61,6 +61,7 @@ export default function ReservationDetailsModal({
       centered
       scrollable
       onHide={onClose}
+      className="staff-reservation-details-modal"
       aria-labelledby="reservation-details-title"
     >
       <Modal.Header closeButton>
@@ -119,7 +120,10 @@ export default function ReservationDetailsModal({
             </dl>
 
             <details className="staff-edit-reservation-allocation staff-reservation-allocation-disclosure">
-              <summary id="reservation-table-history" className="link-primary small">
+              <summary
+                id="reservation-table-history"
+                className="link-primary small"
+              >
                 {isCancelled ? "Previous table allocation" : "Assigned tables"}
               </summary>
 

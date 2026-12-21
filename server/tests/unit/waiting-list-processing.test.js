@@ -93,6 +93,7 @@ it("starts and retries later when the waiting lists cannot be read", async () =>
 
 it("rejects incomplete waiting list offer email data", () => {
   expect(() => buildWaitingListOfferEmail({
+    requestId: 7,
     hikerName: "Test Hiker",
     hikerEmail: "",
     bookingDate: lunch.bookingDate,
@@ -105,6 +106,7 @@ it("rejects incomplete waiting list offer email data", () => {
 
 it("describes a single seat and plain-text dietary requirements in an offer", () => {
   const input = {
+    requestId: 7,
     hikerName: "Test Hiker",
     hikerEmail: "hiker@example.test",
     bookingDate: lunch.bookingDate,
@@ -118,6 +120,8 @@ it("describes a single seat and plain-text dietary requirements in an offer", ()
   };
   const email = buildWaitingListOfferEmail(input);
 
+  expect(email.html).toContain("/my-bookings?waitingListId=7");
+  expect(email.text).toContain("/my-bookings?waitingListId=7");
   expect(email.text).toContain("Table A: 1 seat");
   expect(email.text).toContain("Dietary requirements:\nNo onions");
   const allergy = buildWaitingListOfferEmail({

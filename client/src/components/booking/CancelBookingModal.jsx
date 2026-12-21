@@ -1,7 +1,7 @@
 import { Button, Modal, Spinner } from "react-bootstrap";
 
-import { formatCount } from "../../utils/format-count.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
+import { formatCount } from "../../utils/format-count.js";
 import { formatMealSlot } from "../../utils/format-meal-slot.js";
 import CancellationMark from "../common/CancellationMark.jsx";
 import ModalActionError from "../common/ModalActionError.jsx";
@@ -10,8 +10,11 @@ import ModalActionError from "../common/ModalActionError.jsx";
  * @typedef {import('../../models/models.js').BookingDTO} BookingDTO
  */
 
+// [REQUIREMENT] MH-08: Hikers can cancel their own bookings.
+// [REQUIREMENT] MH-15: Wardens can cancel a reservation.
 /**
- * Asks the hiker to confirm a cancellation before it is sent.
+ * Prompts hikers and wardens to confirm a reservation cancellation
+ * (MH-08, MH-15).
  *
  * @param {Object} props
  * @param {boolean} props.show
@@ -59,6 +62,7 @@ export default function CancelBookingModal({
       keyboard={!isCancelling}
       centered
       scrollable
+      className={isStaff ? "staff-reservation-cancel-modal" : undefined}
       contentClassName="mh-reservation-modal"
       aria-labelledby="cancel-booking-title"
     >
@@ -132,7 +136,9 @@ export default function CancelBookingModal({
         )}
       </Modal.Body>
 
-      <Modal.Footer className="justify-content-end">
+      <Modal.Footer
+        className={`justify-content-end${isStaff ? "" : " mh-hiker-cancel-footer"}`}
+      >
         <Button
           type="button"
           variant="outline-secondary"

@@ -90,7 +90,20 @@ describe("staff reservation edit form", () => {
     });
     expect(notes.value).toBe("We may arrive 20 minutes late.");
     expect(notes.readOnly).toBe(true);
+    expect(saveButton(dialog).disabled).toBe(true);
+  });
+
+  it("disables saving again when the original description is restored", () => {
+    const { dialog, onSubmit } = renderEditor();
+    const description = dialog.getAllByLabelText("Description")[0];
+
+    fireEvent.change(description, { target: { value: "Updated allergy" } });
     expect(saveButton(dialog).disabled).toBe(false);
+
+    fireEvent.change(description, { target: { value: "Peanut allergy" } });
+    expect(saveButton(dialog).disabled).toBe(true);
+    fireEvent.submit(description.closest("form"));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("keeps a legacy dietary description editable", () => {
@@ -118,11 +131,8 @@ describe("staff reservation edit form", () => {
 
     fireEvent.click(saveButton(dialog));
 
-    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
-      partySize: 2,
-      allocations: [{ tableId: 7, seatsReserved: 2 }],
-      dietaryRequirements: "",
-    });
+    expect(saveButton(dialog).disabled).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("adds a first allergy and requires a description before saving", () => {
@@ -278,7 +288,7 @@ describe("staff reservation edit form", () => {
     expect(dialog.getByRole("alert").textContent).toContain(
       "Could not save the reservation.",
     );
-    expect(saveButton(dialog).disabled).toBe(false);
+    expect(saveButton(dialog).disabled).toBe(true);
     fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
 
     expect(onClose).toHaveBeenCalledOnce();
@@ -374,9 +384,11 @@ describe("table reassignment in the edit form", () => {
     setGuestsAt(dialog, "Table A", "1");
     setGuestsAt(dialog, "Table B", "1");
     expect(saveButton(dialog).disabled).toBe(true);
-    expect(dialog.getByText(
-      "Use the fewest tables and smallest available capacity, and fill all but one assigned table.",
-    )).toBeTruthy();
+    expect(
+      dialog.getByText(
+        "Use the fewest tables and smallest available capacity, and fill all but one assigned table.",
+      ),
+    ).toBeTruthy();
     fireEvent.click(saveButton(dialog));
     expect(onSubmit).not.toHaveBeenCalled();
 
@@ -404,7 +416,7 @@ describe("table reassignment in the edit form", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Suggest allocation" }));
     expect(guestsAt(dialog, "Table A").value).toBe("2");
     expect(guestsAt(dialog, "Table B").value).toBe("");
-    expect(saveButton(dialog).disabled).toBe(false);
+    expect(saveButton(dialog).disabled).toBe(true);
   });
 
   it("allows dietary edits without changing a previously saved split", () => {

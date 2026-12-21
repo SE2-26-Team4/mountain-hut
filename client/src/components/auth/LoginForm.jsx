@@ -23,18 +23,19 @@ const AREA_COPY = {
 };
 
 /**
+ * Shared sign-in form for hikers and staff.
+ *
  * @param {Object} props
  * @param {boolean} props.isSubmitting
  * @param {string} props.errorMessage
- * @param {string} props.feedbackMessage
  * @param {(credentials: LoginCredentials) => Promise<boolean>} props.onLogin
  * @param {'hiker' | 'staff'} [props.area]
  * @param {string} [props.title]
  * @param {string} [props.description]
- * @param {() => void} [props.onForgotPassword] - Shows the password recovery form.
- * @param {() => void} [props.onSignUp] - Opens the hiker sign-up form.
- * @param {string} [props.initialEmail] - Prefills the email after sign-up.
- * @param {string} [props.registrationMessage] - Confirms successful sign-up.
+ * @param {() => void} [props.onForgotPassword]
+ * @param {() => void} [props.onSignUp]
+ * @param {string} [props.initialEmail]
+ * @param {string} [props.registrationMessage]
  */
 function LoginForm({
   isSubmitting,
@@ -73,7 +74,6 @@ function LoginForm({
     <div className="mh-auth-card">
       <div className="mh-auth-brand">
         <MountainLogo />
-
         <span>MOUNTAIN HUT</span>
       </div>
 
