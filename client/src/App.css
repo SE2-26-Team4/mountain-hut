@@ -36,10 +36,6 @@
 }
 
 /* ==========================================================================
-   StatusBadge — components/common/StatusBadge.jsx
-   ========================================================================== */
-
-/* ==========================================================================
    LoginForm — components/auth/LoginForm.jsx
    ========================================================================== */
 
@@ -2595,7 +2591,7 @@ button.mh-add-dietary-requirement:focus-visible {
 }
 
 .cap-slot-row.cap-slot-row-inactive {
-  background-color: #f4f5f7;
+  background-color: var(--mh-cap-slot-inactive-background);
 }
 
 .cap-slot-list {
@@ -2841,7 +2837,7 @@ button.mh-add-dietary-requirement:focus-visible {
 }
 
 .cap-slot-status .text-bg-secondary {
-  background-color: #edf0f3 !important;
+  background-color: var(--mh-booking-status-past-background) !important;
   color: var(--mh-navy) !important;
 }
 
@@ -4472,8 +4468,8 @@ button.staff-hiker-option:focus-visible {
    ========================================================================== */
 
 .cap-schedule-info-popover {
-  --bs-popover-bg: #151515;
-  --bs-popover-border-color: #151515;
+  --bs-popover-bg: var(--mh-popover-bg);
+  --bs-popover-border-color: var(--mh-popover-bg);
   --bs-popover-body-color: var(--mh-white);
 }
 
@@ -5033,10 +5029,18 @@ details > summary {
   font-weight: var(--mh-weight-semibold);
 }
 
+/* ==========================================================================
+   MenuExclusionFilters — components/menu/MenuExclusionFilters.jsx
+   ========================================================================== */
+
 .mh-menu-exclusion-summary {
   font-size: var(--mh-menu-control-text-size);
   font-weight: var(--mh-weight-normal);
 }
+
+/* ==========================================================================
+   MenuSearchForm and staff menu search — components/menu/
+   ========================================================================== */
 
 .mh-menu-search-modes {
   display: inline-flex;
@@ -5072,6 +5076,10 @@ details > summary {
   font-weight: var(--mh-weight-normal);
 }
 
+/* ==========================================================================
+   Shared public action buttons — components/booking/, components/menu/
+   ========================================================================== */
+
 .mh-booking-search-button,
 .mh-availability-confirmation .mh-booking-confirm-button,
 .mh-menu-search-submit.btn,
@@ -5082,6 +5090,10 @@ details > summary {
   font-size: var(--mh-text-md);
   font-weight: var(--mh-weight-medium);
 }
+
+/* ==========================================================================
+   WaitingListRequests — components/booking/WaitingListRequests.jsx
+   ========================================================================== */
 
 .mh-waiting-list-offer {
   max-width: var(--mh-waiting-list-offer-max-width);
@@ -5117,7 +5129,7 @@ details > summary {
 
 .mh-waiting-list-countdown {
   background-color: var(--bs-warning);
-  color: #000;
+  color: var(--bs-black);
   padding: .4rem .75rem;
   font-variant-numeric: tabular-nums;
 }
@@ -5141,6 +5153,10 @@ details > summary {
   padding-inline: var(--mh-cap-size-12);
   font-size: var(--mh-text-sm);
 }
+
+/* ==========================================================================
+   MenuSearchForm button states — components/menu/MenuSearchForm.jsx
+   ========================================================================== */
 
 .mh-menu-search-submit.btn:hover,
 .mh-menu-search-submit.btn:focus-visible {
@@ -5271,6 +5287,41 @@ details > summary {
   background: var(--mh-cream);
 }
 
+@media (max-width: 575.98px) {
+  .mh-staff-menu-reuse {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--mh-space-3);
+  }
+
+  .mh-staff-menu-reuse > .flex-grow-1 {
+    display: contents;
+  }
+
+  .mh-staff-menu-reuse h3.mb-2 {
+    margin-bottom: 0 !important;
+  }
+
+  .mh-staff-menu-reuse .cap-reuse-controls {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--mh-space-3);
+    margin-block: 0;
+  }
+
+  .mh-staff-menu-reuse .cap-reuse-controls > .cap-primary {
+    width: 100%;
+    margin-inline-start: 0;
+    justify-content: center;
+  }
+
+  .mh-staff-menu-reuse [role="status"] {
+    grid-column: 1 / -1;
+    margin-top: 0 !important;
+  }
+}
+
 .mh-staff-menu-dish {
   min-width: 0;
   padding: var(--mh-space-3);
@@ -5383,7 +5434,7 @@ details > summary {
 }
 
 /* ==========================================================================
-   StaffTimeSlotsPanel — components/capacity/StaffTimeSlotsPanel.jsx
+   StaffTimeSlotsPanel occupancy controls — components/capacity/StaffTimeSlotsPanel.jsx
    ========================================================================== */
 
 .cap-slot-occupancy,
@@ -5416,6 +5467,10 @@ details > summary {
 /* ==========================================================================
    SlotOccupancyModal — components/capacity/SlotOccupancyModal.jsx
    ========================================================================== */
+
+.cap-occupancy-dialog .modal-footer .mh-staff-modal-action {
+  font-size: var(--mh-cap-size-13);
+}
 
 .cap-occupancy-dialog .staff-reservation-summary-facts {
   column-gap: calc(var(--mh-space-8) + var(--mh-space-1));
@@ -5605,6 +5660,29 @@ details > summary {
 
 .staff-reservation-detail-fields {
   margin-block-end: var(--mh-space-4);
+}
+
+@media (max-width: 575.98px) {
+  .staff-reservation-details-modal.modal,
+  .staff-reservation-cancel-modal.modal,
+  .staff-close-slot-modal.modal {
+    padding-inline: 0 !important;
+  }
+
+  .staff-reservation-details-modal .modal-dialog,
+  .staff-reservation-cancel-modal .modal-dialog,
+  .staff-close-slot-modal .modal-dialog {
+    width: auto;
+    max-width: none;
+    margin-inline: var(--mh-space-4);
+  }
+
+  .staff-reservation-details-modal .staff-reservation-summary-value,
+  .staff-reservation-cancel-modal .modal-body,
+  .staff-close-slot-modal .modal-body {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .staff-reservation-details-section-title {
@@ -5942,6 +6020,10 @@ details > summary {
   margin-block-end: var(--mh-space-3);
 }
 
+/* ==========================================================================
+   ReservationDetailsModal — components/staff-reservations/ReservationDetailsModal.jsx
+   ========================================================================== */
+
 .staff-reservation-guest-count {
   margin-block-end: 0;
 }
@@ -5959,12 +6041,16 @@ details > summary {
   padding-inline-start: var(--mh-space-4);
 }
 
+/* ==========================================================================
+   BookingAvailability waiting-list result — components/booking/BookingAvailability.jsx
+   ========================================================================== */
+
 .mh-availability-status-waitlisted {
   background: var(--mh-waiting-list-status-background);
 }
 
 .mh-availability-waitlist-icon {
-  background-color: #f7da8a;
+  background-color: var(--mh-waiting-list-icon-background);
   color: var(--mh-waiting-list-status-color);
 }
 
@@ -5977,6 +6063,10 @@ details > summary {
 .mh-availability-waitlist-link:focus-visible {
   color: var(--mh-copper-hover);
 }
+
+/* ==========================================================================
+   Shared staff modal summaries and actions — components/capacity/, components/menu/, components/booking/
+   ========================================================================== */
 
 .mh-staff-modal-summary dl > div,
 dl.mh-staff-modal-summary > div {
@@ -5996,7 +6086,8 @@ dl.mh-staff-modal-summary > div {
   font-weight: var(--mh-weight-medium);
 }
 
-.modal-footer .mh-staff-modal-action {
+.modal-footer .mh-staff-modal-action,
+.mh-hiker-cancel-footer > .btn {
   min-height: var(--mh-cap-size-47);
   padding-inline: var(--mh-cap-size-20);
   border-radius: var(--mh-cap-size-12);
@@ -6004,8 +6095,8 @@ dl.mh-staff-modal-summary > div {
 }
 
 .modal-footer .mh-staff-modal-danger {
-  --cap-orange: #c52639;
-  --mh-copper-hover: #a71f30;
+  --cap-orange: var(--mh-staff-action-danger);
+  --mh-copper-hover: var(--mh-staff-action-danger-hover);
 }
 
 .modal-footer .mh-staff-modal-action:disabled {

@@ -1,4 +1,4 @@
-import { Button, Modal, Table } from "react-bootstrap";
+import { Modal, Table } from "react-bootstrap";
 
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
@@ -92,9 +92,13 @@ export default function SlotOccupancyModal({ slot, occupancy, onHide }) {
       </Modal.Body>
 
       <Modal.Footer>
-        <Button type="button" variant="outline-secondary" onClick={onHide}>
+        <button
+          type="button"
+          className="cap-outline mh-staff-modal-action"
+          onClick={onHide}
+        >
           Close
-        </Button>
+        </button>
       </Modal.Footer>
     </Modal>
   );
