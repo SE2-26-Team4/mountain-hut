@@ -324,9 +324,11 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        startup for 6 guests across two tables.
        - **Join the waiting list.** Check availability for **Dinner
          (19:00–20:00)** on days 10, 11, 12, or 13 after the demo database
-         was first initialized. All four slots start fully booked. Select **Join waiting list**
-         and open **My Bookings** to see your request. Select **Withdraw**
-         if you no longer want a table.
+         was first initialized. All four slots start fully booked. To receive
+         the offer email when seats become available, sign in with a hiker
+         account whose inbox you can access and make sure email delivery is
+         configured. Select **Join waiting list** and open **My Bookings** to
+         see your request. Select **Withdraw** if you no longer want a table.
        - **Accept a table offer.** If seats become available and you receive
          an offer, open **My Bookings** and check the deadline shown on the
          offer. Select **Accept offer** before the deadline, then verify
@@ -334,58 +336,78 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
      - **Menu.** Browse **Lunch** one day after startup and **Dinner**
        seven days after startup.
 
-   **As an employee**, select **Sign in**, then **Are you a staff member? Log in
-   here**. Use `employee@example.com` and `EmployeeTest123!`.
-   - **Tables & Slots.** Open **Table occupancy** for **Lunch** two days
-     after startup to see 4 of 6 seats booked. Check **Lunch** seven days
-     after startup for a fully booked slot.
-   - **Staff Booking.** Search for **Anna Riva (Demo)** and try booking
-     **Dinner** seven days after startup for 6 guests. Saving this booking
-     fills the dinner slot used in the hiker example.
-   - **Menu.** Review the menus for **Lunch** one day after startup and
-     **Dinner** seven days after startup.
-   - **Menu notifications.** In **Tables & Slots**, try these two demo slots:
-     - **Add menu — Lunch (12:00–13:00), two days after startup.** The
-       warning shows four confirmed reservations, three with an email
-       address. Open the reservations link in a new tab to find
-       **Anna Rossi (Demo)**, who has a clickable phone number and no
-       email address. Return to the warning and try **Cancel**. Then
-       reopen it, continue to the editor, and publish the menu to see
-       **Menu published** and the notification results.
-     - **Edit menu — Dinner (19:00–20:00), eight days after startup.**
-       This slot already has a published menu and one confirmed
-       reservation with an email address. Select **Edit menu** to see
-       the warning, then save a change to see **Menu updated**. Saving
-       the same menu shows **No changes to save** and sends no emails.
-     - **Test failed and skipped notifications.** Run the demo without
-       configuring Resend. The menu is still saved. Publishing the
-       lunch menu shows three failed sends and one skipped reservation.
-       Updating the dinner menu shows one failed send.
-   - **Reservations.** Open **Lunch (12:00–13:00)** two days after startup.
-     Filter or sort reservations, or search for `Anna`, Anna Riva’s email,
-     or her phone number.
-     - Open **View details** for **Anna Riva (Demo)** and expand
-       **Previous table allocation**.
-     - Edit **Anna Rossi (Demo)**. Start with 1 guest at **Demo table A**.
-       To move the guest, open **Table allocation** and assign them to
-       **Demo table B**. To increase the party, set **Guests** to 2 and
-       assign both guests to A, or set it to 3 and manually assign 2 to A
-       and 1 to B. Try 4 guests to see the capacity limit. New allocations
-       use the fewest tables with the smallest total available capacity and
-       fill all but one assigned table. When only dietary requirements change,
-       an existing allocation may remain unchanged, provided its tables and
-       seats are still available. Start each example with the original allocation.
-     - Edit **Anna Conti (Demo)** to change an existing allergy or
-       **Anna Costa (Demo)** to add a dietary requirement.
+     **As an employee**, select **Sign in**, then **Are you a staff member? Log in
+     here**. Use `employee@example.com` and `EmployeeTest123!`.
+     - **Tables & Slots.** Open **Table occupancy** for **Lunch** two days
+       after startup to see 4 of 6 seats booked. Check **Lunch** seven days
+       after startup for a fully booked slot.
+     - **Staff Booking.** Search for **Anna Riva (Demo)** and try booking
+       **Dinner** seven days after startup for 6 guests. Saving this booking
+       fills the dinner slot used in the hiker example.
+     - **Menu.** Review the menus for **Lunch** one day after startup and
+       **Dinner** seven days after startup.
+     - **Menu notifications.** In **Tables & Slots**, try these two demo slots:
+       - **Add menu — Lunch (12:00–13:00), two days after startup.** The
+         warning shows four confirmed reservations, three with an email
+         address. Open the reservations link in a new tab to find
+         **Anna Rossi (Demo)**, who has a clickable phone number and no
+         email address. Return to the warning and try **Cancel**. Then
+         reopen it, continue to the editor, and publish the menu to see
+         **Menu published** and the notification results.
+       - **Edit menu — Dinner (19:00–20:00), eight days after startup.**
+         This slot already has a published menu and one confirmed
+         reservation with an email address. Select **Edit menu** to see
+         the warning, then save a change to see **Menu updated**. Saving
+         the same menu shows **No changes to save** and sends no emails.
+       - **Test failed and skipped notifications.** Run the demo without
+         configuring Resend. The menu is still saved. Publishing the
+         lunch menu shows three failed sends and one skipped reservation.
+         Updating the dinner menu shows one failed send.
+     - **Reservations.** Open **Lunch (12:00–13:00)** two days after startup.
+       Filter or sort reservations, or search for `Anna`, Anna Riva’s email,
+       or her phone number.
+       - Open **View details** for **Anna Riva (Demo)** and expand
+         **Previous table allocation**.
+       - Edit **Anna Rossi (Demo)**. Start with 1 guest at **Demo table A**.
+         To move the guest, open **Table allocation** and assign them to
+         **Demo table B**. To increase the party, set **Guests** to 2 and
+         assign both guests to A, or set it to 3 and manually assign 2 to A
+         and 1 to B. Try 4 guests to see the capacity limit. New allocations
+         use the fewest tables with the smallest total available capacity and
+         fill all but one assigned table. When only dietary requirements change,
+         an existing allocation may remain unchanged, provided its tables and
+         seats are still available. Start each example with the original allocation.
+       - Edit **Anna Conti (Demo)** to change an existing allergy or
+         **Anna Costa (Demo)** to add a dietary requirement.
 
-   **As a warden**, sign in through the staff login with
-   `warden@example.com` and `WardenTest123!`.
-   - **Cancel a reservation.** In **Reservations**, choose
-     **Lunch (12:00–13:00)** two days after the demo database was first
-     initialized. Before the meal service ends, select the trash icon on
-     a confirmed reservation. Review the details and select
-     **Cancel reservation**. With **Status** set to **All**, verify that
-     the reservation shows **Cancelled** and check the email outcome.
+     - **Reservation update notifications (MH-14).** In **Staff Booking**, book
+       **Dinner (19:00–20:00)** for 2 guests eight days after the demo database
+       was first initialized. Use a hiker account with an email address you can
+       access. Note the booking reference. In **Reservations**, edit the booking
+       and save your changes. Check the email outcome and look for the
+       **Booking updated** email. To try a menu notification for the same booking,
+       open **Tables & Slots**, select **Edit menu** for the same dinner,
+       and save a menu change. Check **Notification results** and look
+       for the **Menu updated** email for the same booking.
+       Keep the reservation confirmed until both checks are complete.
+
+     **As a warden**, sign in through the staff login with
+     `warden@example.com` and `WardenTest123!`.
+     - **Cancel a reservation.** In **Reservations**, choose
+       **Dinner (19:00–20:00)** eight days after the demo database was first
+       initialized. Find the reservation created in the employee walkthrough.
+       After completing the notification checks and before the meal service
+       ends, select the trash icon, review the details, and indicate who
+       requested the cancellation. Select **Cancel reservation**. Verify that
+       the reservation is marked **Cancelled** and check the email outcome.
+     - **Close a meal slot.** Book the remaining seat for
+       **Lunch (12:00–13:00)** nine days after the demo database was first
+       initialized, using a hiker account whose inbox you can access. As a
+       warden, open **Tables & Slots**, select that lunch, and choose
+       **Close slot**. Review the affected reservations and confirm. Verify
+       that the slot is closed and both reservations are marked **Cancelled**.
+       Check the notification results and, if email delivery is configured,
+       look for the cancellation email.
 
    - **If you started without demo data**
 
@@ -393,6 +415,9 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
      the employee has set up the schedule.
      - **Book a meal.** Search for availability on a configured date,
        select a meal slot, and confirm your reservation.
+     - **Waiting list.** If there are too few seats for your party and booking
+       is still open, select **Join waiting list**. An email is sent when you
+       receive an offer, provided email delivery is configured.
      - **My bookings.** Review your reservation.
      - **Menu.** Browse the menus added to the configured meal slots.
 
@@ -411,7 +436,24 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
      - **Reservations.** Filter or sort reservations, search by hiker, and
        view booking details. Before the meal starts, edit a confirmed
        reservation to change its party size, table allocation, or dietary
-       requirements.
+       requirements. To test update notifications, edit a confirmed
+       reservation for a hiker whose email inbox you can access.
+       Save the changes, check the email outcome, and look for
+       the **Booking updated** email.
+
+     **As a warden**, sign in with your warden account. If demo accounts
+     are enabled, you can use the warden credentials above.
+     - **Cancel a reservation.** In **Reservations**, find a confirmed reservation
+       for a meal service that has yet to end. Select the trash icon, review the
+       details, indicate who requested the cancellation, and select
+       **Cancel reservation**. Verify that the reservation is marked
+       **Cancelled** and check the email outcome.
+     - **Close a meal slot.** In **Tables & Slots**, select an open
+       meal slot with confirmed reservations and choose **Close slot**.
+       Review the affected reservations and confirm. Verify that the slot
+       is marked **Closed** and that its reservations are marked **Cancelled**.
+       Check the notification results and, if email delivery is configured,
+       look for the cancellation email.
 
 ## Environment configuration
 
