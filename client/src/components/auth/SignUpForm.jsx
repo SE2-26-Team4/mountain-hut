@@ -104,6 +104,8 @@ function validate(values) {
 }
 
 /**
+ * Lets hikers create an account and returns to sign-in after registration.
+ *
  * @param {Object} props
  * @param {() => void} props.onBack
  * @param {(email: string) => void} props.onRegistered

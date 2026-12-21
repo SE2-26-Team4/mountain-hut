@@ -1,8 +1,8 @@
-import { Col, Row } from 'react-bootstrap';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Col, Row } from "react-bootstrap";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
-import { useAuth } from '../contexts/auth-context.js';
-import LoginForm from '../components/auth/LoginForm.jsx';
+import LoginForm from "../components/auth/LoginForm.jsx";
+import { useAuth } from "../contexts/auth-context.js";
 
 /**
  * Returns the staff page that sent the user to sign in, or the capacity page.
@@ -14,11 +14,11 @@ import LoginForm from '../components/auth/LoginForm.jsx';
 function staffDestination(state) {
   const from = state?.from;
 
-  return typeof from === 'string' &&
-    from.startsWith('/staff/') &&
-    from !== '/staff/login'
+  return typeof from === "string" &&
+    from.startsWith("/staff/") &&
+    from !== "/staff/login"
     ? from
-    : '/staff/capacity';
+    : "/staff/capacity";
 }
 
 function StaffLoginPage() {
@@ -27,7 +27,6 @@ function StaffLoginPage() {
     isLoading,
     isSubmitting,
     errorMessage,
-    feedbackMessage,
     handleLogin,
     handleLogout,
   } = useAuth();
@@ -38,14 +37,14 @@ function StaffLoginPage() {
   const handleSignOut = async () => {
     await handleLogout();
 
-    void navigate('/', { replace: true });
+    void navigate("/", { replace: true });
   };
 
   if (isLoading) {
     return <main role="status">Loading Mountain Hut…</main>;
   }
 
-  if (user?.role === 'employee' || user?.role === 'warden') {
+  if (user?.role === "employee" || user?.role === "warden") {
     return <Navigate to={staffDestination(location.state)} replace />;
   }
 
@@ -65,8 +64,8 @@ function StaffLoginPage() {
             <h1>Staff sign in</h1>
 
             <p role="alert">
-              This area is reserved for staff. Please sign out
-              before using a staff account.
+              This area is reserved for staff. Please sign out before using a
+              staff account.
             </p>
 
             <button
@@ -77,19 +76,14 @@ function StaffLoginPage() {
               Sign out
             </button>
 
-            {errorMessage && (
-              <p role="alert">{errorMessage}</p>
-            )}
+            {errorMessage && <p role="alert">{errorMessage}</p>}
           </div>
         ) : (
           <LoginForm
             area="staff"
             isSubmitting={isSubmitting}
             errorMessage={errorMessage}
-            feedbackMessage={feedbackMessage}
-            onLogin={(credentials) =>
-              handleLogin(credentials, 'staff')
-            }
+            onLogin={(credentials) => handleLogin(credentials, "staff")}
           />
         )}
 

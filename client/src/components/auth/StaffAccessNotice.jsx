@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Alert, Button, Col, Row, Spinner } from 'react-bootstrap';
-import { Link } from 'react-router-dom';
+import { useState } from "react";
+import { Alert, Button, Col, Row, Spinner } from "react-bootstrap";
+import { Link } from "react-router-dom";
 
-import { useAuth } from '../../contexts/auth-context.js';
+import { useAuth } from "../../contexts/auth-context.js";
 
+/** Prompts signed-in staff to sign out before accessing a hiker page. */
 export default function StaffAccessNotice() {
   const { handleLogout, errorMessage } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -51,16 +52,12 @@ export default function StaffAccessNotice() {
           >
             {isSigningOut ? (
               <>
-                <Spinner
-                  size="sm"
-                  animation="border"
-                  aria-hidden="true"
-                />
+                <Spinner size="sm" animation="border" aria-hidden="true" />
 
                 <span>Signing out…</span>
               </>
             ) : (
-              'Sign out and continue'
+              "Sign out and continue"
             )}
           </Button>
 
