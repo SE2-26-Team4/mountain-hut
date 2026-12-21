@@ -1,21 +1,21 @@
 import { useId, useState } from "react";
 import { Alert, Form, Modal } from "react-bootstrap";
 
-import BookingRequestFields from "../booking/BookingRequestFields.jsx";
-import { formatBookingDate } from "../../utils/format-booking-date.js";
-import { formatMealSlot } from "../../utils/format-meal-slot.js";
 import {
   bookingRequestsTooLong,
   dietaryRequirementsIncomplete,
   readBookingRequests,
   toBookingRequestFields,
 } from "../../utils/booking-requirements.js";
-import StaffTableAllocationEditor from "./StaffTableAllocationEditor.jsx";
+import { formatBookingDate } from "../../utils/format-booking-date.js";
+import { formatMealSlot } from "../../utils/format-meal-slot.js";
 import {
   followsTableAllocationRules,
   suggestTableAllocations,
 } from "../../utils/staff-table-allocation.js";
+import BookingRequestFields from "../booking/BookingRequestFields.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
+import StaffTableAllocationEditor from "./StaffTableAllocationEditor.jsx";
 
 /**
  * @param {{
@@ -87,6 +87,16 @@ export default function StaffEditBookingModal({
           allocation.seatsReserved === saved.seatsReserved,
       ),
     );
+  const { dietaryRequirements } = toBookingRequestFields(editableRequests);
+  const savedDietaryRequirements = toBookingRequestFields(
+    readBookingRequests(
+      booking.specialRequests ?? "",
+      booking.dietaryRequirements ?? "",
+    ),
+  ).dietaryRequirements;
+  const hasChanges =
+    !unchangedAssignment || dietaryRequirements !== savedDietaryRequirements;
+
   const allocationRuleError =
     validGuestCount &&
     !invalidAllocation &&
@@ -119,9 +129,8 @@ export default function StaffEditBookingModal({
   /** @type {NonNullable<import("react").ComponentProps<typeof Form>["onSubmit"]>} */
   function handleSubmit(event) {
     event.preventDefault();
-    if (saving || saveBlockedReason) return;
+    if (saving || saveBlockedReason || !hasChanges) return;
 
-    const { dietaryRequirements } = toBookingRequestFields(editableRequests);
     onSubmit({ partySize: guestCount, dietaryRequirements, allocations });
   }
 
@@ -253,7 +262,7 @@ export default function StaffEditBookingModal({
           type="submit"
           form={formId}
           className="cap-primary booking-edit-save"
-          disabled={saving || Boolean(saveBlockedReason)}
+          disabled={saving || Boolean(saveBlockedReason) || !hasChanges}
           aria-describedby={saveBlockedReason ? saveHelpId : undefined}
         >
           {saving ? "Saving…" : "Save changes"}
