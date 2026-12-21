@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import MenuAPI from "../API/menu-api.js";
+import WarningMark from "../components/common/WarningMark.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import SiteHeader from "../components/layout/SiteHeader.jsx";
 import MealMenuCard from "../components/menu/MealMenuCard.jsx";
 import MenuSearchForm from "../components/menu/MenuSearchForm.jsx";
 import { useAuth } from "../contexts/auth-context.js";
-import { formatBookingDate } from "../utils/format-booking-date.js";
-import WarningMark from "../components/common/WarningMark.jsx";
 import { filterPublicMenus } from "../utils/filter-public-menus.js";
+import { formatBookingDate } from "../utils/format-booking-date.js";
 
 /** @typedef {import("../API/menu-api.js").PublicMealSlotWithMenuDTO} MealSlot */
 /** @typedef {import("../components/menu/MenuSearchForm.jsx").MenuSearchFilters} MenuSearchFilters */
@@ -66,7 +66,8 @@ export default function MenuPage() {
   useEffect(() => {
     const linkedMenuReady = linkedSlotId !== null && !isLoading && !hasError;
     const heading = resultsHeadingRef.current;
-    if (isSessionLoading || (!submittedFilters && !linkedMenuReady) || !heading) return;
+    if (isSessionLoading || (!submittedFilters && !linkedMenuReady) || !heading)
+      return;
 
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({
