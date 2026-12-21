@@ -5,11 +5,12 @@ import API from "../../API/session-api.js";
 import Alert from "../common/AutoDismissAlert.jsx";
 import MountainLogo from "../common/MountainLogo.jsx";
 
+// [REQUIREMENT] MH-07: Hikers can recover their password by email.
 /**
- * Asks for an email link to choose a new password (MH-07).
+ * Lets hikers request a password reset link by email (MH-07).
  *
  * @param {Object} props
- * @param {() => void} props.onBack - Returns to the sign-in form.
+ * @param {() => void} props.onBack
  */
 export default function ForgotPasswordForm({ onBack }) {
   const [email, setEmail] = useState("");
