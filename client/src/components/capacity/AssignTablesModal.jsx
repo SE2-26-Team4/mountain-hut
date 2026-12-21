@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { Col, Form, Modal, Row, Spinner } from "react-bootstrap";
 
-import ScheduleInfo from "./ScheduleInfo.jsx";
 import ModalActionError from "../common/ModalActionError.jsx";
+import ScheduleInfo from "./ScheduleInfo.jsx";
 
 /**
  * @typedef {import('../../models/models.js').MealSlotDTO} MealSlotDTO
  * @typedef {import('../../models/models.js').DiningTableDTO} DiningTableDTO
  */
 
-// [REQUIREMENT] MH-02: Staff choose which tables and seats are available for each meal slot.
+// [REQUIREMENT] MH-02: Staff can define the tables and seats available for each time slot.
 /**
+ * Lets staff assign tables to a meal slot and reuse a previous
+ * table configuration (MH-02).
+ *
  * @param {Object} props
  * @param {boolean} props.show
  * @param {() => void} props.onHide
@@ -51,15 +54,15 @@ export default function AssignTablesModal({
   onReuseMatchChange,
   onReuseConfiguration,
   onUndoReuse,
+  reuseOrder,
+  onReuseOrderChange,
+  reusableTableCount,
   onSave,
   allowAssignLater,
   saving,
   error,
   capacity,
   getUnavailableReason,
-  reuseOrder,
-  onReuseOrderChange,
-  reusableTableCount,
 }) {
   const [query, setQuery] = useState("");
   const [showUnavailable, setShowUnavailable] = useState(false);
