@@ -3,8 +3,10 @@ import { Button, Form, Overlay, Tooltip } from "react-bootstrap";
 
 import { MAX_SPECIAL_REQUEST_LENGTH } from "../../utils/booking-requirements.js";
 
-// [REQUIREMENT] MH-05: A booking can include multiple dietary requirements, each with its own description and allergy flag.
+// [REQUIREMENT] MH-05: A booking can include multiple dietary requirements, each with a description and an allergy flag.
 /**
+ * Collects dietary requirements, allergy flags, and special requests (MH-05).
+ *
  * @param {{
  *   requests: import("../../utils/booking-requirements.js").BookingRequests,
  *   onChange: (requests: import("../../utils/booking-requirements.js").BookingRequests) => void,

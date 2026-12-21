@@ -10,12 +10,18 @@ import BookingRequestFields from "./BookingRequestFields.jsx";
  */
 
 /**
+ * Displays the availability result and the actions for the selected meal slot.
+ *
  * @param {Object} props
  * @param {BookingState} props.booking
  * @param {boolean} props.isAuthenticated
  * @param {import("react").ReactNode} [props.waitingListAction]
  */
-export default function BookingAvailability({ booking, isAuthenticated, waitingListAction }) {
+export default function BookingAvailability({
+  booking,
+  isAuthenticated,
+  waitingListAction,
+}) {
   const {
     availability,
     alreadyBooked,
@@ -44,19 +50,30 @@ export default function BookingAvailability({ booking, isAuthenticated, waitingL
     return (
       <section className="mh-availability" aria-labelledby="availability-title">
         <div className="mh-availability-confirmation">
-          <div className="mh-availability-status mh-availability-status-waitlisted d-flex align-items-center" role="status">
-            <span className="mh-success-check mh-availability-waitlist-icon" aria-hidden="true">
+          <div
+            className="mh-availability-status mh-availability-status-waitlisted d-flex align-items-center"
+            role="status"
+          >
+            <span
+              className="mh-success-check mh-availability-waitlist-icon"
+              aria-hidden="true"
+            >
               <i className="bi bi-hourglass-split" />
             </span>
             <div className="mh-availability-status-content">
-              <h2 id="availability-title">You’re already on the waiting list</h2>
+              <h2 id="availability-title">
+                You’re already on the waiting list
+              </h2>
               <p className="mb-2">
-                You already have a waiting list request for {mealLabel} on {formattedBookingDate}.
+                You already have a waiting list request for {mealLabel} on{" "}
+                {formattedBookingDate}.
               </p>
               <Link
-                to={waitingListRequestId === null
-                  ? "/my-bookings"
-                  : `/my-bookings?waitingListId=${waitingListRequestId}`}
+                to={
+                  waitingListRequestId === null
+                    ? "/my-bookings"
+                    : `/my-bookings?waitingListId=${waitingListRequestId}`
+                }
                 className="mh-availability-waitlist-link"
               >
                 View request in My Bookings
@@ -70,7 +87,7 @@ export default function BookingAvailability({ booking, isAuthenticated, waitingL
   const canBook =
     canAccommodateParty && !isBookingWindowClosed && !alreadyBooked;
 
-  // [REQUIREMENT] MH-04: When a party must be split across tables, the public availability result shows the free seats at each table.
+  // [REQUIREMENT] MH-04: The availability result shows the free seats per table when a party must be split.
   const freeSeatsByTable = availability.tables
     .map((table) => table.availableSeats)
     .filter((seats) => seats > 0)

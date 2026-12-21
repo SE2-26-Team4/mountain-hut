@@ -3,7 +3,11 @@ import { useNavigate } from "react-router-dom";
 
 import BookingRequestFields from "./BookingRequestFields.jsx";
 
+// [REQUIREMENT] MH-16: Hikers can join the waiting list when a meal slot is full.
 /**
+ * Lets hikers join the waiting list and opens the new request in My Bookings
+ * (MH-16).
+ *
  * @param {{
  *   booking: ReturnType<typeof import("../../hooks/useBookingLogic.js").default>,
  *   onClose: () => void,
@@ -24,11 +28,13 @@ export default function WaitingListJoin({ booking, onClose }) {
     setErrorMessage("");
 
     try {
-      await booking.joinWaitingList();
-      void navigate("/my-bookings");
+      const entry = await booking.joinWaitingList();
+      void navigate(`/my-bookings?waitingListId=${entry.id}`);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Could not join the waiting list.",
+        error instanceof Error
+          ? error.message
+          : "Could not join the waiting list.",
       );
     } finally {
       submitting.current = false;
@@ -38,7 +44,11 @@ export default function WaitingListJoin({ booking, onClose }) {
 
   return (
     <div className="px-3 px-md-4 py-3">
-      {errorMessage && <p role="alert" className="text-danger">{errorMessage}</p>}
+      {errorMessage && (
+        <p role="alert" className="text-danger">
+          {errorMessage}
+        </p>
+      )}
       <BookingRequestFields
         requests={requests}
         onChange={booking.setRequests}
