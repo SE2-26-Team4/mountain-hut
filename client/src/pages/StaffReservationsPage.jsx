@@ -3,8 +3,8 @@ import { Col, Row } from "react-bootstrap";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import StaffSidebar from "../components/capacity/StaffSidebar.jsx";
-import { useAuth } from "../contexts/auth-context.js";
 import StaffReservations from "../components/staff-reservations/StaffReservations.jsx";
+import { useAuth } from "../contexts/auth-context.js";
 
 export default function StaffReservationsPage() {
   const { user, isLoading, handleLogout, handleSessionExpired } = useAuth();
@@ -16,14 +16,23 @@ export default function StaffReservationsPage() {
   const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
   const initialSlotId = initialDate && /^[1-9]\d*$/.test(slot) ? slot : "";
   const status = params.get("status");
-  const initialStatus = initialSlotId && (status === "confirmed" || status === "cancelled") ? status : "";
+  const initialStatus =
+    initialSlotId && (status === "confirmed" || status === "cancelled")
+      ? status
+      : "";
   const isAffectedView = Boolean(initialSlotId && initialStatus);
   const notificationParams = new URLSearchParams(hash.slice(1));
   const outcomeIds = notificationParams.get("notification-bookings");
   const notificationOutcome = notificationParams.get("notification-outcome");
-  const notificationIds = outcomeIds === null ? undefined : new Set(
-    outcomeIds.split(",").filter((id) => /^[1-9]\d*$/.test(id)).map(Number),
-  );
+  const notificationIds =
+    outcomeIds === null
+      ? undefined
+      : new Set(
+          outcomeIds
+            .split(",")
+            .filter((id) => /^[1-9]\d*$/.test(id))
+            .map(Number),
+        );
   let title = isAffectedView ? "Affected reservations" : "Reservations";
   if (notificationIds) {
     if (notificationOutcome === "failed") {
@@ -49,7 +58,11 @@ export default function StaffReservationsPage() {
   // session ended while the page was open.
   if (!user) {
     return (
-      <Navigate to="/staff/login" replace state={{ from: pathname + search + hash }} />
+      <Navigate
+        to="/staff/login"
+        replace
+        state={{ from: pathname + search + hash }}
+      />
     );
   }
 
@@ -98,7 +111,10 @@ export default function StaffReservationsPage() {
                 {notificationIds
                   ? "Only reservations linked to this notification result are shown."
                   : "Only reservations affected by the selected meal slot action are shown."}{" "}
-                <a className="link-primary" href={pathname}>View all reservations</a>.
+                <a className="link-primary" href={pathname}>
+                  View all reservations
+                </a>
+                .
               </p>
             )}
             <StaffReservations
