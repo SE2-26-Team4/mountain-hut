@@ -78,10 +78,10 @@ A story is done ONLY if it fits the Definition of Done:
 - Unit Testing:
   - Total hours estimated: Not tracked separately. Testing was included in the corresponding development tasks.
   - Total hours spent: Not tracked separately. Testing was included in the corresponding development tasks.
-  - Nr of automated unit test cases: 472 (391 backend and 81 frontend). The full suites include 1215 backend tests and 619 frontend tests.
+  - Nr of automated unit test cases: 472 (391 backend and 81 frontend). The full suites include 1219 backend tests and 620 frontend tests.
   - Coverage:
-    - Backend: unit tests alone cover 38.27% of statements, 41.05% of branches, 37.93% of functions, and 38.66% of lines. Unit and integration tests combined cover 100% of statements, branches, functions, and lines.
-    - Frontend: unit tests alone cover 6.99% of statements, 5.92% of branches, 6.22% of functions, and 6.96% of lines. Unit and integration tests combined cover 98.17% of statements, 93.08% of branches, 98.96% of functions, and 98.94% of lines.
+    - Backend: unit tests alone cover 38.14% of statements, 40.51% of branches, 37.78% of functions, and 38.53% of lines. Unit and integration tests combined cover 100% of statements, branches, functions, and lines.
+    - Frontend: unit tests alone cover 6.97% of statements, 5.88% of branches, 6.22% of functions, and 6.92% of lines. Unit and integration tests combined cover 97.96% of statements, 92.89% of branches, 98.96% of functions, and 98.71% of lines.
 - Integration testing:
   - Total hours estimated: Not tracked separately. Testing was included in the corresponding development tasks.
   - Total hours spent: Not tracked separately. Testing was included in the corresponding development tasks.
@@ -95,7 +95,7 @@ A story is done ONLY if it fits the Definition of Done:
   - Strategy adopted (summary): We kept the strategy defined in Sprint 3: SonarQube Cloud analyzes every pull request and `main`, each new issue is reviewed and given a decision, and fixes are prioritized by effort and impact. As planned in Sprint 3, the fixes selected for this sprint were grouped in a _Chore - Technical Debt Repayment_ task. On the first day of the sprint, this task fixed the three Dockerfile findings deferred from Sprint 3. Dependencies are now installed with `npm ci --ignore-scripts` in both build stages, `sqlite3` is rebuilt explicitly, and the container runs as the non-root `node` user with write access to `/app/data`. Release 2 was then built from the updated Dockerfile. All 40 pull requests merged during the sprint passed the quality gate.
   - Total hours estimated at sprint planning: 40m for the Technical Debt Repayment task.
   - Total hours spent: 40m.
-  - SonarQube Cloud on `main` after the final fixes (latest analysis on 21 December): the quality gate passed with 0 new issues, 0 accepted issues and 0 security hotspots. On new code, coverage was 97.5% and duplication was 0.4%.
+  - SonarQube Cloud on `main` after the final fixes (latest analysis on 21 December): the quality gate passed with 0 new issues, 0 accepted issues and 0 security hotspots. On new code, coverage was 97.3% and duplication was 0.4%.
 
   
 
@@ -118,6 +118,9 @@ A story is done ONLY if it fits the Definition of Done:
 - Which improvement goals set in the previous retrospective were you able to achieve?
   1. **Coordinate work within the two-story limit — partially achieved.** During Sprint Planning, we wrote in each task description which files and functions it reused from earlier tasks, and we ordered the calendar story by story. During the sprint, development mostly moved through the stories two at a time: MH-14 and MH-15 first, then MH-15 and MH-16, MH-16 and MH-17, and finally MH-17 and MH-18. However, our plan was too optimistic, and the chain of dependent tasks in MH-16 delayed the stories that followed.
   2. **Reduce the wait for reviews — partially achieved.** Fewer pull requests waited more than a day before being merged: 5 of 39 (13%), compared with 9 of 56 (16%) in Sprint 3. The average time between opening a pull request and merging it dropped from 11h 04m to 9h 32m. However, 13 pull requests (33%) still waited more than 12 hours, compared with 25% in Sprint 3. Most of them belonged to the dependent tasks of MH-16 and MH-17, where each wait also delayed the next task.
+
+  > NOTE:
+  > These figures exclude the Sprint 4 README pull request. It documented the workflows of all five stories, so it stayed open until those features were merged and was not waiting for a review.
 
 - Which ones you were not able to achieve? Why?
 
