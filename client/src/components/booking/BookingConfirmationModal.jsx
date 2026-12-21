@@ -18,6 +18,8 @@ import SuccessCheck from "../common/SuccessCheck.jsx";
  */
 
 /**
+ * Shows the booking summary and email outcome after a booking is saved.
+ *
  * @param {{
  *   reservation: BookingConfirmation | null,
  *   onClose: () => void,
