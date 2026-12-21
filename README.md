@@ -68,7 +68,7 @@ mountain-hut/
 │   ├── services/                 # Business logic and notifications
 │   ├── tests/                    # Backend tests
 │   ├── types/                    # Type declarations
-│   ├── db.js                     # SQLite initialization and migrations
+│   ├── db.js                     # SQLite initialization and schema checks
 │   ├── index.js                  # Backend startup
 │   └── mountain-hut-schema.sql   # Database schema
 ├── .dockerignore                 # Docker build exclusions
