@@ -43,19 +43,43 @@ Mountain Hut follows a client–server architecture consisting of three main com
 
 ```text
 mountain-hut/
-├── .github/                  # GitHub workflows and configuration
-├── client/                   # React/Vite frontend and tests
-├── retrospective/            # Team retrospective materials
-├── server/                   # Express API, SQLite schema, services, and tests
-├── .dockerignore              # Files excluded from the Docker build context
-├── .env.example               # Environment configuration template
-├── .gitignore                 # Files excluded from Git
-├── Dockerfile                 # Instructions for building the application image
-├── docker-compose.yml         # App configuration and persistent SQLite volume
-├── LICENSE                    # GPL-3.0 license
-├── README.md                  # Project documentation
-├── TD_strategy.md             # Technical debt management strategy
-└── sonar-project.properties   # SonarCloud analysis configuration
+├── .github/
+│   └── workflows/               # GitHub Actions CI and quality checks
+├── client/                       # React and Vite frontend
+│   ├── public/                   # Static public assets
+│   ├── src/
+│   │   ├── API/                  # Backend API clients
+│   │   ├── components/           # Reusable UI components
+│   │   ├── contexts/             # React contexts
+│   │   ├── hooks/                # Custom React hooks
+│   │   ├── models/               # Frontend data models
+│   │   ├── pages/                # Application pages
+│   │   └── utils/                # Frontend utilities
+│   └── tests/                    # Frontend tests
+├── retrospective/                # Team retrospective materials
+├── server/                       # Express and SQLite backend
+│   ├── assets/                   # Backend assets
+│   ├── config/                   # Backend configuration
+│   ├── dao/                      # Database access
+│   ├── init/                     # Account and demo-data initialization
+│   ├── middleware/               # Authentication and role guards
+│   ├── models/                   # Backend data models
+│   ├── routes/                   # Express API routes
+│   ├── services/                 # Business logic and notifications
+│   ├── tests/                    # Backend tests
+│   ├── types/                    # Type declarations
+│   ├── db.js                     # SQLite initialization and migrations
+│   ├── index.js                  # Backend startup
+│   └── mountain-hut-schema.sql   # Database schema
+├── .dockerignore                 # Docker build exclusions
+├── .env.example                  # Environment configuration template
+├── .gitignore                    # Git exclusions
+├── Dockerfile                    # Docker image build
+├── docker-compose.yml            # Docker Compose configuration
+├── LICENSE                       # GPL-3.0 license
+├── README.md                     # Project documentation
+├── TD_strategy.md                # Technical debt strategy
+└── sonar-project.properties      # SonarCloud configuration
 ```
 
 ## Installation and startup
@@ -269,6 +293,10 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        4 confirmed and 8 cancelled reservations. The seed includes 10 hikers
        named Anna. Anna Riva’s demo contact details are
        `anna.riva@example.com` and `+39000000043`.
+     - **Waiting list.** Waiting-list requests and offers are not seeded.
+       To create one, join the waiting list of a fully booked slot as a
+       hiker (for example **Lunch** seven days after startup), then cancel
+       a confirmed reservation on that slot to release seats.
 
      Continue to step 3 to use the application with demo data.
 
