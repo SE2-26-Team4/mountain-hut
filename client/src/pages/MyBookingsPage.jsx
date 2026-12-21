@@ -1,9 +1,9 @@
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 
-import { useAuth } from "../contexts/auth-context.js";
 import MyBookingsList from "../components/booking/MyBookingsList.jsx";
-import SiteHeader from "../components/layout/SiteHeader.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
+import SiteHeader from "../components/layout/SiteHeader.jsx";
+import { useAuth } from "../contexts/auth-context.js";
 
 export default function MyBookingsPage() {
   const { user, isLoading, handleLogout } = useAuth();
@@ -15,6 +15,11 @@ export default function MyBookingsPage() {
 
   if (/^[1-9]\d*$/.test(bookingId)) {
     signInParams.set("bookingId", bookingId);
+  }
+
+  const waitingListId = searchParams.get("waitingListId") ?? "";
+  if (/^[1-9]\d*$/.test(waitingListId)) {
+    signInParams.set("waitingListId", waitingListId);
   }
 
   if (isLoading) {

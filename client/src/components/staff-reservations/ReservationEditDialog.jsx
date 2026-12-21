@@ -3,10 +3,10 @@ import { Alert, Button, Modal } from "react-bootstrap";
 
 import { isAccessDenied } from "../../API/api-request.js";
 import BookingAPI, { BookingApiError } from "../../API/booking-api.js";
-import StaffEditBookingModal from "../staff-booking/StaffEditBookingModal.jsx";
-import { isBeforeMealSlotStart } from "../../utils/meal-slot-menu.js";
 import CapacityAPI from "../../API/capacity-api.js";
+import { isBeforeMealSlotStart } from "../../utils/meal-slot-menu.js";
 import { getAllocationTables } from "../../utils/staff-table-allocation.js";
+import StaffEditBookingModal from "../staff-booking/StaffEditBookingModal.jsx";
 
 // Save errors caused by the seats or tables in the proposed allocation.
 /** @type {Set<string | undefined>} */

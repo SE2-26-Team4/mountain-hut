@@ -12,8 +12,11 @@ import Alert from "../common/AutoDismissAlert.jsx";
 import ModalActionError from "../common/ModalActionError.jsx";
 import BookingRequestFields from "./BookingRequestFields.jsx";
 
-// [REQUIREMENT] MH-06: A hiker can change the date, meal slot, party size or requirements of a booking.
+// [REQUIREMENT] MH-06: Hikers can change the date, time, party size, or requirements of their booking.
 /**
+ * Lets hikers change the date, meal slot, party size, or requirements of a
+ * booking (MH-06).
+ *
  * @param {{
  *   booking: import("../../models/models.js").BookingDTO,
  *   onClose: () => void,

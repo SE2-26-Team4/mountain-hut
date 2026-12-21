@@ -26,12 +26,13 @@ vi.mock("../../dao/booking-dao.js", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
+    getBookingById: vi.fn(actual.getBookingById),
     getStaffReservationById: vi.fn(actual.getStaffReservationById),
   };
 });
 
 import app from "../../app.js";
-import { getStaffReservationById } from "../../dao/booking-dao.js";
+import { getBookingById, getStaffReservationById } from "../../dao/booking-dao.js";
 import { allAsync, getAsync, initializeDatabase, runAsync } from "../../db.js";
 import { initializeAccounts } from "../../init/init-accounts.js";
 import { hashPassword, verifyPassword } from "../../services/password.js";
@@ -319,6 +320,111 @@ describe("PUT /api/staff/bookings/:id", () => {
     return response.body.booking;
   }
 
+  it("does not send an update email when the reservation is unchanged", async () => {
+    const booking = await createExistingBooking();
+    emailMocks.send.mockClear();
+
+    const response = await employeeAgent
+      .put(`/api/staff/bookings/${booking.id}`)
+      .send({
+        partySize: booking.partySize,
+        dietaryRequirements: booking.dietaryRequirements ?? "",
+        allocations: booking.allocations,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      booking,
+      emailSent: false,
+      emailRecipient: null,
+      emailOutcome: "skipped",
+    });
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
+  it("treats missing saved dietary requirements as empty when checking for changes", async () => {
+    const booking = await createExistingBooking();
+    const savedBooking = await getBookingById(booking.id);
+    expect(savedBooking).not.toBeNull();
+
+    vi.mocked(getBookingById).mockResolvedValueOnce({
+      ...savedBooking,
+      dietaryRequirements: undefined,
+    });
+    emailMocks.send.mockClear();
+
+    const response = await employeeAgent
+      .put(`/api/staff/bookings/${booking.id}`)
+      .send({
+        partySize: booking.partySize,
+        dietaryRequirements: "",
+        allocations: booking.allocations,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      booking: { id: booking.id, allocations: booking.allocations },
+      emailSent: false,
+      emailOutcome: "skipped",
+    });
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
+  it("saves a table reassignment and sends an email when the other details are unchanged", async () => {
+    const booking = await createExistingBooking();
+    await runAsync(
+      "INSERT INTO slot_tables (slot_id, table_id) VALUES (?, ?)",
+      [slotId, secondTableId],
+    );
+
+    try {
+      emailMocks.send.mockClear();
+      const allocations = [
+        { tableId: secondTableId, seatsReserved: booking.partySize },
+      ];
+
+      const response = await employeeAgent
+        .put(`/api/staff/bookings/${booking.id}`)
+        .send({
+          partySize: booking.partySize,
+          dietaryRequirements: booking.dietaryRequirements ?? "",
+          allocations,
+        });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        booking: { id: booking.id, partySize: booking.partySize, allocations },
+        emailSent: true,
+        emailOutcome: "accepted",
+      });
+      expect(await getBookingById(booking.id)).toMatchObject({ allocations });
+      expect(emailMocks.send).toHaveBeenCalledTimes(1);
+    } finally {
+      await runAsync(
+        "DELETE FROM slot_tables WHERE slot_id = ? AND table_id = ?",
+        [slotId, secondTableId],
+      );
+    }
+  });
+
+  it("rejects an unchanged update when the reservation is no longer available", async () => {
+    const booking = await createExistingBooking();
+    vi.mocked(getStaffReservationById).mockResolvedValueOnce(null);
+    emailMocks.send.mockClear();
+
+    const response = await employeeAgent
+      .put(`/api/staff/bookings/${booking.id}`)
+      .send({
+        partySize: booking.partySize,
+        dietaryRequirements: booking.dietaryRequirements ?? "",
+        allocations: booking.allocations,
+      });
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe("BOOKING_NOT_FOUND");
+    expect(emailMocks.send).not.toHaveBeenCalled();
+  });
+
   it("requires authentication and rejects hikers", async () => {
     const booking = await createExistingBooking();
     const path = `/api/staff/bookings/${booking.id}`;
@@ -570,11 +676,22 @@ describe("PUT /api/staff/bookings/:id", () => {
     expect(created.status).toBe(201);
     setNow("2031-03-12T11:00:00.000Z");
 
-    const response = await employee
-      .put(`/api/staff/bookings/${created.body.booking.id}`)
-      .send(details());
+    const booking = created.body.booking;
+    const path = `/api/staff/bookings/${booking.id}`;
+    emailMocks.send.mockClear();
+
+    const response = await employee.put(path).send(details());
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe("BOOKING_EDIT_TOO_LATE");
+
+    const unchanged = await employee.put(path).send({
+      partySize: booking.partySize,
+      dietaryRequirements: booking.dietaryRequirements ?? "",
+      allocations: booking.allocations,
+    });
+    expect(unchanged.status).toBe(409);
+    expect(unchanged.body.error.code).toBe("BOOKING_EDIT_TOO_LATE");
+    expect(emailMocks.send).not.toHaveBeenCalled();
   });
 
   it("saves a temporary hiker's change without an email address", async () => {

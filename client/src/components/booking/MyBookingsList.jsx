@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import MenuAPI from "../../API/menu-api.js";
 import { Button, Form, Spinner } from "react-bootstrap";
 import { Link, useSearchParams } from "react-router-dom";
 
+import MenuAPI from "../../API/menu-api.js";
 import { MyBookingsApiError } from "../../API/my-bookings-api.js";
 import useMyBookings from "../../hooks/useMyBookings.js";
 import { getBookingStatus } from "../../utils/booking-status.js";
@@ -24,6 +24,8 @@ const BOOKINGS_PER_BATCH = 6;
  */
 
 /**
+ * Displays the hiker's bookings and, when enabled, waiting-list requests.
+ *
  * @param {Object} props
  * @param {number} props.hikerId
  * @param {boolean} [props.showWaitingList]
@@ -130,7 +132,7 @@ function ReservationList({ hikerId, linkedBookingId, includeWaitingList, data })
   const [dateFilter, setDateFilter] = useState("");
   const [sortOrder, setSortOrder] = useState("default");
 
-  // [REQUIREMENT] MH-08: A hiker can cancel their own confirmed booking.
+  // [REQUIREMENT] MH-08: Hikers can cancel their own bookings.
   /** @param {BookingDTO} booking */
   const openCancelModal = (booking) => {
     setCancellationFeedback(null);

@@ -2,11 +2,11 @@ import { useState } from "react";
 import { Col, Row, Spinner } from "react-bootstrap";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { useAuth } from "../contexts/auth-context.js";
 import LoginModal from "../components/auth/LoginModal.jsx";
 import BookingForm from "../components/booking/BookingForm.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import SiteHeader from "../components/layout/SiteHeader.jsx";
+import { useAuth } from "../contexts/auth-context.js";
 
 /**
  * @typedef {import('../API/session-api.js').LoginCredentials} LoginCredentials
@@ -46,7 +46,6 @@ function HomePage() {
     isLoading,
     isSubmitting,
     errorMessage,
-    feedbackMessage,
     handleLogin,
     handleLogout,
     handleSessionExpired,
@@ -105,13 +104,21 @@ function HomePage() {
     if (signedIn) {
       setIsLoginOpen(false);
 
-      if (
-        searchParams.get("signIn") === "1" &&
-        /^[1-9]\d*$/.test(linkedBookingId)
-      ) {
-        await navigate(`/my-bookings?bookingId=${linkedBookingId}`, {
-          replace: true,
-        });
+      if (searchParams.get("signIn") === "1") {
+        const waitingListId = searchParams.get("waitingListId") ?? "";
+        const destinationParams = new URLSearchParams();
+
+        if (/^[1-9]\d*$/.test(linkedBookingId)) {
+          destinationParams.set("bookingId", linkedBookingId);
+        } else if (/^[1-9]\d*$/.test(waitingListId)) {
+          destinationParams.set("waitingListId", waitingListId);
+        }
+
+        if (destinationParams.toString()) {
+          await navigate(`/my-bookings?${destinationParams.toString()}`, {
+            replace: true,
+          });
+        }
       }
     }
 
@@ -244,7 +251,6 @@ function HomePage() {
         <LoginModal
           isSubmitting={isSubmitting}
           errorMessage={errorMessage}
-          feedbackMessage={feedbackMessage}
           onLogin={handleDialogLogin}
           onClose={handleCloseLogin}
           initialView={loginView}

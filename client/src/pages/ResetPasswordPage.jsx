@@ -34,7 +34,7 @@ function RequestNewLinkButton({ children }) {
   );
 }
 
-// [REQUIREMENT] MH-07: In any case the hiker can recover their password via email.
+// [REQUIREMENT] MH-07: Hikers can recover their password by email.
 // This page opens from the link in the reset email, valid for 24 hours.
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();

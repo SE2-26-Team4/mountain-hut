@@ -37,6 +37,9 @@ import ModalActionError from "../common/ModalActionError.jsx";
  */
 
 /**
+ * Provides forms for adding or editing dining tables and for adding or
+ * viewing meal slots (MH-02).
+ *
  * @param {CapacityFormModalProps} props
  */
 export default function CapacityFormModal(props) {

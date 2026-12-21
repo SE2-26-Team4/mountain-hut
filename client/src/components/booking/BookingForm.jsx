@@ -13,12 +13,13 @@ import WaitingListJoin from "./WaitingListJoin.jsx";
  */
 
 /**
+ * Coordinates the meal search, availability results, and booking confirmation.
+ *
  * @param {Object} props
  * @param {SessionUser | null} props.user
  * @param {() => void} [props.onRequireLogin]
  * @param {{ date: string, slotId: string }} [props.initialSelection]
  */
-
 export default function BookingForm({
   user,
   onRequireLogin,
@@ -104,22 +105,20 @@ export default function BookingForm({
             !booking.alreadyBooked &&
             !booking.alreadyOnWaitingList &&
             !booking.isBookingWindowClosed &&
-            !booking.canAccommodateParty
-              ? (
-                  <WaitingListJoin
-                    booking={booking}
-                    onClose={() => {
-                      booking.dismissAvailability();
-                      const searchButton = bookingFormRef.current?.querySelector(
-                        "button.mh-booking-search-button",
-                      );
-                      if (searchButton instanceof HTMLButtonElement) {
-                        searchButton.focus();
-                      }
-                    }}
-                  />
-                )
-              : undefined
+            !booking.canAccommodateParty ? (
+              <WaitingListJoin
+                booking={booking}
+                onClose={() => {
+                  booking.dismissAvailability();
+                  const searchButton = bookingFormRef.current?.querySelector(
+                    "button.mh-booking-search-button",
+                  );
+                  if (searchButton instanceof HTMLButtonElement) {
+                    searchButton.focus();
+                  }
+                }}
+              />
+            ) : undefined
           }
         />
       </div>

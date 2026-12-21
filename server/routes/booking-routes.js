@@ -17,6 +17,7 @@ import {
 import { sendBookingConfirmationEmail } from "../services/booking-confirmation-service.js";
 import { sendBookingConfirmation } from "../services/booking-notification-service.js";
 import { buildInitialPasswordEmail } from "../services/initial-password-content.js";
+import { getMealStartTimestamp } from "../services/booking-time.js";
 import { isValidCalendarDate } from "../services/date-validation.js";
 import { isValidEmailFormat } from "../services/email-validation.js";
 import {
@@ -783,6 +784,56 @@ router.put(
     }
 
     const previousBooking = await getBookingById(bookingId);
+    const details = req.body;
+
+    if (
+      previousBooking?.status === "confirmed" &&
+      details?.partySize === previousBooking.partySize &&
+      typeof details.dietaryRequirements === "string" &&
+      details.dietaryRequirements.trim() ===
+        (previousBooking.dietaryRequirements ?? "").trim()
+    ) {
+      const requestedAllocations = details.allocations;
+      const allocationsUnchanged =
+        requestedAllocations === undefined ||
+        (Array.isArray(requestedAllocations) &&
+          requestedAllocations.length === previousBooking.allocations.length &&
+          previousBooking.allocations.every((saved) =>
+            requestedAllocations.some(
+              (requested) =>
+                requested?.tableId === saved.tableId &&
+                requested.seatsReserved === saved.seatsReserved,
+            ),
+          ));
+
+      if (allocationsUnchanged) {
+        const reservation = await getStaffReservationById(bookingId);
+
+        if (!reservation || reservation.status !== "confirmed") {
+          throw new BookingError(
+            "BOOKING_NOT_FOUND",
+            "The requested booking was not found.",
+          );
+        }
+
+        if (
+          Date.now() >=
+          getMealStartTimestamp(reservation.bookingDate, reservation.slotStartTime)
+        ) {
+          throw new BookingError(
+            "BOOKING_EDIT_TOO_LATE",
+            "Staff changes close when the meal service starts.",
+          );
+        }
+
+        return res.status(200).json({
+          booking: previousBooking,
+          emailSent: false,
+          emailRecipient: null,
+          emailOutcome: "skipped",
+        });
+      }
+    }
 
     // Seats of an offer past its deadline go to the next waiting request first.
     await processWaitingListBeforeBooking(

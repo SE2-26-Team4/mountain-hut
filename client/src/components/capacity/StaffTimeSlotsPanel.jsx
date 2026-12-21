@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Col, Form, Overlay, Row, Tooltip } from "react-bootstrap";
 
-import StatusBadge from "../common/StatusBadge.jsx";
-import { canEditMenu } from "../../utils/meal-slot-menu.js";
-import SlotOccupancyModal from "./SlotOccupancyModal.jsx";
 import { formatCount } from "../../utils/format-count.js";
+import { canEditMenu } from "../../utils/meal-slot-menu.js";
+import StatusBadge from "../common/StatusBadge.jsx";
+import SlotOccupancyModal from "./SlotOccupancyModal.jsx";
 
 /**
  * @typedef {import('../../models/models.js').DiningTableDTO} DiningTableDTO
@@ -239,7 +239,10 @@ export default function StaffTimeSlotsPanel({
                 <div className="cap-slot-status">
                   {!slot.isActive ? (
                     <StatusBadge>
-                      <i className="bi bi-slash-circle-fill" aria-hidden="true" />
+                      <i
+                        className="bi bi-slash-circle-fill"
+                        aria-hidden="true"
+                      />
                       {slot.closedAt ? "Closed" : "Inactive"}
                     </StatusBadge>
                   ) : !hasTables ? (

@@ -13,9 +13,16 @@ import CancelBookingModal from "../booking/CancelBookingModal.jsx";
  *   onSessionExpired?: () => void,
  * }} props
  */
-export default function ReservationCancelDialog({ reservation, onClose, onCancelled, onSessionExpired }) {
+export default function ReservationCancelDialog({
+  reservation,
+  onClose,
+  onCancelled,
+  onSessionExpired,
+}) {
   const [details, setDetails] = useState(
-    /** @type {import("../../models/models.js").StaffReservationDetailsDTO | null} */ (null),
+    /** @type {import("../../models/models.js").StaffReservationDetailsDTO | null} */ (
+      null
+    ),
   );
   const [loadError, setLoadError] = useState("");
   const [cancelError, setCancelError] = useState("");
@@ -23,7 +30,9 @@ export default function ReservationCancelDialog({ reservation, onClose, onCancel
   const cancellationPending = useRef(false);
   const reasonGroupId = useId();
   const [requestedBy, setRequestedBy] = useState(
-    /** @type {import("../../models/models.js").StaffCancellationRequestDTO["requestedBy"] | null} */ (null),
+    /** @type {import("../../models/models.js").StaffCancellationRequestDTO["requestedBy"] | null} */ (
+      null
+    ),
   );
   const endSession = useEffectEvent(() => onSessionExpired?.());
   const bookingId = reservation.id;
@@ -53,6 +62,7 @@ export default function ReservationCancelDialog({ reservation, onClose, onCancel
     };
   }, [bookingId]);
 
+  // [REQUIREMENT] MH-15: Wardens can cancel a reservation.
   async function confirmCancellation() {
     if (cancellationPending.current || !requestedBy) return;
 
@@ -61,7 +71,9 @@ export default function ReservationCancelDialog({ reservation, onClose, onCancel
     setCancelError("");
 
     try {
-      const result = await BookingAPI.cancelStaffBooking(bookingId, { requestedBy });
+      const result = await BookingAPI.cancelStaffBooking(bookingId, {
+        requestedBy,
+      });
       onCancelled(result);
     } catch (error) {
       if (isAccessDenied(error)) {

@@ -8,6 +8,7 @@ import {
 
 /**
  * @typedef {Object} WaitingListOfferEmailInput
+ * @property {number} requestId
  * @property {string} hikerName
  * @property {string} hikerEmail
  * @property {string} bookingDate
@@ -47,10 +48,12 @@ export function buildWaitingListOfferEmail(input) {
     throw new Error("Complete waiting-list offer details are required.");
   }
 
-  const myBookingsUrl = new URL(
+  const offerUrl = new URL(
     "/my-bookings",
     process.env.CLIENT_ORIGIN ?? "http://localhost:5173",
-  ).toString();
+  );
+  offerUrl.searchParams.set("waitingListId", String(input.requestId));
+  const myBookingsUrl = offerUrl.toString();
   const date = formatBookingDate(input.bookingDate);
   const deadline = new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium",

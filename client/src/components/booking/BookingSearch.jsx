@@ -5,7 +5,10 @@ import { Link } from "react-router-dom";
  * @typedef {ReturnType<typeof import('../../hooks/useBookingLogic.js').default>} BookingState
  */
 
+// [REQUIREMENT] MH-04: Users can check table availability for a given date, time, and party size.
 /**
+ * Lets users check availability by date, meal service, and party size (MH-04).
+ *
  * @param {Object} props
  * @param {BookingState} props.booking
  */

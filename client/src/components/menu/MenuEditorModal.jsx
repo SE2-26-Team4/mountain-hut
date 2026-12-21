@@ -4,16 +4,16 @@ import { Button, Col, Form, Modal, Row } from "react-bootstrap";
 import MenuAPI, { getDemoMenuImages } from "../../API/menu-api.js";
 import { formatBookingDate } from "../../utils/format-booking-date.js";
 import { formatMealTimeRange } from "../../utils/format-meal-slot.js";
-import MealSlotSummary from "../capacity/MealSlotSummary.jsx";
-import MenuEditor from "./MenuEditor.jsx";
-import MenuDetails from "./MenuDetails.jsx";
 import {
   allergenOptions,
   createDish,
   createMenu,
 } from "../../utils/menu-draft.js";
-import ModalActionError from "../common/ModalActionError.jsx";
+import MealSlotSummary from "../capacity/MealSlotSummary.jsx";
 import CancellationMark from "../common/CancellationMark.jsx";
+import ModalActionError from "../common/ModalActionError.jsx";
+import MenuDetails from "./MenuDetails.jsx";
+import MenuEditor from "./MenuEditor.jsx";
 
 /** @typedef {import("../../models/models.js").MenuEditorDetailsDTO} StaffMenu */
 /** @typedef {StaffMenu["dishes"][number]} MenuDish */

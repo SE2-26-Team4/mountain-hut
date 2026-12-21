@@ -4,13 +4,13 @@ import { Col, Form, Row } from "react-bootstrap";
 import BookingAPI, { BookingApiError } from "../../API/booking-api.js";
 import {
   bookingRequestsTooLong,
+  dietaryRequirementsIncomplete,
   emptyBookingRequests,
   toBookingRequestFields,
-  dietaryRequirementsIncomplete,
 } from "../../utils/booking-requirements.js";
-import StaffBookingConfirmationModal from "./StaffBookingConfirmationModal.jsx";
 import ExistingHikerPicker from "./ExistingHikerPicker.jsx";
 import NewHikerModal from "./NewHikerModal.jsx";
+import StaffBookingConfirmationModal from "./StaffBookingConfirmationModal.jsx";
 import StaffBookingDetails from "./StaffBookingDetails.jsx";
 import TemporaryHikerFields from "./TemporaryHikerFields.jsx";
 
@@ -32,7 +32,6 @@ const hutClock = new Intl.DateTimeFormat("en-GB", {
 
 /** @param {{ onCancel: () => void }} props */
 export default function StaffBookingForm({ onCancel }) {
-  // [REQUIREMENT] MH-07: Staff can book a meal slot until the service starts.
   const [hikerMode, setHikerMode] = useState("existing");
   const [showNewHiker, setShowNewHiker] = useState(false);
   const [newHikerRegistration, setNewHikerRegistration] = useState(
@@ -186,7 +185,7 @@ export default function StaffBookingForm({ onCancel }) {
   const hutToday = `${hutPart("year")}-${hutPart("month")}-${hutPart("day")}`;
   const hutTime = `${hutPart("hour")}:${hutPart("minute")}`;
 
-  // [REQUIREMENT] MH-07: Staff can book a meal slot until the service starts.
+  // [REQUIREMENT] MH-07: Staff cannot create a reservation after the meal slot starts.
   const slotsForDate = mealSlots
     .filter(
       (slot) =>

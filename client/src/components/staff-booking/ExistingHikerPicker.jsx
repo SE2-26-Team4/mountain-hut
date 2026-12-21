@@ -28,6 +28,7 @@ function HikerSummary({ hiker }) {
   );
 }
 
+// [REQUIREMENT] MH-07: Staff can find an existing hiker by name, phone, or email.
 /** @param {{
  *   selectedHiker: import("../../models/models.js").HikerDTO | null,
  *   searchResults: import("../../models/models.js").HikerDTO[],

@@ -10,10 +10,11 @@ import SignUpForm from "./SignUpForm.jsx";
  */
 
 /**
+ * Displays the hiker sign-in, sign-up, and password recovery forms in a dialog.
+ *
  * @param {Object} props
  * @param {boolean} props.isSubmitting
  * @param {string} props.errorMessage
- * @param {string} props.feedbackMessage
  * @param {(credentials: LoginCredentials) => Promise<boolean>} props.onLogin
  * @param {() => void} props.onClose
  * @param {'login' | 'forgot-password' | 'sign-up'} [props.initialView]
@@ -21,7 +22,6 @@ import SignUpForm from "./SignUpForm.jsx";
 function LoginModal({
   isSubmitting,
   errorMessage,
-  feedbackMessage,
   onLogin,
   onClose,
   initialView = "login",
@@ -103,7 +103,6 @@ function LoginModal({
               <LoginForm
                 isSubmitting={isSubmitting}
                 errorMessage={showRegistrationSuccess ? "" : errorMessage}
-                feedbackMessage={feedbackMessage}
                 initialEmail={registeredEmail}
                 registrationMessage={
                   showRegistrationSuccess

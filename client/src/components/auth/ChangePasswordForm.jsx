@@ -5,7 +5,10 @@ import Alert from "../common/AutoDismissAlert.jsx";
 import AuthPageLayout from "./AuthPageLayout.jsx";
 import PasswordField from "./PasswordField.jsx";
 
+// [REQUIREMENT] MH-07: Hikers must change their temporary password at first sign-in.
 /**
+ * Prompts hikers to replace their temporary password before using their account.
+ *
  * @param {Object} props
  * @param {boolean} props.isSubmitting
  * @param {string} props.errorMessage
