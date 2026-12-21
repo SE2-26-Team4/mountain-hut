@@ -130,7 +130,7 @@ A story is done ONLY if it fits the Definition of Done:
 
   Sprint 4 was the last sprint of the project, so these are the goals we would apply in a next sprint or project.
 
-  1. **Spread dependent tasks over the sprint.** During Sprint Planning, plan each chain of dependent tasks over several days instead of placing all the development in the first days, and balance the planned hours between the two weeks. Start the largest story first, and agree on the API format at the beginning so that backend and frontend tasks can proceed in parallel.
+  1. **Spread dependent tasks over the sprint.** During Sprint Planning, plan each chain of dependent tasks over several days instead of placing all the development in the first days, and balance the planned hours between the two weeks. And agree on the API format at the beginning so that backend and frontend tasks can proceed in parallel.
 
   2. **Review blocking pull requests on the same day.** In the calendar, mark the tasks that another task depends on. When one of these pull requests is opened, the reviewer reviews it on the same day. At each Daily Scrum, go through the open pull requests and reassign a review if the reviewer is busy.
 
