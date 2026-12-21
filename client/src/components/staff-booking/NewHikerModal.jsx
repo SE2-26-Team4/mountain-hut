@@ -42,6 +42,7 @@ function validateDraft(draft) {
  * @property {boolean} passwordSent
  */
 
+// [REQUIREMENT] MH-07: Staff can create a regular hiker account that can access the web interface.
 /**
  * @param {{
  *   show: boolean,
