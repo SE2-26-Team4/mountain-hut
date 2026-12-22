@@ -176,7 +176,7 @@ it("explains that a preselected service no longer exists when opening an old men
 });
 
 it.each([
-  { seats: 1, hasBooking: false, heading: "Not enough seats available", canJoin: true },
+  { seats: 1, hasBooking: false, heading: "You can join the waiting list", canJoin: true },
   { seats: 4, hasBooking: false, heading: "Seats are available", canJoin: false },
   { seats: 1, hasBooking: true, heading: "You already have a booking", canJoin: false },
 ])("shows the waiting list action only for eligible searches: $heading", async ({
