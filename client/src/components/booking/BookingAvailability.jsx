@@ -122,7 +122,7 @@ export default function BookingAvailability({
                   : canAccommodateParty
                     ? "Seats are available"
                     : waitingListAction
-                      ? "Not enough seats available"
+                      ? "Join the waiting list"
                       : "No tables available"}
             </h2>
 
@@ -148,7 +148,7 @@ export default function BookingAvailability({
                   Unfortunately, we cannot accommodate {guestLabel} for{" "}
                   {mealLabel.toLowerCase()} on {formattedBookingDate}.{" "}
                   {waitingListAction
-                    ? "Join the waiting list to be considered if enough seats become available."
+                    ? "If enough seats become available, you may receive an offer for your party."
                     : "Please try another date, meal service, or party size."}
                 </>
               )}
