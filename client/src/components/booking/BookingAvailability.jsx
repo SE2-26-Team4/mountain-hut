@@ -122,7 +122,7 @@ export default function BookingAvailability({
                   : canAccommodateParty
                     ? "Seats are available"
                     : waitingListAction
-                      ? "Join the waiting list"
+                      ? "You can join the waiting list"
                       : "No tables available"}
             </h2>
 
