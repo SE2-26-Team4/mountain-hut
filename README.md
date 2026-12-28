@@ -380,7 +380,7 @@ When `SEED_DEMO_ACCOUNTS=true`, the backend creates any missing demo accounts. T
        - Edit **Anna Conti (Demo)** to change an existing allergy or
          **Anna Costa (Demo)** to add a dietary requirement.
 
-     - **Reservation update notifications (MH-14).** In **Staff Booking**, book
+     - **Reservation update notifications.** In **Staff Booking**, book
        **Dinner (19:00–20:00)** for 2 guests eight days after the demo database
        was first initialized. Use a hiker account with an email address you can
        access. Note the booking reference. In **Reservations**, edit the booking
